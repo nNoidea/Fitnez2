@@ -87,6 +87,15 @@ abstract class PredictiveBottomSheetState(
 
     protected open fun onFallbackExerciseSelected(exercise: Exercise) {}
 
+    protected fun selectFallbackExercise(currentExercises: List<Exercise> = exercises) {
+        val fallback = currentExercises.firstOrNull()
+        selectedExerciseId = fallback?.id
+        overrideExerciseName = fallback?.name
+        if (fallback != null) {
+            onFallbackExerciseSelected(fallback)
+        }
+    }
+
     // ── Animation State ──────────────────────────────────────────────────
 
     val offsetY = Animatable(maxOffset)
@@ -113,12 +122,7 @@ abstract class PredictiveBottomSheetState(
                 if (!hasActiveWorkoutSelection &&
                     (selectedExerciseId == null || currentExercises.none { it.id == selectedExerciseId })
                 ) {
-                    val fallback = currentExercises.firstOrNull()
-                    selectedExerciseId = fallback?.id
-                    overrideExerciseName = fallback?.name
-                    if (fallback != null) {
-                        onFallbackExerciseSelected(fallback)
-                    }
+                    selectFallbackExercise(currentExercises)
                 }
             }
         }

@@ -81,7 +81,7 @@ class HomeBottomSheetState(
                 if (selectedWorkout != null && currentWorkouts.none { it.id == selectedWorkout?.id }) {
                     selectedWorkout = null
                     selectedWorkoutRecords = emptyList()
-                    overrideExerciseName = null
+                    selectFallbackExercise()
                 }
             } 
         }

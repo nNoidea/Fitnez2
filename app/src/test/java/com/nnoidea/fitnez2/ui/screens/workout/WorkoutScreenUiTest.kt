@@ -42,6 +42,7 @@ import com.nnoidea.fitnez2.ui.common.rememberGlobalUiState
 import com.nnoidea.fitnez2.ui.components.dialog.ExerciseSelectionDialog
 import com.nnoidea.fitnez2.ui.components.recordlist.RecordCardIsLightKey
 import com.nnoidea.fitnez2.ui.screens.timeline.HomeBottomSheet
+import com.nnoidea.fitnez2.ui.screens.timeline.HomeBottomSheetState
 import com.nnoidea.fitnez2.ui.screens.timeline.rememberHomeBottomSheetState
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
 import kotlinx.coroutines.delay
@@ -391,6 +392,98 @@ class WorkoutScreenUiTest {
         composeRule.onNodeWithTag("add_record_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText(EnglishStrings.errorWorkoutEmpty).assertIsDisplayed()
+    }
+
+    @Test
+    fun homeBottomSheet_whenSelectedWorkoutIsDeleted_fallsBackToExerciseImmediately(): Unit = runBlocking {
+        val bench = exerciseService.createExercise("Bench Press")
+        val squat = exerciseService.createExercise("Squat")
+        container.recordService.createRecord(bench.id, sets = 4, reps = 8, weight = 85.0, date = 1_000L)
+        val workout = container.workoutService.createWorkout("Upper")
+        container.workoutService.addRecordToWorkout(workout.id, squat.id, sets = 3, reps = 10, weight = 100.0)
+        lateinit var sheetState: HomeBottomSheetState
+
+        composeRule.setContent {
+            val globalUiState = rememberGlobalUiState(settingsService)
+            Fitnez2Theme {
+                ProvideGlobalUiState(container = container, state = globalUiState) {
+                    sheetState = rememberHomeBottomSheetState()
+                    HomeBottomSheet(state = sheetState)
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("exercise_selector_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Upper").performClick()
+        composeRule.waitForIdle()
+        assertEquals(workout.id, sheetState.selectedWorkout?.id)
+        composeRule.onNode(hasTestTag("exercise_selector_button") and hasText("Upper")).assertIsDisplayed()
+
+        // Deleting the active workout should immediately fall back to the first exercise
+        container.workoutService.deleteWorkout(workout)
+        composeRule.waitUntil(3_000) {
+            sheetState.selectedWorkout == null && sheetState.selectedExerciseId == bench.id
+        }
+        composeRule.waitForIdle()
+
+        assertNull(sheetState.selectedWorkout)
+        assertEquals(bench.id, sheetState.selectedExerciseId)
+        assertEquals("Bench Press", sheetState.selectedExerciseName)
+        composeRule.onNode(hasTestTag("exercise_selector_button") and hasText("Bench Press")).assertIsDisplayed()
+        composeRule.onNodeWithText(EnglishStrings.labelSelectExercise).assertDoesNotExist()
+        composeRule.waitUntil(3_000) {
+            sheetState.committedSets == "4" && sheetState.committedReps == "8" && sheetState.committedWeight == "85.0"
+        }
+
+        // Pressing Add logs the displayed fallback exercise with its loaded inputs
+        composeRule.onNodeWithTag("add_record_button").performClick()
+        composeRule.waitUntil(3_000) {
+            runBlocking { container.recordService.getLatestRecords(10).size == 2 }
+        }
+        val latest = container.recordService.getLatestRecord()!!
+        assertEquals(bench.id, latest.record.exerciseId)
+        assertEquals(4, latest.record.sets)
+        assertEquals(8, latest.record.reps)
+        assertEquals(85.0, latest.record.weight, 0.001)
+    }
+
+    @Test
+    fun homeBottomSheet_whenSelectedWorkoutIsDeletedAndCatalogEmpty_showsCreateExercise(): Unit = runBlocking {
+        val dips = exerciseService.createExercise("Dips")
+        val workout = container.workoutService.createWorkout("Upper")
+        container.workoutService.addRecordToWorkout(workout.id, dips.id, sets = 3, reps = 10, weight = 20.0)
+        lateinit var sheetState: HomeBottomSheetState
+
+        composeRule.setContent {
+            val globalUiState = rememberGlobalUiState(settingsService)
+            Fitnez2Theme {
+                ProvideGlobalUiState(container = container, state = globalUiState) {
+                    sheetState = rememberHomeBottomSheetState()
+                    HomeBottomSheet(state = sheetState)
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("exercise_selector_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Upper").performClick()
+        composeRule.waitForIdle()
+
+        exerciseService.deleteExercise(dips.id)
+        composeRule.waitUntil(3_000) { sheetState.exercises.isEmpty() }
+
+        container.workoutService.deleteWorkout(workout)
+        composeRule.waitUntil(3_000) { sheetState.selectedWorkout == null }
+        composeRule.waitForIdle()
+
+        assertNull(sheetState.selectedExerciseId)
+        assertNull(sheetState.selectedExerciseName)
+        composeRule.onNode(
+            hasTestTag("exercise_selector_button") and hasText(EnglishStrings.labelCreateExercise)
+        ).assertIsDisplayed()
     }
 
     @Test

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +35,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -44,6 +46,120 @@ import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
 import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.exp
+
+private const val SMOOTH_SCROLL_MAX_ANIMATED_INDEX = 15
+private const val SMOOTH_SCROLL_DECEL_RATE = 20f
+private const val SMOOTH_SCROLL_ACCEL_RATE = 56f
+private const val SMOOTH_SCROLL_MAX_SPEED_VIEWPORTS_PER_SEC = 9f
+private const val SMOOTH_SCROLL_MIN_VIEWPORT_PX = 600
+private const val SMOOTH_SCROLL_TOP_ANCHOR_ESTIMATE_PX = 24f
+private const val SMOOTH_SCROLL_MAX_FRAMES = 240
+
+internal fun estimateRemainingTopPx(
+    layoutInfo: LazyListLayoutInfo,
+    firstVisibleItemIndex: Int,
+    firstVisibleItemScrollOffset: Int
+): Float {
+    if (firstVisibleItemIndex == 0) return firstVisibleItemScrollOffset.toFloat()
+    val visibleItems = layoutInfo.visibleItemsInfo
+    val avgSize = if (visibleItems.isNotEmpty()) {
+        visibleItems.sumOf { it.size }.toFloat() / visibleItems.size
+    } else {
+        0f
+    }
+    val itemsAbove = if (firstVisibleItemIndex == 1) {
+        avgSize.coerceAtMost(SMOOTH_SCROLL_TOP_ANCHOR_ESTIMATE_PX)
+    } else {
+        (firstVisibleItemIndex - 1) * avgSize
+    }
+    return (itemsAbove + firstVisibleItemScrollOffset.toFloat()).coerceAtLeast(1f)
+}
+
+private data class SmoothScrollStep(
+    val stepPx: Float,
+    val nextSpeedPxPerSec: Float,
+    val decelerating: Boolean
+)
+
+private fun computeSmoothScrollStep(
+    remainingPx: Float,
+    firstVisibleItemIndex: Int,
+    firstVisibleItemScrollOffset: Int,
+    viewportHeightPx: Int,
+    currentSpeedPxPerSec: Float,
+    decelerating: Boolean,
+    dtSec: Float
+): SmoothScrollStep {
+    val viewportHeight = viewportHeightPx.coerceAtLeast(SMOOTH_SCROLL_MIN_VIEWPORT_PX).toFloat()
+    val maxSpeed = viewportHeight * SMOOTH_SCROLL_MAX_SPEED_VIEWPORTS_PER_SEC
+    val desiredSpeed = (remainingPx * SMOOTH_SCROLL_DECEL_RATE).coerceAtMost(maxSpeed)
+    val blend = 1f - exp(-SMOOTH_SCROLL_ACCEL_RATE * dtSec)
+    val blendedSpeed = currentSpeedPxPerSec + (desiredSpeed - currentSpeedPxPerSec) * blend
+
+    val nowDecelerating = decelerating || blendedSpeed >= desiredSpeed * 0.92f
+    val nextSpeed = if (decelerating) blendedSpeed.coerceAtMost(currentSpeedPxPerSec) else blendedSpeed
+    val rawStep = (nextSpeed * dtSec).coerceAtLeast(1f)
+    val stepPx = if (firstVisibleItemIndex == 0) {
+        rawStep.coerceAtMost(firstVisibleItemScrollOffset.toFloat())
+    } else {
+        rawStep
+    }
+    return SmoothScrollStep(stepPx = stepPx, nextSpeedPxPerSec = nextSpeed, decelerating = nowDecelerating)
+}
+
+/**
+ * Scrolls smoothly to `(0, 0)` in a single continuous pass.
+ *
+ * Unlike [LazyListState.animateScrollToItem], which estimates total distance once from currently
+ * visible items and restarts a new spring loop whenever taller items above (such as an uncollapsed
+ * top record group) cause an underestimate, this updates the remaining distance every frame and
+ * enforces monotonic deceleration so motion never stalls and bumps at the top.
+ */
+suspend fun LazyListState.smoothScrollToTop() {
+    if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) return
+    if (firstVisibleItemIndex > SMOOTH_SCROLL_MAX_ANIMATED_INDEX) {
+        scrollToItem(SMOOTH_SCROLL_MAX_ANIMATED_INDEX)
+    }
+
+    scroll {
+        var lastFrameNanos = withFrameNanos { it }
+        var speedPxPerSec = 0f
+        var decelerating = false
+        var frames = 0
+        var active = true
+
+        while (active && frames < SMOOTH_SCROLL_MAX_FRAMES) {
+            val frameNanos = withFrameNanos { it }
+            val dt = ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+            lastFrameNanos = frameNanos
+            if (dt > 0f) {
+                frames++
+                val remainingPx = estimateRemainingTopPx(layoutInfo, firstVisibleItemIndex, firstVisibleItemScrollOffset)
+                val step = computeSmoothScrollStep(
+                    remainingPx = remainingPx,
+                    firstVisibleItemIndex = firstVisibleItemIndex,
+                    firstVisibleItemScrollOffset = firstVisibleItemScrollOffset,
+                    viewportHeightPx = layoutInfo.viewportSize.height,
+                    currentSpeedPxPerSec = speedPxPerSec,
+                    decelerating = decelerating,
+                    dtSec = dt
+                )
+                speedPxPerSec = step.nextSpeedPxPerSec
+                decelerating = step.decelerating
+
+                val consumed = scrollBy(-step.stepPx)
+                val reachedTop = firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0
+                active = abs(consumed) >= 0.1f && !reachedTop
+            }
+        }
+    }
+
+    if (firstVisibleItemIndex != 0 || firstVisibleItemScrollOffset != 0) {
+        scrollToItem(0)
+    }
+}
 
 @Composable
 fun RecordList(
@@ -112,7 +228,7 @@ fun RecordList(
             hasNewer = hasNewer,
             onClick = {
                 scope.launch {
-                    onScrollToTopClick?.invoke() ?: listState.scrollToItem(0)
+                    onScrollToTopClick?.invoke() ?: listState.smoothScrollToTop()
                 }
             },
             extraBottomPadding = extraBottomPadding,

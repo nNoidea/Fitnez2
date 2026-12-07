@@ -16,6 +16,7 @@ import com.nnoidea.fitnez2.ui.common.GlobalUiState
 import com.nnoidea.fitnez2.ui.common.UiSignal
 import com.nnoidea.fitnez2.ui.components.recordlist.RecordDisplayItem
 import com.nnoidea.fitnez2.ui.components.recordlist.prepareRecordDisplayItems
+import com.nnoidea.fitnez2.ui.components.recordlist.smoothScrollToTop
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -338,7 +339,7 @@ class RecordListStateImpl(
             if (hasNewer) {
                 loadInitial()
             } else {
-                listState.animateScrollToItem(0)
+                listState.smoothScrollToTop()
             }
             return
         }

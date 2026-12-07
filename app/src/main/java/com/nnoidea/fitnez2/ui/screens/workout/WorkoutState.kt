@@ -22,6 +22,7 @@ import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
 import com.nnoidea.fitnez2.ui.common.LocalWorkoutService
 import com.nnoidea.fitnez2.ui.components.recordlist.RecordDisplayItem
 import com.nnoidea.fitnez2.ui.components.recordlist.prepareRecordDisplayItems
+import com.nnoidea.fitnez2.ui.components.recordlist.smoothScrollToTop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -110,7 +111,7 @@ class WorkoutState(
             if (wasAtTop) {
                 listState.scrollToItem(0)
             } else {
-                listState.animateScrollToItem(0)
+                listState.smoothScrollToTop()
             }
         }
     }
