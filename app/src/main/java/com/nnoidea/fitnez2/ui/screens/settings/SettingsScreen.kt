@@ -1,45 +1,37 @@
 package com.nnoidea.fitnez2.ui.screens.settings
 
-import com.nnoidea.fitnez2.ui.components.dialog.LoadingDialog
-import com.nnoidea.fitnez2.ui.components.SettingsPageScaffold
-import com.nnoidea.fitnez2.ui.components.SettingsGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.ScreenRotation
-import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Bedtime
-
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
-import com.nnoidea.fitnez2.core.localization.globalLocalization
-import com.nnoidea.fitnez2.core.localization.LocalizationManager
-import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
-import com.nnoidea.fitnez2.ui.common.UiSignal
-import com.nnoidea.fitnez2.service.LocalBackupService
-import com.nnoidea.fitnez2.service.LocalSettingsService
-
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
-import com.nnoidea.fitnez2.core.localization.EnStrings
-
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import com.nnoidea.fitnez2.core.FontMode
 import com.nnoidea.fitnez2.core.RotationMode
-import android.widget.Toast
-import java.time.Instant
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlinx.coroutines.launch
+import com.nnoidea.fitnez2.core.localization.EnStrings
+import com.nnoidea.fitnez2.core.localization.LocalizationManager
+import com.nnoidea.fitnez2.core.localization.globalLocalization
+import com.nnoidea.fitnez2.ui.common.GlobalUiState
+import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
+import com.nnoidea.fitnez2.ui.components.SettingsGroup
+import com.nnoidea.fitnez2.ui.components.SettingsGroupScope
+import com.nnoidea.fitnez2.ui.components.SettingsPageScaffold
+import com.nnoidea.fitnez2.ui.components.dialog.LoadingDialog
 
 @Composable
 fun SettingsScreen(
@@ -47,272 +39,277 @@ fun SettingsScreen(
     onNavigateToDeveloper: (() -> Unit)? = null
 ) {
     val globalState = LocalGlobalUiState.current
-    val supportedLanguages = LocalizationManager.supportedLanguages
-    
-    val context = LocalContext.current
-    val settingsService = LocalSettingsService.current
-    val backupService = LocalBackupService.current
-    val scope = rememberCoroutineScope()
-
-    val defaultSets by settingsService.defaultSetsFlow.collectAsState(initial = "3")
-    val defaultReps by settingsService.defaultRepsFlow.collectAsState(initial = "10")
-    val defaultWeight by settingsService.defaultWeightFlow.collectAsState(initial = "20")
-
-    var showDefaultsDialog by remember { mutableStateOf(false) }
-    var showImportConfirmation by remember { mutableStateOf(false) }
-    var importUri by remember { mutableStateOf<android.net.Uri?>(null) }
-    var isExporting by remember { mutableStateOf(false) }
-    var isImporting by remember { mutableStateOf(false) }
-    var importingTitle by remember { mutableStateOf("") }
+    val state = rememberSettingsState()
+    val colorScheme = MaterialTheme.colorScheme
 
     val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri != null) {
-            isExporting = true
-            scope.launch {
-                val result = backupService.exportData(uri)
-                isExporting = false
-                if (result.isSuccess) {
-                    Toast.makeText(context, globalLocalization.labelExportSuccess, Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(context, globalLocalization.labelExportFailed, Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
+        contract = CreateDocumentInDocumentsFolder("application/json")
+    ) { uri -> state.exportData(uri) }
 
     val importLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        uri?.let {
-            importUri = it
-            showImportConfirmation = true
-        }
-    }
+        contract = OpenDocumentInDocumentsFolder()
+    ) { uri -> state.requestImport(uri) }
 
-    val colorScheme = MaterialTheme.colorScheme
-    val primaryContainer = colorScheme.primaryContainer
-    val onPrimaryContainer = colorScheme.onPrimaryContainer
-    val secondaryContainer = colorScheme.secondaryContainer
-    val onSecondaryContainer = colorScheme.onSecondaryContainer
-    val tertiaryContainer = colorScheme.tertiaryContainer
-    val onTertiaryContainer = colorScheme.onTertiaryContainer
-    val errorContainer = colorScheme.errorContainer
-    val onErrorContainer = colorScheme.onErrorContainer
-    val surfaceVariant = colorScheme.surfaceVariant
-    val onSurfaceVariant = colorScheme.onSurfaceVariant
-    val primary = colorScheme.primary
+    val autoBackupFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> state.onAutoBackupFolderSelected(uri) }
 
     SettingsPageScaffold(
         title = globalLocalization.labelSettings,
         onOpenDrawer = onOpenDrawer
     ) {
-        // Group 1: Language, in-app fonts, auto-rotate
         SettingsGroup {
-            // Language Setting
-            val languageOptions = listOf<EnStrings?>(null) + supportedLanguages
-            radioItem(
-                label = globalLocalization.labelLanguage,
-                value = globalState.selectedLanguage?.languageName ?: globalLocalization.labelSystemLanguage,
-                icon = Icons.Default.Language,
-                iconContainerColor = primaryContainer,
-                iconTint = onPrimaryContainer,
-                options = languageOptions,
-                selected = globalState.selectedLanguage,
-                onSelected = { globalState.switchLanguage(it) },
-                labelProvider = { it?.languageName ?: globalLocalization.labelSystemLanguage },
-                bodyText = globalLocalization.labelAiTranslationsDisclaimer
-            )
+            appearanceSettingsItems(colorScheme, globalState)
+        }
 
-            // In-App Font Setting
-            val fontLabel = when (globalState.fontMode) {
-                "system" -> globalLocalization.labelFontSystemDefault
-                "rounded" -> globalLocalization.labelFontGoogleSansFlexRounded
-                else -> globalLocalization.labelFontSystemDefault
-            }
+        SettingsGroup {
+            workoutSettingsItems(colorScheme, globalState, state)
+        }
 
-            radioItem(
-                label = globalLocalization.labelInAppFont,
-                value = fontLabel,
-                icon = Icons.Default.Edit,
-                iconContainerColor = errorContainer.copy(alpha = 0.8f),
-                iconTint = onErrorContainer,
-                options = listOf("system", "rounded"),
-                selected = globalState.fontMode,
-                onSelected = { globalState.switchFontMode(it) },
-                labelProvider = {
-                    when (it) {
-                        "system" -> globalLocalization.labelFontSystemDefault
-                        "rounded" -> globalLocalization.labelFontGoogleSansFlexRounded
-                        else -> ""
+        SettingsGroup {
+            dataManagementItems(
+                colorScheme = colorScheme,
+                autoBackupSummary = state.autoBackupSummary(),
+                onAutoBackupClick = {
+                    if (state.isAutoBackupEnabled) {
+                        state.showAutoBackupDialog = true
+                    } else {
+                        state.enableDefaultAutoBackup()
                     }
-                }
+                },
+                onExportClick = { exportLauncher.launch(state.generateExportFileName()) },
+                onImportClick = { importLauncher.launch(arrayOf("application/json")) }
+            )
+        }
+
+        SettingsGroup {
+            item(
+                label = globalLocalization.labelResetTutorials,
+                value = "",
+                icon = Icons.Default.RestartAlt,
+                iconContainerColor = colorScheme.tertiaryContainer,
+                iconTint = colorScheme.onTertiaryContainer,
+                onClick = { state.resetTutorials() }
             )
 
-            // Rotation Setting
-            val rotationLabel = when (globalState.rotationMode) {
-                RotationMode.SYSTEM -> globalLocalization.labelRotationSystem
-                RotationMode.ON -> globalLocalization.labelRotationOn
-                RotationMode.OFF -> globalLocalization.labelRotationOff
-                else -> globalLocalization.labelRotationSystem
+            if (globalState.developerOptionsEnabled) {
+                item(
+                    label = globalLocalization.labelDeveloperOptions,
+                    value = "",
+                    icon = Icons.Default.Build,
+                    iconContainerColor = colorScheme.surfaceVariant,
+                    iconTint = colorScheme.onSurfaceVariant,
+                    showChevron = true,
+                    onClick = { onNavigateToDeveloper?.invoke() }
+                )
             }
-
-            radioItem(
-                label = globalLocalization.labelRotation,
-                value = rotationLabel,
-                icon = Icons.Default.ScreenRotation,
-                iconContainerColor = secondaryContainer,
-                iconTint = onSecondaryContainer,
-                options = RotationMode.ALL,
-                selected = globalState.rotationMode,
-                onSelected = { globalState.switchRotationMode(it) },
-                labelProvider = {
-                    when (it) {
-                        RotationMode.SYSTEM -> globalLocalization.labelRotationSystem
-                        RotationMode.ON -> globalLocalization.labelRotationOn
-                        RotationMode.OFF -> globalLocalization.labelRotationOff
-                        else -> ""
-                    }
-                }
-            )
-        }
-
-        // Group 2: Weight Unit, default exercise values, night owl mode
-        SettingsGroup {
-            // Weight Unit Setting
-            radioItem(
-                label = globalLocalization.labelWeightUnit,
-                value = globalState.weightUnit,
-                icon = Icons.Default.FitnessCenter,
-                iconContainerColor = tertiaryContainer,
-                iconTint = onTertiaryContainer,
-                options = listOf(globalLocalization.unitKg, globalLocalization.unitLb),
-                selected = globalState.weightUnit,
-                onSelected = { globalState.switchWeightUnit(it) },
-                labelProvider = { it }
-            )
-
-            // Default Exercise Values Setting
-            item(
-                label = globalLocalization.labelDefaultExerciseValues,
-                value = "$defaultSets x $defaultReps @ $defaultWeight",
-                icon = Icons.Default.Star,
-                iconContainerColor = primaryContainer.copy(alpha = 0.6f),
-                iconTint = primary,
-                onClick = { showDefaultsDialog = true }
-            )
-
-            // Night Owl Mode Setting
-            val nightModeOptions = listOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
-            radioItem(
-                label = globalLocalization.labelNightMode,
-                value = globalLocalization.labelNightModeHour(globalState.nightModeHour),
-                icon = Icons.Default.Bedtime,
-                iconContainerColor = primaryContainer.copy(alpha = 0.8f),
-                iconTint = onPrimaryContainer,
-                options = nightModeOptions,
-                selected = globalState.nightModeHour,
-                onSelected = { globalState.switchNightModeHour(it) },
-                labelProvider = { globalLocalization.labelNightModeHour(it) },
-                bodyText = globalLocalization.labelNightModeDescription
-            )
-        }
-
-        // Group 2: Data Management
-        SettingsGroup {
-            // Export Data
-            item(
-                label = globalLocalization.labelExportData,
-                value = "",
-                icon = Icons.Default.Share,
-                iconContainerColor = secondaryContainer,
-                iconTint = onSecondaryContainer,
-                onClick = {
-                    val timeStamp = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.getDefault()).format(Instant.now().atZone(java.time.ZoneId.systemDefault()))
-                    val fileName = "Fitnez2-$timeStamp.json"
-                    exportLauncher.launch(fileName)
-                }
-            )
-
-            // Import Data
-            item(
-                label = globalLocalization.labelImportData,
-                value = "",
-                icon = Icons.Default.ArrowDownward,
-                iconContainerColor = tertiaryContainer,
-                iconTint = onTertiaryContainer,
-                onClick = {
-                    importLauncher.launch(arrayOf("application/json"))
-                }
-            )
-        }
-
-        // Group 3: Advanced
-        SettingsGroup {
-            // Developer Settings
-            item(
-                label = globalLocalization.labelDeveloperOptions,
-                value = "",
-                icon = Icons.Default.Build,
-                iconContainerColor = surfaceVariant,
-                iconTint = onSurfaceVariant,
-                showChevron = true,
-                onClick = {
-                    onNavigateToDeveloper?.invoke()
-                }
-            )
         }
     }
-    
+
+    SettingsDialogsOverlay(
+        state = state,
+        onChangeAutoBackupFolder = {
+            state.showAutoBackupDialog = false
+            autoBackupFolderLauncher.launch(documentsInitialUri())
+        }
+    )
+}
+
+private fun SettingsGroupScope.appearanceSettingsItems(
+    colorScheme: ColorScheme,
+    globalState: GlobalUiState
+) {
+    val languageOptions = listOf<EnStrings?>(null) + LocalizationManager.supportedLanguages
+    radioItem(
+        label = globalLocalization.labelLanguage,
+        value = globalState.selectedLanguage?.languageName ?: globalLocalization.labelSystemLanguage,
+        icon = Icons.Default.Language,
+        iconContainerColor = colorScheme.primaryContainer,
+        iconTint = colorScheme.onPrimaryContainer,
+        options = languageOptions,
+        selected = globalState.selectedLanguage,
+        onSelected = { globalState.switchLanguage(it) },
+        labelProvider = { it?.languageName ?: globalLocalization.labelSystemLanguage },
+        bodyText = globalLocalization.labelAiTranslationsDisclaimer
+    )
+
+    radioItem(
+        label = globalLocalization.labelInAppFont,
+        value = fontModeLabel(globalState.fontMode),
+        icon = Icons.Default.Edit,
+        iconContainerColor = colorScheme.tertiaryContainer,
+        iconTint = colorScheme.onTertiaryContainer,
+        options = FontMode.ALL,
+        selected = globalState.fontMode,
+        onSelected = { globalState.switchFontMode(it) },
+        labelProvider = ::fontModeLabel
+    )
+
+    radioItem(
+        label = globalLocalization.labelRotation,
+        value = rotationModeLabel(globalState.rotationMode),
+        icon = Icons.Default.ScreenRotation,
+        iconContainerColor = colorScheme.secondaryContainer,
+        iconTint = colorScheme.onSecondaryContainer,
+        options = RotationMode.ALL,
+        selected = globalState.rotationMode,
+        onSelected = { globalState.switchRotationMode(it) },
+        labelProvider = ::rotationModeLabel
+    )
+}
+
+private fun SettingsGroupScope.workoutSettingsItems(
+    colorScheme: ColorScheme,
+    globalState: GlobalUiState,
+    state: SettingsState
+) {
+    radioItem(
+        label = globalLocalization.labelWeightUnit,
+        value = globalState.weightUnit,
+        icon = Icons.Default.FitnessCenter,
+        iconContainerColor = colorScheme.tertiaryContainer,
+        iconTint = colorScheme.onTertiaryContainer,
+        options = listOf(globalLocalization.unitKg, globalLocalization.unitLb),
+        selected = globalState.weightUnit,
+        onSelected = { globalState.switchWeightUnit(it) },
+        labelProvider = { it }
+    )
+
+    item(
+        label = globalLocalization.labelDefaultExerciseValues,
+        value = "${state.defaultSets} x ${state.defaultReps} @ ${state.defaultWeight}",
+        icon = Icons.Default.Star,
+        iconContainerColor = colorScheme.primaryContainer.copy(alpha = 0.6f),
+        iconTint = colorScheme.primary,
+        onClick = { state.showDefaultsDialog = true }
+    )
+
+    val nightModeOptions = (0..12).toList()
+    radioItem(
+        label = globalLocalization.labelNightMode,
+        value = globalLocalization.labelNightModeHour(globalState.nightModeHour),
+        icon = Icons.Default.Bedtime,
+        iconContainerColor = colorScheme.primaryContainer.copy(alpha = 0.8f),
+        iconTint = colorScheme.onPrimaryContainer,
+        options = nightModeOptions,
+        selected = globalState.nightModeHour,
+        onSelected = { globalState.switchNightModeHour(it) },
+        labelProvider = { globalLocalization.labelNightModeHour(it) },
+        bodyText = globalLocalization.labelNightModeDescription
+    )
+}
+
+private fun SettingsGroupScope.dataManagementItems(
+    colorScheme: ColorScheme,
+    autoBackupSummary: String,
+    onAutoBackupClick: () -> Unit,
+    onExportClick: () -> Unit,
+    onImportClick: () -> Unit
+) {
+    item(
+        label = globalLocalization.labelAutoBackup,
+        value = autoBackupSummary,
+        icon = Icons.Default.Folder,
+        iconContainerColor = colorScheme.primaryContainer,
+        iconTint = colorScheme.onPrimaryContainer,
+        onClick = onAutoBackupClick
+    )
+
+    item(
+        label = globalLocalization.labelExportData,
+        value = "",
+        icon = Icons.Default.Share,
+        iconContainerColor = colorScheme.secondaryContainer,
+        iconTint = colorScheme.onSecondaryContainer,
+        onClick = onExportClick
+    )
+
+    item(
+        label = globalLocalization.labelImportData,
+        value = "",
+        icon = Icons.Default.ArrowDownward,
+        iconContainerColor = colorScheme.tertiaryContainer,
+        iconTint = colorScheme.onTertiaryContainer,
+        onClick = onImportClick
+    )
+}
+
+@Composable
+private fun SettingsDialogsOverlay(
+    state: SettingsState,
+    onChangeAutoBackupFolder: () -> Unit
+) {
     DefaultValuesEditorDialog(
-        show = showDefaultsDialog,
-        currentDefaults = Defaults(defaultSets, defaultReps, defaultWeight),
+        show = state.showDefaultsDialog,
+        currentDefaults = Defaults(state.defaultSets, state.defaultReps, state.defaultWeight),
         onSave = { validSets, validReps, validWeight ->
-            scope.launch {
-                settingsService.setDefaultSets(validSets.toString())
-                settingsService.setDefaultReps(validReps.toString())
-                settingsService.setDefaultWeight(validWeight.toString())
-                showDefaultsDialog = false
-            }
+            state.saveDefaults(validSets, validReps, validWeight)
         },
-        onDismiss = { showDefaultsDialog = false }
+        onDismiss = { state.showDefaultsDialog = false }
     )
 
     ImportConfirmationDialog(
-        show = showImportConfirmation,
-        onConfirm = {
-            showImportConfirmation = false
-            isImporting = true
-            importingTitle = globalLocalization.labelClearingDatabase
-            importUri?.let { uri ->
-                scope.launch {
-                    val result = backupService.importData(uri)
-                    isImporting = false
-                    if (result.isSuccess) {
-                        com.nnoidea.fitnez2.ui.common.GlobalUiState.emitToAll(UiSignal.DatabaseSeeded)
-                        Toast.makeText(context, globalLocalization.labelImportSuccess, Toast.LENGTH_SHORT).show()
-                    } else {
-                        Toast.makeText(context, globalLocalization.labelImportFailed, Toast.LENGTH_SHORT).show()
-                    }
-                    importUri = null
-                }
-            }
-        },
-        onDismiss = { showImportConfirmation = false }
+        show = state.showImportConfirmation,
+        onConfirm = { state.confirmImport() },
+        onDismiss = { state.dismissImport() }
+    )
+
+    AutoBackupDialog(
+        show = state.showAutoBackupDialog,
+        folderPath = state.autoBackupFolderPath,
+        lastSavedText = state.formatLastBackupTime(),
+        hasError = state.autoBackupLastError != null,
+        onChangeFolder = onChangeAutoBackupFolder,
+        onTurnOff = { state.disableAutoBackup() },
+        onDismiss = { state.showAutoBackupDialog = false }
     )
 
     LoadingDialog(
-        show = isExporting,
+        show = state.isExporting,
         title = globalLocalization.labelExportingData,
         progress = null
     )
 
     LoadingDialog(
-        show = isImporting,
-        title = importingTitle,
+        show = state.isImporting,
+        title = state.importingTitle,
         progress = null
     )
-
 }
 
+private fun fontModeLabel(mode: String): String = when (mode) {
+    FontMode.ROUNDED -> globalLocalization.labelFontGoogleSansFlexRounded
+    FontMode.SYSTEM -> globalLocalization.labelFontSystemDefault
+    else -> globalLocalization.labelFontSystemDefault
+}
+
+private fun rotationModeLabel(mode: String): String = when (mode) {
+    RotationMode.SYSTEM -> globalLocalization.labelRotationSystem
+    RotationMode.ON -> globalLocalization.labelRotationOn
+    RotationMode.OFF -> globalLocalization.labelRotationOff
+    else -> globalLocalization.labelRotationSystem
+}
+
+internal fun documentsInitialUri(): Uri =
+    DocumentsContract.buildDocumentUri(
+        "com.android.externalstorage.documents",
+        "primary:Documents"
+    )
+
+internal class CreateDocumentInDocumentsFolder(
+    mimeType: String
+) : ActivityResultContracts.CreateDocument(mimeType) {
+    override fun createIntent(context: Context, input: String): Intent {
+        return super.createIntent(context, input).apply {
+            putExtra(DocumentsContract.EXTRA_INITIAL_URI, documentsInitialUri())
+        }
+    }
+}
+
+internal class OpenDocumentInDocumentsFolder : ActivityResultContracts.OpenDocument() {
+    override fun createIntent(context: Context, input: Array<String>): Intent {
+        return super.createIntent(context, input).apply {
+            putExtra(DocumentsContract.EXTRA_INITIAL_URI, documentsInitialUri())
+        }
+    }
+}

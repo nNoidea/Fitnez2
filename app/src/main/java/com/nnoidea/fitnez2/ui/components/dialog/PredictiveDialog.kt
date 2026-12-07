@@ -1,6 +1,7 @@
 package com.nnoidea.fitnez2.ui.components.dialog
 
 import androidx.activity.compose.PredictiveBackHandler
+import kotlinx.coroutines.CancellationException
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -39,6 +40,8 @@ import androidx.compose.ui.window.DialogProperties
  * - Scrim dimming with customizable outside-click & back-press dismissal guards
  * - Single-point content padding management (avoiding double-padding)
  */
+// Caller modifier intentionally targets the dialog card Surface, not the full-screen scrim overlay.
+@Suppress("ModifierNotUsedAtRoot")
 @Composable
 internal fun CorePredictiveDialog(
     show: Boolean,
@@ -89,7 +92,7 @@ internal fun CorePredictiveDialog(
                     progressAnim.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) {
                         predictiveProgress = value
                     }
-                } catch (e: Exception) {
+                } catch (_: CancellationException) {
                     progressAnim.animateTo(0f) { predictiveProgress = value }
                 }
             }

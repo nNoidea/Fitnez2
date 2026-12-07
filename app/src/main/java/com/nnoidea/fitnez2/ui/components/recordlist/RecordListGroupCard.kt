@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.nnoidea.fitnez2.core.TimeUtils
 import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.data.models.RecordWithExercise
+import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
 import com.nnoidea.fitnez2.ui.components.SwipeToDeleteContainer
 
 @Composable
@@ -155,13 +156,18 @@ private fun GroupRecordRow(
             onClick = onCardClick
         )
     } else {
+        val rolloverHour = LocalGlobalUiState.current.nightModeHour
         val timestamp = remember(recordItem.record.date) {
             TimeUtils.formatTime(recordItem.record.date)
+        }
+        val isNightOwlTimestamp = remember(recordItem.record.date, rolloverHour) {
+            TimeUtils.isNightOwlRollover(recordItem.record.date, rolloverHour)
         }
         RecordCard(
             recordItem = recordItem,
             timestamp = timestamp,
             showTimestamp = showTimestamp,
+            isNightOwlTimestamp = isNightOwlTimestamp,
             isLight = isLight,
             showTitle = showTitle,
             weightUnit = weightUnit,
@@ -175,7 +181,7 @@ private fun GroupRecordRow(
 }
 
 @Composable
-private fun MaybeSwipeContainer(
+internal fun MaybeSwipeContainer(
     enabled: Boolean,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,

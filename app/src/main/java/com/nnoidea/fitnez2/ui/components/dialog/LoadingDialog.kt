@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,14 +22,13 @@ import androidx.compose.ui.unit.dp
  * Built on [CorePredictiveDialog] with single-point padding ownership (fixes double-padding bug)
  * and safe non-cancellable default dismissal guards.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LoadingDialog(
     show: Boolean,
+    modifier: Modifier = Modifier,
     title: String? = null,
     progress: Float? = null,
     message: String? = null,
-    modifier: Modifier = Modifier,
     dismissOnClickOutside: Boolean = false,
     dismissOnBackPress: Boolean = false,
     onDismissRequest: () -> Unit = {}

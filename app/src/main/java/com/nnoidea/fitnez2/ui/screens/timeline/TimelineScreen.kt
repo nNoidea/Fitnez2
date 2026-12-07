@@ -6,18 +6,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
 import com.nnoidea.fitnez2.ui.components.recordlist.RecordList
 import com.nnoidea.fitnez2.ui.components.HamburgerMenu
 import com.nnoidea.fitnez2.ui.components.ScreenScaffold
-import com.nnoidea.fitnez2.ui.components.bottomsheet.PREDICTIVE_BOTTOM_SHEET_PEEK_HEIGHT_DP
+import com.nnoidea.fitnez2.ui.components.tutorial.TimelineTutorialButton
 import kotlinx.coroutines.launch
 
 
@@ -28,12 +25,12 @@ fun TimelineScreen(
     onNavigateToWorkout: ((String?) -> Unit)? = null,
     bottomSheetState: HomeBottomSheetState = rememberHomeBottomSheetState()
 ) {
-    val globalUiState = LocalGlobalUiState.current
     val scope = rememberCoroutineScope()
 
     Box(modifier = Modifier.fillMaxSize()) {
         ScreenScaffold(
             headerContent = { HamburgerMenu(onClick = onOpenDrawer) },
+            actions = { TimelineTutorialButton(modifier = Modifier.padding(end = 12.dp)) }
         ) {
             val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val recordListState = rememberRecordListState(targetDate = targetDate)
@@ -49,7 +46,7 @@ fun TimelineScreen(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("main_timeline_record_list"),
-                extraBottomPadding = PREDICTIVE_BOTTOM_SHEET_PEEK_HEIGHT_DP.dp + navBarPadding,
+                extraBottomPadding = bottomSheetState.currentPeekHeightDp.dp + navBarPadding,
                 enableAutoHide = true,
                 onScrollToTopClick = {
                     scope.launch { recordListState.scrollToTop(null) }
@@ -65,15 +62,5 @@ fun TimelineScreen(
             state = bottomSheetState,
             onNavigateToWorkout = onNavigateToWorkout
         )
-
-        // Snackbar — positioned above the bottom sheet
-        if (globalUiState.snackbarHostState.currentSnackbarData != null) {
-            SnackbarHost(
-                hostState = globalUiState.snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = globalUiState.snackbarBottomInset)
-            )
-        }
     }
 }

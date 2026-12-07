@@ -132,4 +132,41 @@ object JaStrings : EnStrings(
     override val labelInAppFont = "アプリのフォント"
     override val labelFontSystemDefault = "システムデフォルト"
     override val labelFontGoogleSansFlexRounded = "Google Sans Flex 丸ゴシック"
+
+    // Auto-Backup
+    override val labelAutoBackup = "自動バックアップ"
+    override val labelAutoBackupOff = "オフ"
+    override val labelAutoBackupEnabled = "自動バックアップを有効にしました"
+    override val labelAutoBackupDisabled = "自動バックアップをオフにしました"
+    override val labelAutoBackupFailed = "自動バックアップに失敗しました"
+    override val labelAutoBackupFolderError = "フォルダへのアクセスが失われました — タップして再選択"
+    override val labelChangeFolder = "変更"
+    override val labelTurnOff = "オフにする"
+    override val msgAutoBackupDescription =
+        "データベースの変更ごとに変更が直接反映されますのでご安心ください。"
+    override fun labelAutoBackupFolder(folderName: String): String = "現在の保存先: $folderName"
+    override fun labelAutoBackupLastSaved(time: String): String = "最終保存: $time"
+
+    override val labelTutorialHelp = "ヘルプ"
+    override val labelGotIt = "了解"
+    override val labelResetTutorials = "チュートリアルをリセット"
+    override val labelTutorialsReset = "チュートリアルをリセットしました"
+    override val titleTimelineTutorial = "クイックヒント"
+    override val tutorialTimelineTapHint = "カードをタップしてセットを展開し時刻を確認"
+    override val tutorialTimelineSwipeHint = "カードを左にスワイプして削除"
+    override val titleExercisePickerTutorial = "種目の管理"
+    override val tutorialExerciseHoldHint =
+        "種目やワークアウトを長押しして編集または削除"
+    override val devHideDeveloperOptions = "開発者向けオプションを非表示"
+    override fun labelDeveloperOptionsStepsAway(steps: Int) = "開発者向けオプションまであと${steps}回"
+    override val labelDeveloperOptionsEnabled = "開発者向けオプションが有効になりました"
+    override val labelDeveloperOptionsAlreadyEnabled = "開発者向けオプションはすでに有効です"
+    override val labelDeveloperOptionsHidden = "開発者向けオプションを非表示にしました"
+    override val titleWorkoutTutorial = "ワークアウトの作成"
+    override val tutorialWorkoutIntro =
+        "ワークアウトはホーム画面からまとめて記録できる再利用可能な種目ルーティンです。"
+    override val tutorialWorkoutReorderHint = "カードを長押ししてドラッグすると並べ替えられます"
+    override val tutorialSampleSquat = "スクワット"
+    override val tutorialSampleBenchPress = "ベンチプレス"
+    override val tutorialSamplePullUp = "懸垂"
 }

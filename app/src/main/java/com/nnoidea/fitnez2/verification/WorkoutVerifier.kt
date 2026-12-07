@@ -13,14 +13,8 @@ object WorkoutVerifier {
     }
 
     fun validateWorkoutRecord(sets: Int, reps: Int, weight: Double) {
-        if (sets <= 0) {
-            throw IllegalArgumentException(globalLocalization.errorSetsPositive)
-        }
-        if (reps <= 0) {
-            throw IllegalArgumentException(globalLocalization.errorRepsPositive)
-        }
-        if (weight.isNaN() || weight.isInfinite()) {
-            throw IllegalArgumentException(globalLocalization.errorWeightInvalid)
-        }
+        require(sets > 0) { globalLocalization.errorSetsPositive }
+        require(reps > 0) { globalLocalization.errorRepsPositive }
+        require(!weight.isNaN() && !weight.isInfinite()) { globalLocalization.errorWeightInvalid }
     }
 }

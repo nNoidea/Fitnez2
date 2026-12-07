@@ -18,6 +18,34 @@ sealed class RecordDisplayItem {
     data object LoadingMore : RecordDisplayItem()
 }
 
+data class FlattenedRecordRow(
+    val recordItem: RecordWithExercise,
+    val groupIndex: Int,
+    val lastIndex: Int,
+    val isLight: Boolean
+)
+
+fun flattenRecordGroups(items: List<RecordDisplayItem>): List<FlattenedRecordRow> =
+    items.filterIsInstance<RecordDisplayItem.RecordGroup>().flatMap { group ->
+        val lastIdx = group.records.lastIndex
+        group.records.mapIndexed { idx, recordItem ->
+            FlattenedRecordRow(
+                recordItem = recordItem,
+                groupIndex = idx,
+                lastIndex = lastIdx,
+                isLight = group.isLight
+            )
+        }
+    }
+
+fun snapshotRowLightFlags(rows: List<FlattenedRecordRow>): Map<String, Boolean> =
+    rows.associate { it.recordItem.record.id to it.isLight }
+
+fun resolveRowIsLight(
+    row: FlattenedRecordRow,
+    frozenLightByRecordId: Map<String, Boolean>?
+): Boolean = frozenLightByRecordId?.get(row.recordItem.record.id) ?: row.isLight
+
 fun recordCardShape(prevSame: Boolean, nextSame: Boolean): Shape = when {
     !prevSame && !nextSame -> RoundedCornerShape(28.dp)
     !prevSame && nextSame -> RoundedCornerShape(28.dp, 28.dp, 4.dp, 4.dp)
@@ -43,8 +71,9 @@ fun prepareRecordDisplayItems(
     var currentDayDate: Long? = null
 
     fun flushGroup() {
-        if (currentGroup.isNotEmpty()) {
-            dayGroups.add(Triple(currentDayDate!!, currentGroup.toList(), isLight))
+        val dayDate = currentDayDate
+        if (currentGroup.isNotEmpty() && dayDate != null) {
+            dayGroups.add(Triple(dayDate, currentGroup.toList(), isLight))
             isLight = !isLight
             currentGroup = mutableListOf()
         }
@@ -101,7 +130,7 @@ fun prepareRecordDisplayItems(
             sets = item.workoutRecord.sets,
             reps = item.workoutRecord.reps,
             weight = item.workoutRecord.weight,
-            date = item.workoutRecord.date
+            date = 0L
         )
     }
     val exerciseMap = workoutItems.associate { it.workoutRecord.exerciseId to it.exerciseName }

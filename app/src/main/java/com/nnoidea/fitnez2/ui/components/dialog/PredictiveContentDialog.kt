@@ -1,11 +1,8 @@
 package com.nnoidea.fitnez2.ui.components.dialog
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,7 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
@@ -26,7 +22,7 @@ import androidx.compose.ui.unit.dp
  * - Dynamic vertical height clamping bounded to [DialogDefaults.MaxContentHeightRatio] of the screen.
  * - Consistent header layout (Title + Optional supporting text).
  * - Scrollable viewport containment with single-padding ownership.
- * - Optional bottom action button row.
+ * - Haptic-enabled bottom action button row via [DialogAction].
  */
 @Composable
 fun PredictiveContentDialog(
@@ -37,7 +33,9 @@ fun PredictiveContentDialog(
     bodyText: String? = null,
     dismissOnClickOutside: Boolean = true,
     dismissOnBackPress: Boolean = true,
-    buttons: (@Composable RowScope.() -> Unit)? = null,
+    confirmAction: DialogAction? = null,
+    dismissAction: DialogAction? = null,
+    neutralAction: DialogAction? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     if (!show) return
@@ -82,13 +80,12 @@ fun PredictiveContentDialog(
                 )
             }
 
-            if (buttons != null) {
+            if (confirmAction != null || dismissAction != null || neutralAction != null) {
                 Spacer(modifier = Modifier.height(DialogDefaults.ContentSpacing))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(DialogDefaults.ButtonSpacing, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                    content = buttons
+                DialogActionRow(
+                    confirmAction = confirmAction,
+                    dismissAction = dismissAction,
+                    neutralAction = neutralAction
                 )
             }
         }

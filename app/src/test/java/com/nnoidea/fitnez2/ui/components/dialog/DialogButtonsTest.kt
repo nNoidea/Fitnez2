@@ -1,5 +1,7 @@
 package com.nnoidea.fitnez2.ui.components.dialog
 
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -114,5 +116,67 @@ class DialogButtonsTest {
 
         composeTestRule.onNodeWithText("Keep").performClick()
         assertTrue(dismissed)
+    }
+
+    @Test
+    fun dialogActionRow_rendersDestructiveAndCustomColorActions() {
+        var neutralCount = 0
+        var dismissCount = 0
+        var confirmCount = 0
+
+        composeTestRule.setContent {
+            Fitnez2Theme {
+                DialogActionRow(
+                    neutralAction = DialogAction(
+                        label = "Discard",
+                        destructive = true,
+                        onClick = { neutralCount++ }
+                    ),
+                    dismissAction = DialogAction(
+                        label = "Edit",
+                        onClick = { dismissCount++ }
+                    ),
+                    confirmAction = DialogAction(
+                        label = "Save",
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.Blue,
+                            contentColor = Color.White
+                        ),
+                        onClick = { confirmCount++ }
+                    )
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Discard").performClick()
+        composeTestRule.onNodeWithText("Edit").performClick()
+        composeTestRule.onNodeWithText("Save").performClick()
+
+        assertEquals(1, neutralCount)
+        assertEquals(1, dismissCount)
+        assertEquals(1, confirmCount)
+    }
+
+    @Test
+    fun dialogActionRow_disabledDestructiveDismiss_doesNotFire() {
+        var clicked = false
+
+        composeTestRule.setContent {
+            Fitnez2Theme {
+                DialogActionRow(
+                    neutralAction = null,
+                    dismissAction = DialogAction(
+                        label = "Discard",
+                        enabled = false,
+                        destructive = true,
+                        onClick = { clicked = true }
+                    ),
+                    confirmAction = null
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Discard").assertIsNotEnabled()
+        assertEquals(false, clicked)
     }
 }

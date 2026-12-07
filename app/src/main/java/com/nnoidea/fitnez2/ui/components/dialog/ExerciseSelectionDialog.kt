@@ -7,16 +7,18 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -35,17 +37,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import android.content.Intent
 import android.os.VibrationEffect
 import androidx.compose.ui.platform.LocalContext
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.data.entities.Exercise
 import com.nnoidea.fitnez2.data.entities.Workout
 import com.nnoidea.fitnez2.service.ExerciseService
-import com.nnoidea.fitnez2.service.WorkoutService
-import com.nnoidea.fitnez2.MainActivity
 import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
-import com.nnoidea.fitnez2.ui.navigation.AppPage
+import com.nnoidea.fitnez2.ui.components.tutorial.ExercisePickerTutorialButton
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -55,26 +54,24 @@ fun ExerciseSelectionDialog(
     show: Boolean,
     exercises: List<Exercise>,
     workouts: List<Workout> = emptyList(),
+    emptyWorkoutIds: Set<String> = emptySet(),
     selectedExerciseId: String?,
     selectedWorkoutId: String? = null,
     exerciseService: ExerciseService,
-    workoutService: WorkoutService? = null,
     onDismissRequest: () -> Unit,
     onExerciseSelected: (Exercise) -> Unit,
     onWorkoutSelected: (Workout) -> Unit = {},
-    onWorkoutEdit: (Workout) -> Unit = {},
+    onWorkoutEdit: ((Workout) -> Unit)? = null,
     onExerciseCreated: (Exercise) -> Unit = {},
     showCreateWorkout: Boolean = true,
     onNavigateToWorkout: (() -> Unit)? = null
 ) {
-    val view = LocalView.current
     val scope = rememberCoroutineScope()
-    
+
     var exerciseToDelete by remember { mutableStateOf<Exercise?>(null) }
     var exerciseToEdit by remember { mutableStateOf<Exercise?>(null) }
-    var workoutToDelete by remember { mutableStateOf<Workout?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
-
+    var createErrorMessage by remember { mutableStateOf<String?>(null) }
 
     val sortedWorkouts = remember(workouts) {
         workouts.sortedBy { it.name.lowercase() }
@@ -88,31 +85,16 @@ fun ExerciseSelectionDialog(
         show = show,
         onDismissRequest = onDismissRequest
     ) {
-        // Create Workout Button (hidden on workout screen)
-        if (showCreateWorkout) {
-            val context = LocalContext.current
-            CreateActionRow(
-                label = globalLocalization.labelWorkout,
-                tint = MaterialTheme.colorScheme.primary,
-                onClick = {
-                    onDismissRequest()
-                    if (onNavigateToWorkout != null) {
-                        onNavigateToWorkout()
-                    } else {
-                        val intent = Intent(context, MainActivity::class.java).apply {
-                            putExtra(MainActivity.EXTRA_PAGE_ROUTE, AppPage.Workout.route)
-                        }
-                        context.startActivity(intent)
-                    }
-                }
-            )
-        }
-
-        // Create Exercise Button at the top
-        CreateActionRow(
-            label = globalLocalization.labelExercise,
-            tint = MaterialTheme.colorScheme.tertiary,
-            onClick = { showCreateDialog = true }
+        SelectionDialogCreateHeader(
+            showCreateWorkout = showCreateWorkout,
+            onCreateWorkoutClick = {
+                onDismissRequest()
+                onNavigateToWorkout?.invoke()
+            },
+            onCreateExerciseClick = {
+                createErrorMessage = null
+                showCreateDialog = true
+            }
         )
 
         // Workouts section
@@ -122,9 +104,10 @@ fun ExerciseSelectionDialog(
                 SelectionItemRow(
                     name = workout.name,
                     isSelected = workout.id == selectedWorkoutId,
+                    hasWarning = workout.id in emptyWorkoutIds,
+                    warningContentDescription = globalLocalization.errorWorkoutEmpty,
                     onSelect = { onWorkoutSelected(workout) },
-                    onEdit = workoutService?.let { { onWorkoutEdit(workout) } },
-                    onDelete = workoutService?.let { { workoutToDelete = workout } }
+                    onEdit = onWorkoutEdit?.let { edit -> { edit(workout) } }
                 )
             }
         }
@@ -138,22 +121,75 @@ fun ExerciseSelectionDialog(
         )
     }
 
+    ExerciseSelectionDialogs(
+        exerciseToDelete = exerciseToDelete,
+        exerciseToEdit = exerciseToEdit,
+        showCreateDialog = showCreateDialog,
+        createErrorMessage = createErrorMessage,
+        onDismissDeleteExercise = { exerciseToDelete = null },
+        onConfirmDeleteExercise = { exercise ->
+            scope.launch {
+                exerciseService.deleteExercise(exercise.id)
+                exerciseToDelete = null
+            }
+        },
+        onDismissEditExercise = { exerciseToEdit = null },
+        onRequestDeleteFromEdit = { toDelete ->
+            exerciseToEdit = null
+            exerciseToDelete = toDelete
+        },
+        onConfirmEditExercise = { exercise, newName ->
+            scope.launch {
+                try {
+                    exerciseService.updateExercise(exercise.id, newName)
+                    exerciseToEdit = null
+                } catch (_: Exception) { }
+            }
+        },
+        onDismissCreateExercise = {
+            createErrorMessage = null
+            showCreateDialog = false
+        },
+        onCreateInputChanged = { createErrorMessage = null },
+        onConfirmCreateExercise = { newName ->
+            scope.launch {
+                try {
+                    val newExercise = exerciseService.createExercise(newName)
+                    createErrorMessage = null
+                    onExerciseCreated(newExercise)
+                    showCreateDialog = false
+                } catch (e: Exception) {
+                    createErrorMessage = e.message
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun ExerciseSelectionDialogs(
+    exerciseToDelete: Exercise?,
+    exerciseToEdit: Exercise?,
+    showCreateDialog: Boolean,
+    createErrorMessage: String?,
+    onDismissDeleteExercise: () -> Unit,
+    onConfirmDeleteExercise: (Exercise) -> Unit,
+    onDismissEditExercise: () -> Unit,
+    onRequestDeleteFromEdit: (Exercise) -> Unit,
+    onConfirmEditExercise: (Exercise, String) -> Unit,
+    onDismissCreateExercise: () -> Unit,
+    onCreateInputChanged: (String) -> Unit,
+    onConfirmCreateExercise: (String) -> Unit
+) {
     PredictiveConfirmationDialog(
         show = exerciseToDelete != null,
-        onDismissRequest = { exerciseToDelete = null },
+        onDismissRequest = onDismissDeleteExercise,
         title = globalLocalization.labelDelete,
         message = globalLocalization.labelDeleteExerciseWarning,
         confirmLabel = globalLocalization.labelDelete,
         cancelLabel = globalLocalization.labelCancel,
         isDestructive = true,
-        onConfirm = {
-            exerciseToDelete?.let { exercise ->
-                scope.launch {
-                    exerciseService.deleteExercise(exercise.id)
-                    exerciseToDelete = null
-                }
-            }
-        }
+        onConfirm = { exerciseToDelete?.let(onConfirmDeleteExercise) }
     )
 
     PredictiveInputDialog(
@@ -164,43 +200,11 @@ fun ExerciseSelectionDialog(
         confirmLabel = globalLocalization.labelSave,
         cancelLabel = globalLocalization.labelCancel,
         deleteLabel = globalLocalization.labelDelete,
-        onDelete = {
-            val toDelete = exerciseToEdit
-            exerciseToEdit = null
-            exerciseToDelete = toDelete
-        },
-        onDismissRequest = { exerciseToEdit = null },
-        onConfirm = { newName ->
-            exerciseToEdit?.let { exercise ->
-                scope.launch {
-                    try {
-                        exerciseService.updateExercise(exercise.id, newName)
-                        exerciseToEdit = null
-                    } catch (_: Exception) { }
-                }
-            }
-        }
+        onDelete = { exerciseToEdit?.let(onRequestDeleteFromEdit) },
+        onDismissRequest = onDismissEditExercise,
+        onConfirm = { newName -> exerciseToEdit?.let { onConfirmEditExercise(it, newName) } }
     )
 
-    PredictiveConfirmationDialog(
-        show = workoutToDelete != null,
-        onDismissRequest = { workoutToDelete = null },
-        title = globalLocalization.labelDelete,
-        message = globalLocalization.labelDeleteWorkoutWarning,
-        confirmLabel = globalLocalization.labelDelete,
-        cancelLabel = globalLocalization.labelCancel,
-        isDestructive = true,
-        onConfirm = {
-            workoutToDelete?.let { workout ->
-                scope.launch {
-                    workoutService?.deleteWorkout(workout)
-                    workoutToDelete = null
-                }
-            }
-        }
-    )
-
-    val createDialogContext = LocalContext.current
     PredictiveInputDialog(
         show = showCreateDialog,
         title = globalLocalization.labelCreateExercise,
@@ -209,19 +213,32 @@ fun ExerciseSelectionDialog(
         confirmLabel = globalLocalization.labelAdd,
         cancelLabel = globalLocalization.labelCancel,
         placeholder = globalLocalization.labelExerciseNamePlaceholder,
-        onDismissRequest = { showCreateDialog = false },
-        onConfirm = { newName ->
-            scope.launch {
-                try {
-                    val newExercise = exerciseService.createExercise(newName)
-                    onExerciseCreated(newExercise)
-                    showCreateDialog = false
-                } catch (e: Exception) {
-                    android.widget.Toast.makeText(createDialogContext, e.message, android.widget.Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
+        errorMessage = createErrorMessage,
+        onValueChanged = onCreateInputChanged,
+        onDismissRequest = onDismissCreateExercise,
+        onConfirm = onConfirmCreateExercise
     )
+}
+
+@Composable
+internal fun WarningExclamationBadge(
+    contentDescription: String?,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.error),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.PriorityHigh,
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.onError,
+            modifier = Modifier.size(14.dp)
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -230,8 +247,9 @@ private fun SelectionItemRow(
     name: String,
     isSelected: Boolean,
     onSelect: () -> Unit,
+    hasWarning: Boolean = false,
+    warningContentDescription: String? = null,
     onEdit: (() -> Unit)? = null,
-    onDelete: (() -> Unit)? = null,
     testTag: String? = null
 ) {
     val context = LocalContext.current
@@ -292,6 +310,14 @@ private fun SelectionItemRow(
             .padding(vertical = 12.dp, horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (hasWarning) {
+            WarningExclamationBadge(
+                contentDescription = warningContentDescription,
+                modifier = Modifier
+                    .padding(end = 10.dp)
+                    .testTag("empty_workout_badge_$name")
+            )
+        }
         Text(
             text = name,
             style = MaterialTheme.typography.bodyLarge.copy(
@@ -300,20 +326,35 @@ private fun SelectionItemRow(
             color = contentColor,
             modifier = Modifier.weight(1f)
         )
+    }
+}
 
-        if (onDelete != null) {
-            IconButton(
-                onClick = {
-                    DialogDefaults.performItemClickHaptic(view)
-                    onDelete()
-                }
-            ) {
-                Icon(
-                    Icons.Default.Delete,
-                    contentDescription = globalLocalization.labelDelete,
-                    tint = MaterialTheme.colorScheme.error
-                )
-            }
+@Composable
+private fun SelectionDialogCreateHeader(
+    showCreateWorkout: Boolean,
+    onCreateWorkoutClick: () -> Unit,
+    onCreateExerciseClick: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CreateActionRow(
+                label = if (showCreateWorkout) globalLocalization.labelWorkout else globalLocalization.labelExercise,
+                tint = if (showCreateWorkout) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.weight(1f),
+                onClick = if (showCreateWorkout) onCreateWorkoutClick else onCreateExerciseClick
+            )
+            ExercisePickerTutorialButton()
+        }
+        if (showCreateWorkout) {
+            CreateActionRow(
+                label = globalLocalization.labelExercise,
+                tint = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onCreateExerciseClick
+            )
         }
     }
 }
@@ -322,12 +363,12 @@ private fun SelectionItemRow(
 private fun CreateActionRow(
     label: String,
     tint: Color,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val view = LocalView.current
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .clickable {
                 DialogDefaults.performItemClickHaptic(view)
                 onClick()

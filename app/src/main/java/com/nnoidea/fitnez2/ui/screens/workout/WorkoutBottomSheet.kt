@@ -8,8 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import com.nnoidea.fitnez2.service.LocalExerciseService
-import com.nnoidea.fitnez2.service.LocalWorkoutService
+import com.nnoidea.fitnez2.ui.common.LocalExerciseService
 import com.nnoidea.fitnez2.ui.components.bottomsheet.PredictiveBottomSheet
 import com.nnoidea.fitnez2.ui.components.bottomsheet.PredictiveBottomSheetState
 
@@ -45,8 +44,9 @@ fun WorkoutBottomSheet(
                 }
         ) {
             if (state.hasBeenOpened) {
-                val filterIds = if (state.selectedExerciseId != null) {
-                    listOf(state.selectedExerciseId!!)
+                val selectedExerciseId = state.selectedExerciseId
+                val filterIds = if (selectedExerciseId != null) {
+                    listOf(selectedExerciseId)
                 } else null
 
                 if (filterIds != null && filterIds.isNotEmpty()) {
@@ -73,7 +73,6 @@ fun WorkoutBottomSheet(
         exercises = state.exercises,
         selectedExerciseId = state.selectedExerciseId,
         exerciseService = LocalExerciseService.current,
-        workoutService = LocalWorkoutService.current,
         onDismissRequest = { state.toggleExerciseSelection(false) },
         onExerciseSelected = { state.onExerciseSelected(it, closeDialog = true) },
         onExerciseCreated = { state.onExerciseSelected(it, closeDialog = false) },

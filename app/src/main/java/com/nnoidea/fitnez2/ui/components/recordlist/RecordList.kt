@@ -1,6 +1,5 @@
 package com.nnoidea.fitnez2.ui.components.recordlist
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -43,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
+import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 import kotlinx.coroutines.launch
 
 @Composable
@@ -51,6 +51,7 @@ fun RecordList(
     weightUnit: String,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
+    extraTopPadding: Dp = 0.dp,
     extraBottomPadding: Dp = 0.dp,
     enableAutoHide: Boolean = false,
     showHeaders: Boolean = true,
@@ -64,6 +65,7 @@ fun RecordList(
     onUpdateRequest: ((Record) -> Unit)? = null,
     onDeleteRequest: ((Record) -> Unit)? = null,
     onDeleteGroupRequest: ((List<Record>) -> Unit)? = null,
+    onReorderRequest: ((fromIndex: Int, toIndex: Int) -> Unit)? = null,
     onScrollToTopClick: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
@@ -88,6 +90,7 @@ fun RecordList(
                     items = items,
                     weightUnit = weightUnit,
                     listState = listState,
+                    extraTopPadding = extraTopPadding,
                     extraBottomPadding = extraBottomPadding,
                     enableAutoHide = enableAutoHide,
                     showHeaders = showHeaders,
@@ -98,7 +101,8 @@ fun RecordList(
                     onShowTimestamp = effectiveShowTimestamp,
                     onUpdateRequest = onUpdateRequest,
                     onDeleteRequest = onDeleteRequest,
-                    onDeleteGroupRequest = onDeleteGroupRequest
+                    onDeleteGroupRequest = onDeleteGroupRequest,
+                    onReorderRequest = onReorderRequest
                 )
             }
         }
@@ -152,7 +156,7 @@ private fun ScrollToTopButton(
     ) {
         FloatingActionButton(
             onClick = {
-                view.performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
+                HapticEngine.performGestureStart(view)
                 onClick()
             },
             containerColor = MaterialTheme.colorScheme.tertiary,

@@ -1,6 +1,8 @@
 package com.nnoidea.fitnez2.ui.common
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import com.nnoidea.fitnez2.core.ValidateAndCorrect
 
@@ -20,10 +22,10 @@ fun SetsInput(
     onValidChange: (Int) -> Unit,
     onRawValueChange: ((String) -> Unit)? = null,
     content: @Composable (
-        displayValue: String,
+        state: TextFieldState,
+        inputTransformation: InputTransformation,
         placeholder: String,
         interactionSource: MutableInteractionSource,
-        onValueChange: (String) -> Unit,
         isFocused: Boolean
     ) -> Unit
 ) {
@@ -53,10 +55,10 @@ fun RepsInput(
     onValidChange: (Int) -> Unit,
     onRawValueChange: ((String) -> Unit)? = null,
     content: @Composable (
-        displayValue: String,
+        state: TextFieldState,
+        inputTransformation: InputTransformation,
         placeholder: String,
         interactionSource: MutableInteractionSource,
-        onValueChange: (String) -> Unit,
         isFocused: Boolean
     ) -> Unit
 ) {
@@ -86,10 +88,10 @@ fun WeightInput(
     onValidChange: (Double) -> Unit,
     onRawValueChange: ((String) -> Unit)? = null,
     content: @Composable (
-        displayValue: String,
+        state: TextFieldState,
+        inputTransformation: InputTransformation,
         placeholder: String,
         interactionSource: MutableInteractionSource,
-        onValueChange: (String) -> Unit,
         isFocused: Boolean
     ) -> Unit
 ) {

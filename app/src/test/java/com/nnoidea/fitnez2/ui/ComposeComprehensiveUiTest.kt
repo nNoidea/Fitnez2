@@ -25,6 +25,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nnoidea.fitnez2.core.localization.EnglishStrings
 import com.nnoidea.fitnez2.data.AppDatabase
+import com.nnoidea.fitnez2.service.AppContainer
 import com.nnoidea.fitnez2.service.ExerciseService
 import com.nnoidea.fitnez2.service.RecordService
 import com.nnoidea.fitnez2.service.SettingsService
@@ -33,6 +34,7 @@ import com.nnoidea.fitnez2.ui.common.ProvideGlobalUiState
 import com.nnoidea.fitnez2.ui.common.UiSignal
 import com.nnoidea.fitnez2.ui.common.rememberGlobalUiState
 import com.nnoidea.fitnez2.ui.components.navigation.PredictiveSidePanel
+import com.nnoidea.fitnez2.ui.components.navigation.rememberPredictiveDrawerState
 import com.nnoidea.fitnez2.ui.navigation.AppPage
 import com.nnoidea.fitnez2.ui.screens.monthly.MonthlyScreen
 import com.nnoidea.fitnez2.ui.screens.timeline.TimelineScreen
@@ -60,6 +62,7 @@ class ComposeComprehensiveUiTest {
     private lateinit var exerciseService: ExerciseService
     private lateinit var workoutService: com.nnoidea.fitnez2.service.WorkoutService
     private lateinit var settingsService: SettingsService
+    private lateinit var container: AppContainer
 
     @Before
     fun setUp() {
@@ -72,6 +75,7 @@ class ComposeComprehensiveUiTest {
             exerciseService = ExerciseService(database)
             workoutService = com.nnoidea.fitnez2.service.WorkoutService(database)
             settingsService = SettingsService(context)
+            container = AppContainer(context, database, settingsService)
 
             // Seed exercise and initial record
             val squat = exerciseService.createExercise("Squat")
@@ -90,8 +94,7 @@ class ComposeComprehensiveUiTest {
             val globalUiState = rememberGlobalUiState(settingsService)
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
                     TimelineScreen(onOpenDrawer = {})
@@ -136,11 +139,10 @@ class ComposeComprehensiveUiTest {
 
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
-                    drawerState = com.nnoidea.fitnez2.ui.components.navigation.rememberPredictiveDrawerState(initialValue = DrawerValue.Closed)
+                    drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Closed)
 
                     com.nnoidea.fitnez2.ui.components.navigation.PredictiveNavigationDrawer(
                         drawerState = drawerState,
@@ -182,11 +184,10 @@ class ComposeComprehensiveUiTest {
 
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
-                    drawerState = com.nnoidea.fitnez2.ui.components.navigation.rememberPredictiveDrawerState(initialValue = DrawerValue.Closed)
+                    drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Closed)
                     scope = rememberCoroutineScope()
 
                     com.nnoidea.fitnez2.ui.components.navigation.PredictiveNavigationDrawer(
@@ -243,11 +244,10 @@ class ComposeComprehensiveUiTest {
 
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
-                    drawerState = com.nnoidea.fitnez2.ui.components.navigation.rememberPredictiveDrawerState(initialValue = DrawerValue.Closed)
+                    drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Closed)
                     scope = rememberCoroutineScope()
 
                     com.nnoidea.fitnez2.ui.components.navigation.PredictiveNavigationDrawer(
@@ -306,11 +306,10 @@ class ComposeComprehensiveUiTest {
 
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
-                    drawerState = com.nnoidea.fitnez2.ui.components.navigation.rememberPredictiveDrawerState(initialValue = DrawerValue.Closed)
+                    drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Closed)
 
                     com.nnoidea.fitnez2.ui.components.navigation.PredictiveNavigationDrawer(
                         drawerState = drawerState,
@@ -348,11 +347,10 @@ class ComposeComprehensiveUiTest {
 
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
-                    val drawerState = com.nnoidea.fitnez2.ui.components.navigation.rememberPredictiveDrawerState(initialValue = DrawerValue.Closed)
+                    val drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Closed)
                     val scope = rememberCoroutineScope()
 
                     com.nnoidea.fitnez2.ui.components.navigation.PredictiveNavigationDrawer(
@@ -396,11 +394,10 @@ class ComposeComprehensiveUiTest {
 
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
-                    drawerState = com.nnoidea.fitnez2.ui.components.navigation.rememberPredictiveDrawerState(initialValue = DrawerValue.Open)
+                    drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Open)
                     scope = rememberCoroutineScope()
 
                     com.nnoidea.fitnez2.ui.components.navigation.PredictiveNavigationDrawer(
@@ -436,13 +433,13 @@ class ComposeComprehensiveUiTest {
     @Test
     fun testAddingRecordsBackToBack_updatesTimelineCorrectly() {
         val squatId = runBlocking { exerciseService.getAllExercises().first().id }
+        lateinit var globalUiState: GlobalUiState
 
         composeRule.setContent {
-            val globalUiState = rememberGlobalUiState(settingsService)
+            globalUiState = rememberGlobalUiState(settingsService)
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
                     TimelineScreen(onOpenDrawer = {})
@@ -467,7 +464,7 @@ class ComposeComprehensiveUiTest {
                 weight = 100.0,
                 date = System.currentTimeMillis()
             )
-            GlobalUiState.emitToAll(UiSignal.RecordInserted(rec2.id))
+            globalUiState.emitSignal(UiSignal.RecordInserted(rec2.id))
         }
         composeRule.waitForIdle()
 
@@ -485,7 +482,7 @@ class ComposeComprehensiveUiTest {
                 weight = 100.0,
                 date = System.currentTimeMillis() + 100
             )
-            GlobalUiState.emitToAll(UiSignal.RecordInserted(rec3.id))
+            globalUiState.emitSignal(UiSignal.RecordInserted(rec3.id))
         }
         composeRule.waitForIdle()
 
@@ -501,8 +498,7 @@ class ComposeComprehensiveUiTest {
             val globalUiState = rememberGlobalUiState(settingsService)
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
                     TimelineScreen(onOpenDrawer = {})
@@ -533,8 +529,7 @@ class ComposeComprehensiveUiTest {
 
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
                     NavHost(
@@ -609,8 +604,7 @@ class ComposeComprehensiveUiTest {
 
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
                     sheetState = com.nnoidea.fitnez2.ui.screens.timeline.rememberHomeBottomSheetState()
@@ -676,8 +670,7 @@ class ComposeComprehensiveUiTest {
 
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
                     sheetState = com.nnoidea.fitnez2.ui.screens.timeline.rememberHomeBottomSheetState()
@@ -732,8 +725,7 @@ class ComposeComprehensiveUiTest {
 
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
                     TimelineScreen(onOpenDrawer = {})
@@ -750,14 +742,14 @@ class ComposeComprehensiveUiTest {
         runBlocking {
             val snapshot = recordService.getRecordById(rec1.id)!!
             recordService.deleteRecord(rec1.id)
-            com.nnoidea.fitnez2.ui.common.GlobalUiState.emitToAll(com.nnoidea.fitnez2.ui.common.UiSignal.RecordDeleted(rec1.id))
+            globalUiState.emitSignal(UiSignal.RecordDeleted(rec1.id))
             globalUiState.showSnackbar(
                 message = EnglishStrings.labelRecordDeleted,
                 actionLabel = EnglishStrings.labelUndo,
                 onActionPerformed = {
                     kotlinx.coroutines.runBlocking {
                         val restored = recordService.restoreRecord(snapshot)
-                        com.nnoidea.fitnez2.ui.common.GlobalUiState.emitToAll(com.nnoidea.fitnez2.ui.common.UiSignal.RecordInserted(restored.id))
+                        globalUiState.emitSignal(UiSignal.RecordInserted(restored.id))
                     }
                 }
             )
@@ -778,7 +770,8 @@ class ComposeComprehensiveUiTest {
         org.junit.Assert.assertEquals(3, allRecordsAfterUndo.size)
         org.junit.Assert.assertEquals(100.0, allRecordsAfterUndo[0].weight, 0.01) // Top record is still 100kg
         org.junit.Assert.assertEquals(80.0, allRecordsAfterUndo[1].weight, 0.01)  // Middle record is still 80kg
-        org.junit.Assert.assertEquals(60.0, allRecordsAfterUndo[2].weight, 0.01)  // Restored record goes back to the bottom (60kg) - NOT top!
+        // Restored record goes back to the bottom (60kg) - NOT top!
+        org.junit.Assert.assertEquals(60.0, allRecordsAfterUndo[2].weight, 0.01)
         org.junit.Assert.assertEquals(rec1.id, allRecordsAfterUndo[2].id)
         org.junit.Assert.assertEquals(rec1.orderNumber, allRecordsAfterUndo[2].orderNumber)
     }
@@ -794,11 +787,10 @@ class ComposeComprehensiveUiTest {
 
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
-                    drawerState = com.nnoidea.fitnez2.ui.components.navigation.rememberPredictiveDrawerState(initialValue = DrawerValue.Open)
+                    drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Open)
                     scope = rememberCoroutineScope()
                     sheetState = com.nnoidea.fitnez2.ui.screens.timeline.rememberHomeBottomSheetState()
 
@@ -853,11 +845,10 @@ class ComposeComprehensiveUiTest {
 
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
-                    drawerState = com.nnoidea.fitnez2.ui.components.navigation.rememberPredictiveDrawerState(initialValue = DrawerValue.Open)
+                    drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Open)
                     scope = rememberCoroutineScope()
                     sheetState = com.nnoidea.fitnez2.ui.screens.timeline.rememberHomeBottomSheetState()
 
@@ -914,8 +905,7 @@ class ComposeComprehensiveUiTest {
             val globalUiState = rememberGlobalUiState(settingsService)
             Fitnez2Theme {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
                     navController = rememberNavController()
@@ -990,8 +980,7 @@ class ComposeComprehensiveUiTest {
             val globalUiState = rememberGlobalUiState(settingsService)
             Fitnez2Theme {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
                     sheetState = com.nnoidea.fitnez2.ui.screens.timeline.rememberHomeBottomSheetState()
@@ -1035,8 +1024,7 @@ class ComposeComprehensiveUiTest {
 
             Fitnez2Theme {
                 ProvideGlobalUiState(
-                    database = database,
-                    settingsService = settingsService,
+                    container = container,
                     state = globalUiState
                 ) {
                     val sheetState = com.nnoidea.fitnez2.ui.screens.timeline.rememberHomeBottomSheetState()

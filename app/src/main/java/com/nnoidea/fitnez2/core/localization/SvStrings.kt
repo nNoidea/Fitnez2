@@ -81,7 +81,9 @@ object SvStrings : EnStrings(
     override val labelImportFailed = "Import Misslyckades"
     
     override val titleImportWarning = "Skriv Över Data?"
-    override val msgImportWarning = "Detta kommer att permanent radera din nuvarande databas och ersätta den med importerad data. Denna åtgärd kan inte ångras."
+    override val msgImportWarning = 
+        "Detta kommer att permanent radera din nuvarande databas och ersätta den med " +
+        "importerad data. Denna åtgärd kan inte ångras."
     override val labelConfirm = "Bekräfta"
     override val labelDeveloperOptions = "Utvecklaralternativ"
     override val unitKg = "kg"
@@ -95,7 +97,9 @@ object SvStrings : EnStrings(
     override val devRunStressTest = "Kör Datastresstest"
     override val devStressTestDescription = "Rensa DB & infoga 1 miljon poster"
     override val devStressTestConfirmTitle = "Kör stresstest?"
-    override val devStressTestConfirmMessage = "⚠️ VARNING: Detta kommer att permanent RADERA ALLA befintliga data och ersätta dem med ca 1 miljon genererade poster.\n\nDenna process kan ta en minut."
+    override val devStressTestConfirmMessage = 
+        "⚠️ VARNING: Detta kommer att permanent RADERA ALLA befintliga data och ersätta dem med ca 1 " +
+        "miljon genererade poster.\n\nDenna process kan ta en minut."
     override val devWipeAndGenerate = "Rensa & Generera"
     override val devGeneratingData = "Genererar data..."
     override val devHapticsTest = "Haptiktest"
@@ -132,4 +136,41 @@ object SvStrings : EnStrings(
     override val labelInAppFont = "Teckensnitt i appen"
     override val labelFontSystemDefault = "Systemstandard"
     override val labelFontGoogleSansFlexRounded = "Google Sans Flex Rundad"
+
+    // Auto-Backup
+    override val labelAutoBackup = "Automatisk säkerhetskopiering"
+    override val labelAutoBackupOff = "Av"
+    override val labelAutoBackupEnabled = "Automatisk säkerhetskopiering aktiverad"
+    override val labelAutoBackupDisabled = "Automatisk säkerhetskopiering avstängd"
+    override val labelAutoBackupFailed = "Automatisk säkerhetskopiering misslyckades"
+    override val labelAutoBackupFolderError = "Mappåtkomst förlorad — tryck för att välja igen"
+    override val labelChangeFolder = "Byt"
+    override val labelTurnOff = "Stäng av"
+    override val msgAutoBackupDescription =
+        "Ändringar sparas direkt efter varje databasändring, var inte orolig."
+    override fun labelAutoBackupFolder(folderName: String): String = "Nuvarande plats: $folderName"
+    override fun labelAutoBackupLastSaved(time: String): String = "Senast sparad: $time"
+
+    override val labelTutorialHelp = "Hjälp"
+    override val labelGotIt = "Jag förstår"
+    override val labelResetTutorials = "Återställ guider"
+    override val labelTutorialsReset = "Guider återställda"
+    override val titleTimelineTutorial = "Snabbtips"
+    override val tutorialTimelineTapHint = "Tryck på ett kort för att fälla ut set och se exakta tider"
+    override val tutorialTimelineSwipeHint = "Svep åt vänster på valfritt kort för att ta bort"
+    override val titleExercisePickerTutorial = "Hantera övningar"
+    override val tutorialExerciseHoldHint =
+        "Tryck och håll på en övning eller pass för att redigera eller ta bort"
+    override val devHideDeveloperOptions = "Dölj utvecklaralternativ"
+    override fun labelDeveloperOptionsStepsAway(steps: Int) = "$steps tryck från utvecklaralternativ"
+    override val labelDeveloperOptionsEnabled = "Utvecklaralternativ aktiverade"
+    override val labelDeveloperOptionsAlreadyEnabled = "Utvecklaralternativ är redan aktiverade"
+    override val labelDeveloperOptionsHidden = "Utvecklaralternativ dolda"
+    override val titleWorkoutTutorial = "Skapa ett träningspass"
+    override val tutorialWorkoutIntro =
+        "Ett träningspass är en återanvändbar rutin med övningar som du kan logga samtidigt från startskärmen."
+    override val tutorialWorkoutReorderHint = "Tryck och håll på ett kort och dra sedan för att ändra ordning"
+    override val tutorialSampleSquat = "Knäböj"
+    override val tutorialSampleBenchPress = "Bänkpress"
+    override val tutorialSamplePullUp = "Chins"
 }

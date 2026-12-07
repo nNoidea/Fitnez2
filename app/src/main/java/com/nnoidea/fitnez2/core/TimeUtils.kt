@@ -76,4 +76,19 @@ object TimeUtils {
             .atZone(zoneId)
             .format(timeFormatter)
     }
+
+    /**
+     * Returns true when [epochMillis] falls after midnight on the next calendar day
+     * but is grouped into the previous workout day due to Night Owl [rolloverHour].
+     */
+    fun isNightOwlRollover(
+        epochMillis: Long,
+        rolloverHour: Int,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Boolean {
+        if (rolloverHour <= 0) return false
+        val calendarDate = Instant.ofEpochMilli(epochMillis).atZone(zoneId).toLocalDate()
+        val workoutDate = getWorkoutLocalDate(epochMillis, rolloverHour, zoneId)
+        return !calendarDate.isEqual(workoutDate)
+    }
 }

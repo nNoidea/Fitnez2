@@ -12,7 +12,8 @@ import java.util.Calendar
 
 class DatabaseSeeder(
     private val applicationScope: CoroutineScope,
-    private val databaseProvider: () -> AppDatabase
+    private val databaseProvider: () -> AppDatabase,
+    private val onSeeded: (suspend () -> Unit)? = null
 ) : RoomDatabase.Callback() {
 
     override fun onCreate(db: SupportSQLiteDatabase) {
@@ -76,9 +77,7 @@ class DatabaseSeeder(
         log("Overhead Press", daysAgo = 0, sets = 3, reps = 8, weight = 30.0)
         log("Barbell Row", daysAgo = 3, sets = 3, reps = 8, weight = 50.0)
 
-        com.nnoidea.fitnez2.ui.common.GlobalUiState.emitToAll(
-            com.nnoidea.fitnez2.ui.common.UiSignal.DatabaseSeeded
-        )
+        onSeeded?.invoke()
 
         Log.d("DatabaseSeeder", "Seeding complete.")
     }

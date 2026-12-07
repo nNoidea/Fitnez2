@@ -7,11 +7,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
-import com.nnoidea.fitnez2.service.LocalExerciseService
-import com.nnoidea.fitnez2.service.LocalRecordService
-import com.nnoidea.fitnez2.service.LocalSettingsService
-import com.nnoidea.fitnez2.service.LocalWorkoutService
+import com.nnoidea.fitnez2.ui.common.LocalExerciseService
+import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
+import com.nnoidea.fitnez2.ui.common.LocalRecordService
+import com.nnoidea.fitnez2.ui.common.LocalSettingsService
+import com.nnoidea.fitnez2.ui.common.LocalWorkoutService
 import com.nnoidea.fitnez2.ui.components.bottomsheet.rememberBottomSheetLayoutParams
+import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 
 @Composable
 fun rememberHomeBottomSheetState(): HomeBottomSheetState {
@@ -22,11 +24,12 @@ fun rememberHomeBottomSheetState(): HomeBottomSheetState {
     val exerciseService = LocalExerciseService.current
     val workoutService = LocalWorkoutService.current
     val settingsService = LocalSettingsService.current
+    val globalUiState = LocalGlobalUiState.current
     val scope = rememberCoroutineScope()
     val layoutParams = rememberBottomSheetLayoutParams()
     val view = LocalView.current
 
-    return remember(layoutParams) {
+    return remember(layoutParams, globalUiState) {
         HomeBottomSheetState(
             scope = scope,
             recordService = recordService,
@@ -38,7 +41,9 @@ fun rememberHomeBottomSheetState(): HomeBottomSheetState {
             context = context,
             maxOffset = layoutParams.maxOffset,
             minOffset = layoutParams.minOffset,
-            onHapticFeedback = { view.performHapticFeedback(it) }
+            onHapticFeedback = { HapticEngine.performViewFeedback(view, it) },
+            onEmitSignal = { globalUiState.emitSignal(it) },
+            onShowMessage = { globalUiState.showSnackbar(it) }
         )
     }
 }

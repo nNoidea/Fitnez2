@@ -1,26 +1,38 @@
 package com.nnoidea.fitnez2.ui.screens.developer
 
-import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import com.nnoidea.fitnez2.core.localization.globalLocalization
+import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
+import com.nnoidea.fitnez2.ui.common.LocalStressTestService
+import com.nnoidea.fitnez2.ui.components.PopHapticMode
+import com.nnoidea.fitnez2.ui.components.SettingsGroup
+import com.nnoidea.fitnez2.ui.components.SettingsGroupScope
+import com.nnoidea.fitnez2.ui.components.SettingsPageScaffold
+import com.nnoidea.fitnez2.ui.components.SliderTickMode
+import com.nnoidea.fitnez2.ui.components.SwipeHapticsConfig
 import com.nnoidea.fitnez2.ui.components.dialog.LoadingDialog
 import com.nnoidea.fitnez2.ui.components.dialog.PredictiveConfirmationDialog
-
-import com.nnoidea.fitnez2.ui.components.SettingsPageScaffold
-import com.nnoidea.fitnez2.ui.components.SettingsGroup
+import kotlinx.coroutines.launch
 
 @Composable
 fun DeveloperOptionsScreen(onBack: () -> Unit) {
-    var showColorPalette by remember { mutableStateOf(false) }
-
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val globalUiState = LocalGlobalUiState.current
+    val stressTestService = LocalStressTestService.current
     val scope = rememberCoroutineScope()
+    var showColorPalette by remember { mutableStateOf(false) }
     var showStressTestDialog by remember { mutableStateOf(false) }
     var isStressTestRunning by remember { mutableStateOf(false) }
     var stressTestProgressMessage by remember { mutableStateOf("") }
@@ -28,136 +40,169 @@ fun DeveloperOptionsScreen(onBack: () -> Unit) {
     var showLoadingShowcase by remember { mutableStateOf(false) }
 
     val colorScheme = MaterialTheme.colorScheme
-    val primaryContainer = colorScheme.primaryContainer
-    val onPrimaryContainer = colorScheme.onPrimaryContainer
-    val errorContainer = colorScheme.errorContainer
-    val onErrorContainer = colorScheme.onErrorContainer
-    val tertiaryContainer = colorScheme.tertiaryContainer
-    val onTertiaryContainer = colorScheme.onTertiaryContainer
 
     SettingsPageScaffold(
         title = globalLocalization.labelDeveloperOptions,
         onBack = onBack
     ) {
-        // Theme & UI Group
         SettingsGroup {
             item(
                 label = globalLocalization.devColorPalette,
                 value = globalLocalization.devViewColors,
                 icon = Icons.Default.Palette,
-                iconContainerColor = primaryContainer,
-                iconTint = onPrimaryContainer,
+                iconContainerColor = colorScheme.primaryContainer,
+                iconTint = colorScheme.onPrimaryContainer,
                 onClick = { showColorPalette = true }
             )
         }
 
-        // Swipe Haptics Studio Group
         SettingsGroup(title = "Swipe Haptics Studio") {
-            radioItem(
-                label = "Threshold POP Vibration",
-                value = com.nnoidea.fitnez2.ui.components.SwipeHapticsConfig.popMode.displayName,
-                icon = Icons.Default.Star,
-                iconContainerColor = tertiaryContainer,
-                iconTint = onTertiaryContainer,
-                options = com.nnoidea.fitnez2.ui.components.PopHapticMode.entries,
-                selected = com.nnoidea.fitnez2.ui.components.SwipeHapticsConfig.popMode,
-                onSelected = { com.nnoidea.fitnez2.ui.components.SwipeHapticsConfig.popMode = it },
-                labelProvider = { it.displayName },
-                bodyText = "Select the sensation fired when swiping crosses the delete threshold."
-            )
-
-            radioItem(
-                label = "Drag Slider Ticks",
-                value = com.nnoidea.fitnez2.ui.components.SwipeHapticsConfig.sliderTickMode.displayName,
-                icon = Icons.Default.Palette,
-                iconContainerColor = primaryContainer,
-                iconTint = onPrimaryContainer,
-                options = com.nnoidea.fitnez2.ui.components.SliderTickMode.entries,
-                selected = com.nnoidea.fitnez2.ui.components.SwipeHapticsConfig.sliderTickMode,
-                onSelected = { com.nnoidea.fitnez2.ui.components.SwipeHapticsConfig.sliderTickMode = it },
-                labelProvider = { it.displayName },
-                bodyText = "Select the tactile vibration ticks felt continuously while dragging horizontally."
-            )
-
-            switchItem(
-                label = "Continuous Drag Ticks",
-                checked = com.nnoidea.fitnez2.ui.components.SwipeHapticsConfig.sliderTicksEnabled,
-                onCheckedChange = { com.nnoidea.fitnez2.ui.components.SwipeHapticsConfig.sliderTicksEnabled = it }
-            )
-
-            switchItem(
-                label = "Clock-Back Reset Haptic",
-                checked = com.nnoidea.fitnez2.ui.components.SwipeHapticsConfig.clockBackHapticsEnabled,
-                onCheckedChange = { com.nnoidea.fitnez2.ui.components.SwipeHapticsConfig.clockBackHapticsEnabled = it }
-            )
-
-            custom {
-                SwipeHapticsLabControls()
-            }
+            swipeHapticsStudioItems(colorScheme)
         }
 
-        // Generic System Haptics Step Slider
         SettingsGroup(title = globalLocalization.devHapticsTest) {
             custom {
                 SystemHapticsStepSlider()
             }
         }
 
-        // Database & Diagnostics Group
         SettingsGroup(title = globalLocalization.devDatabase) {
             item(
                 label = globalLocalization.devRunStressTest,
                 value = globalLocalization.devStressTestDescription,
                 icon = Icons.Default.Storage,
-                iconContainerColor = errorContainer,
-                iconTint = onErrorContainer,
+                iconContainerColor = colorScheme.errorContainer,
+                iconTint = colorScheme.onErrorContainer,
                 onClick = { showStressTestDialog = true }
             )
             item(
                 label = globalLocalization.devLoadingIndicators,
                 value = globalLocalization.devLoadingIndicatorsDescription,
                 icon = Icons.Default.Star,
-                iconContainerColor = tertiaryContainer,
-                iconTint = onTertiaryContainer,
+                iconContainerColor = colorScheme.tertiaryContainer,
+                iconTint = colorScheme.onTertiaryContainer,
                 onClick = { showLoadingShowcase = true }
+            )
+        }
+
+        SettingsGroup {
+            item(
+                label = globalLocalization.devHideDeveloperOptions,
+                value = "",
+                icon = Icons.Default.VisibilityOff,
+                iconContainerColor = colorScheme.surfaceVariant,
+                iconTint = colorScheme.onSurfaceVariant,
+                onClick = {
+                    globalUiState.switchDeveloperOptionsEnabled(false)
+                    globalUiState.showSnackbar(globalLocalization.labelDeveloperOptionsHidden)
+                    onBack()
+                }
             )
         }
     }
 
+    DeveloperDialogs(
+        showColorPalette = showColorPalette,
+        showStressTestDialog = showStressTestDialog,
+        isStressTestRunning = isStressTestRunning,
+        stressTestProgressValue = stressTestProgressValue,
+        stressTestProgressMessage = stressTestProgressMessage,
+        showLoadingShowcase = showLoadingShowcase,
+        onDismissColorPalette = { showColorPalette = false },
+        onDismissStressTest = { showStressTestDialog = false },
+        onConfirmStressTest = {
+            showStressTestDialog = false
+            isStressTestRunning = true
+            scope.launch {
+                try {
+                    stressTestService.runStressTest { progress, message ->
+                        stressTestProgressValue = progress
+                        stressTestProgressMessage = message
+                    }
+                } finally {
+                    isStressTestRunning = false
+                    stressTestProgressMessage = ""
+                    stressTestProgressValue = 0f
+                }
+            }
+        },
+        onDismissLoadingShowcase = { showLoadingShowcase = false }
+    )
+}
+
+private fun SettingsGroupScope.swipeHapticsStudioItems(colorScheme: ColorScheme) {
+    radioItem(
+        label = "Threshold POP Vibration",
+        value = SwipeHapticsConfig.popMode.displayName,
+        icon = Icons.Default.Star,
+        iconContainerColor = colorScheme.tertiaryContainer,
+        iconTint = colorScheme.onTertiaryContainer,
+        options = PopHapticMode.entries,
+        selected = SwipeHapticsConfig.popMode,
+        onSelected = { SwipeHapticsConfig.popMode = it },
+        labelProvider = { it.displayName },
+        bodyText = "Select the sensation fired when swiping crosses the delete threshold."
+    )
+
+    radioItem(
+        label = "Drag Slider Ticks",
+        value = SwipeHapticsConfig.sliderTickMode.displayName,
+        icon = Icons.Default.Palette,
+        iconContainerColor = colorScheme.primaryContainer,
+        iconTint = colorScheme.onPrimaryContainer,
+        options = SliderTickMode.entries,
+        selected = SwipeHapticsConfig.sliderTickMode,
+        onSelected = { SwipeHapticsConfig.sliderTickMode = it },
+        labelProvider = { it.displayName },
+        bodyText = "Select the tactile vibration ticks felt continuously while dragging horizontally."
+    )
+
+    switchItem(
+        label = "Continuous Drag Ticks",
+        checked = SwipeHapticsConfig.sliderTicksEnabled,
+        onCheckedChange = { SwipeHapticsConfig.sliderTicksEnabled = it }
+    )
+
+    switchItem(
+        label = "Clock-Back Reset Haptic",
+        checked = SwipeHapticsConfig.clockBackHapticsEnabled,
+        onCheckedChange = { SwipeHapticsConfig.clockBackHapticsEnabled = it }
+    )
+
+    custom {
+        SwipeHapticsLabControls()
+    }
+}
+
+@Composable
+private fun DeveloperDialogs(
+    showColorPalette: Boolean,
+    showStressTestDialog: Boolean,
+    isStressTestRunning: Boolean,
+    stressTestProgressValue: Float,
+    stressTestProgressMessage: String,
+    showLoadingShowcase: Boolean,
+    onDismissColorPalette: () -> Unit,
+    onDismissStressTest: () -> Unit,
+    onConfirmStressTest: () -> Unit,
+    onDismissLoadingShowcase: () -> Unit
+) {
     if (showColorPalette) {
         ColorPaletteDialog(
-            show = showColorPalette,
-            onDismissRequest = { showColorPalette = false }
+            show = true,
+            onDismissRequest = onDismissColorPalette
         )
     }
 
     if (showStressTestDialog) {
         PredictiveConfirmationDialog(
-            show = showStressTestDialog,
-            onDismissRequest = { showStressTestDialog = false },
+            show = true,
+            onDismissRequest = onDismissStressTest,
             title = globalLocalization.devStressTestConfirmTitle,
             message = globalLocalization.devStressTestConfirmMessage,
             confirmLabel = globalLocalization.devWipeAndGenerate,
             isDestructive = true,
-            onConfirm = {
-                showStressTestDialog = false
-                isStressTestRunning = true
-                scope.launch {
-                    try {
-                        val db = com.nnoidea.fitnez2.data.AppDatabase.getDatabase(context, this)
-                        com.nnoidea.fitnez2.data.StressTestManager.performStressTest(db) { progress, message ->
-                            stressTestProgressValue = progress
-                            stressTestProgressMessage = message
-                        }
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    } finally {
-                        isStressTestRunning = false
-                        stressTestProgressMessage = ""
-                        stressTestProgressValue = 0f
-                    }
-                }
-            }
+            onConfirm = onConfirmStressTest
         )
     }
 
@@ -170,10 +215,8 @@ fun DeveloperOptionsScreen(onBack: () -> Unit) {
 
     if (showLoadingShowcase) {
         LoadingShowcaseDialog(
-            show = showLoadingShowcase,
-            onDismiss = { showLoadingShowcase = false }
+            show = true,
+            onDismiss = onDismissLoadingShowcase
         )
     }
 }
-
-

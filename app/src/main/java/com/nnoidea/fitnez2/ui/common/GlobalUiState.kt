@@ -8,15 +8,20 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
+import com.nnoidea.fitnez2.core.FontMode
 import com.nnoidea.fitnez2.core.RotationMode
+import com.nnoidea.fitnez2.core.TutorialId
 import com.nnoidea.fitnez2.core.localization.EnStrings
 import com.nnoidea.fitnez2.core.localization.LocalizationManager
+import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.service.SettingsService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+
+const val DEVELOPER_OPTIONS_UNLOCK_TAPS = 10
 
 class GlobalUiState(
     val scope: CoroutineScope,
@@ -58,47 +63,74 @@ class GlobalUiState(
         return (calendar.timeInMillis - now).coerceAtLeast(1000)
     }
 
-    companion object {
-        private val activeInstances =
-            java.util.Collections.synchronizedList(mutableListOf<GlobalUiState>())
-
-        fun register(state: GlobalUiState) {
-            activeInstances.add(state)
-        }
-
-        fun unregister(state: GlobalUiState) {
-            activeInstances.remove(state)
-        }
-
-        suspend fun emitToAll(signal: UiSignal) {
-            val instances = synchronized(activeInstances) { activeInstances.toList() }
-            instances.forEach { instance ->
-                instance.emitSignal(signal)
-            }
-        }
-    }
-
-    // State: Is any overlay (Drawer, Dialog, etc.) currently masking the main content?
-    var isOverlayOpen by mutableStateOf(false)
-
-    // State: Selected Language
-    val selectedLanguage: EnStrings?
-        get() = LocalizationManager.selectedLanguage
-
-    // State: Weight Unit
-    var weightUnit by mutableStateOf("kg")
-
-    // State: BottomSheet Offset for Snackbars
-    var snackbarBottomInset by mutableStateOf(0.dp)
-
-    // State: BottomSheet Hide (for auto-hide on scroll)
-    var isBottomSheetHidden by mutableStateOf(false)
-
     // State: Rotation Mode
     var rotationMode by mutableStateOf(RotationMode.SYSTEM)
 
     // State: Font Mode
-    var fontMode by mutableStateOf("rounded")
+    var fontMode by mutableStateOf(FontMode.ROUNDED)
+
+    // State: Dismissed per-place tutorials
+    var dismissedTutorials by mutableStateOf<Set<String>>(emptySet())
+
+    // State: Developer Options visibility (unlocked via 10 version taps)
+    var developerOptionsEnabled by mutableStateOf(false)
+    private var versionTapCount = 0
+
+    fun isTutorialDismissed(id: TutorialId): Boolean = id.storageKey in dismissedTutorials
+
+    fun resetVersionTapCount() {
+        versionTapCount = 0
+    }
+
+    fun switchDeveloperOptionsEnabled(enabled: Boolean) {
+        developerOptionsEnabled = enabled
+        if (!enabled) {
+            versionTapCount = 0
+        }
+        scope.launch {
+            settingsService.setDeveloperOptionsEnabled(enabled)
+        }
+    }
+
+    /**
+     * Records a tap on the app version item in the side panel.
+     * Returns true on the 10th tap when developer options transitions from hidden to enabled.
+     */
+    fun onVersionButtonTapped(): Boolean {
+        if (developerOptionsEnabled) {
+            showSnackbar(globalLocalization.labelDeveloperOptionsAlreadyEnabled)
+            return false
+        }
+        versionTapCount++
+        val remaining = DEVELOPER_OPTIONS_UNLOCK_TAPS - versionTapCount
+        return when {
+            remaining <= 0 -> {
+                versionTapCount = 0
+                switchDeveloperOptionsEnabled(true)
+                showSnackbar(globalLocalization.labelDeveloperOptionsEnabled)
+                true
+            }
+            remaining in 1..4 -> {
+                showSnackbar(globalLocalization.labelDeveloperOptionsStepsAway(remaining))
+                false
+            }
+            else -> false
+        }
+    }
+
+    fun dismissTutorial(id: TutorialId) {
+        dismissedTutorials = dismissedTutorials + id.storageKey
+        scope.launch {
+            settingsService.dismissTutorial(id.storageKey)
+        }
+    }
+
+    fun resetTutorials() {
+        dismissedTutorials = emptySet()
+        scope.launch {
+            settingsService.resetTutorials()
+        }
+    }
 
     fun switchLanguage(newLanguage: EnStrings?) {
         LocalizationManager.setLanguage(newLanguage)
@@ -136,7 +168,23 @@ class GlobalUiState(
         }
     }
 
-    // Signals: One-off events (e.g. ScrollToTop). Buffered so emitToAll never
+    // State: Is any overlay (Drawer, Dialog, etc.) currently masking the main content?
+    var isOverlayOpen by mutableStateOf(false)
+
+    // State: Selected Language
+    val selectedLanguage: EnStrings?
+        get() = LocalizationManager.selectedLanguage
+
+    // State: Weight Unit
+    var weightUnit by mutableStateOf("kg")
+
+    // State: BottomSheet Offset for Snackbars
+    var snackbarBottomInset by mutableStateOf(0.dp)
+
+    // State: BottomSheet Hide (for auto-hide on scroll)
+    var isBottomSheetHidden by mutableStateOf(false)
+
+    // Signals: One-off events (e.g. ScrollToTop). Buffered so emitSignal never
     // suspends the caller: collectors live on the Main/test dispatcher, and a
     // zero-buffer emit from the main thread would deadlock under a queued
     // (StandardTestDispatcher) test clock.

@@ -33,7 +33,9 @@ fun PredictiveInputDialog(
     dismissOnClickOutside: Boolean = true,
     dismissOnBackPress: Boolean = true,
     onDelete: (() -> Unit)? = null,
-    neutralButton: (@Composable () -> Unit)? = null,
+    neutralAction: DialogAction? = null,
+    errorMessage: String? = null,
+    onValueChanged: ((String) -> Unit)? = null,
     onConfirm: (String) -> Unit
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -45,19 +47,16 @@ fun PredictiveInputDialog(
         }
     }
 
-    val effectiveNeutralButton: (@Composable () -> Unit)? = when {
-        onDelete != null -> {
-            {
-                DialogDestructiveButton(
-                    label = deleteLabel,
-                    onClick = {
-                        keyboardController?.hide()
-                        onDelete()
-                    }
-                )
+    val effectiveNeutralAction = when {
+        onDelete != null -> DialogAction(
+            label = deleteLabel,
+            destructive = true,
+            onClick = {
+                keyboardController?.hide()
+                onDelete()
             }
-        }
-        neutralButton != null -> neutralButton
+        )
+        neutralAction != null -> neutralAction
         else -> null
     }
 
@@ -68,29 +67,33 @@ fun PredictiveInputDialog(
         modifier = modifier,
         dismissOnClickOutside = dismissOnClickOutside,
         dismissOnBackPress = dismissOnBackPress,
-        neutralButton = effectiveNeutralButton,
-        confirmButton = {
-            DialogConfirmButton(
-                label = confirmLabel,
-                enabled = text.isNotBlank(),
-                onConfirm = {
-                    keyboardController?.hide()
-                    if (text.isNotBlank()) {
-                        onConfirm(text)
-                    }
+        neutralAction = effectiveNeutralAction,
+        confirmAction = DialogAction(
+            label = confirmLabel,
+            enabled = text.isNotBlank(),
+            onClick = {
+                keyboardController?.hide()
+                if (text.isNotBlank()) {
+                    onConfirm(text)
                 }
-            )
-        },
-        dismissButton = {
-            DialogDismissButton(label = cancelLabel, onDismiss = onDismissRequest)
-        }
+            }
+        ),
+        dismissAction = DialogAction(
+            label = cancelLabel,
+            onClick = onDismissRequest
+        )
     ) {
         TextField(
             value = text,
-            onValueChange = { text = it },
+            onValueChange = {
+                text = it
+                onValueChanged?.invoke(it)
+            },
             label = { Text(label) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
+            isError = errorMessage != null,
+            supportingText = errorMessage?.let { msg -> { Text(msg) } },
             placeholder = if (placeholder != null) {
                 { Text(placeholder) }
             } else null

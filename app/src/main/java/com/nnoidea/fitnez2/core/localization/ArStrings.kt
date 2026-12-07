@@ -81,7 +81,9 @@ object ArStrings : EnStrings(
     override val labelImportFailed = "فشل الاستيراد"
     
     override val titleImportWarning = "استبدال البيانات؟"
-    override val msgImportWarning = "سيؤدي هذا إلى حذف قاعدة البيانات الحالية نهائيًا واستبدالها بالبيانات المستوردة. لا يمكن التراجع عن هذا الإجراء."
+    override val msgImportWarning = 
+        "سيؤدي هذا إلى حذف قاعدة البيانات الحالية نهائيًا واستبدالها بالبيانات " +
+        "المستوردة. لا يمكن التراجع عن هذا الإجراء."
     override val labelConfirm = "تأكيد"
     override val labelDeveloperOptions = "خيارات المطور"
     override val unitKg = "كجم"
@@ -95,7 +97,9 @@ object ArStrings : EnStrings(
     override val devRunStressTest = "تشغيل اختبار إجهاد البيانات"
     override val devStressTestDescription = "مسح قاعدة البيانات وإدخال 1 مليون سجل"
     override val devStressTestConfirmTitle = "تشغيل اختبار الإجهاد؟"
-    override val devStressTestConfirmMessage = "⚠️ تحذير: سيؤدي هذا إلى حذف جميع البيانات الحالية نهائيًا واستبدالها بحوالي مليون سجل تم إنشاؤه.\n\nقد تستغرق هذه العملية دقيقة."
+    override val devStressTestConfirmMessage = 
+        "⚠️ تحذير: سيؤدي هذا إلى حذف جميع البيانات الحالية نهائيًا واستبدالها بحوالي مليون " +
+        "سجل تم إنشاؤه.\n\nقد تستغرق هذه العملية دقيقة."
     override val devWipeAndGenerate = "مسح وإنشاء"
     override val devGeneratingData = "جاري إنشاء البيانات..."
     override val devHapticsTest = "اختبار اللمس"
@@ -132,4 +136,41 @@ object ArStrings : EnStrings(
     override val labelInAppFont = "خط التطبيق"
     override val labelFontSystemDefault = "افتراضي النظام"
     override val labelFontGoogleSansFlexRounded = "جوجل سانس فليكس المستدير"
+
+    // Auto-Backup
+    override val labelAutoBackup = "النسخ الاحتياطي التلقائي"
+    override val labelAutoBackupOff = "متوقف"
+    override val labelAutoBackupEnabled = "تم تفعيل النسخ الاحتياطي التلقائي"
+    override val labelAutoBackupDisabled = "تم إيقاف النسخ الاحتياطي التلقائي"
+    override val labelAutoBackupFailed = "فشل النسخ الاحتياطي التلقائي"
+    override val labelAutoBackupFolderError = "تم فقدان الوصول إلى المجلد — اضغط لإعادة الاختيار"
+    override val labelChangeFolder = "تغيير"
+    override val labelTurnOff = "إيقاف"
+    override val msgAutoBackupDescription =
+        "تُحفظ التغييرات مباشرة بعد كل تعديل في قاعدة البيانات، لا تقلق."
+    override fun labelAutoBackupFolder(folderName: String): String = "الموقع الحالي: $folderName"
+    override fun labelAutoBackupLastSaved(time: String): String = "آخر حفظ: $time"
+
+    override val labelTutorialHelp = "مساعدة"
+    override val labelGotIt = "حسناً"
+    override val labelResetTutorials = "إعادة تعيين الشروحات"
+    override val labelTutorialsReset = "تمت إعادة تعيين الشروحات"
+    override val titleTimelineTutorial = "نصائح سريعة"
+    override val tutorialTimelineTapHint = "اضغط على أي بطاقة لعرض المجموعات والأوقات الدقيقة"
+    override val tutorialTimelineSwipeHint = "اسحب لليسار على أي بطاقة للحذف"
+    override val titleExercisePickerTutorial = "إدارة التمارين"
+    override val tutorialExerciseHoldHint =
+        "اضغط مطولاً على أي تمرين أو تدريب للتعديل أو الحذف"
+    override val devHideDeveloperOptions = "إخفاء خيارات المطور"
+    override fun labelDeveloperOptionsStepsAway(steps: Int) = "تبقى $steps نقرات لتفعيل خيارات المطور"
+    override val labelDeveloperOptionsEnabled = "تم تفعيل خيارات المطور"
+    override val labelDeveloperOptionsAlreadyEnabled = "خيارات المطور مفعّلة بالفعل"
+    override val labelDeveloperOptionsHidden = "تم إخفاء خيارات المطور"
+    override val titleWorkoutTutorial = "إنشاء تدريب"
+    override val tutorialWorkoutIntro =
+        "التدريب عبارة عن روتين تمارين قابل لإعادة الاستخدام يمكنك تسجيله دفعة واحدة من الشاشة الرئيسية."
+    override val tutorialWorkoutReorderHint = "اضغط مطولاً على أي بطاقة ثم اسحبها لإعادة الترتيب"
+    override val tutorialSampleSquat = "سكوات"
+    override val tutorialSampleBenchPress = "بنش برس"
+    override val tutorialSamplePullUp = "عقلة"
 }

@@ -28,6 +28,16 @@ class SettingsService(context: Context) {
 
     val nightModeHourFlow: Flow<Int> = repository.nightModeHourFlow
 
+    val autoBackupUriFlow: Flow<String?> = repository.autoBackupUriFlow
+
+    val autoBackupLastTimeFlow: Flow<Long?> = repository.autoBackupLastTimeFlow
+
+    val autoBackupLastErrorFlow: Flow<String?> = repository.autoBackupLastErrorFlow
+
+    val dismissedTutorialsFlow: Flow<Set<String>> = repository.dismissedTutorialsFlow
+
+    val developerOptionsEnabledFlow: Flow<Boolean> = repository.developerOptionsEnabledFlow
+
     suspend fun setLanguageCode(code: String?) {
         repository.setLanguageCode(code)
     }
@@ -66,5 +76,29 @@ class SettingsService(context: Context) {
 
     suspend fun setNightModeHour(hour: Int) {
         repository.setNightModeHour(hour)
+    }
+
+    suspend fun setAutoBackupUri(uri: String?) {
+        repository.setAutoBackupUri(uri)
+    }
+
+    suspend fun setAutoBackupLastTime(epochMillis: Long?) {
+        repository.setAutoBackupLastTime(epochMillis)
+    }
+
+    suspend fun setAutoBackupLastError(error: String?) {
+        repository.setAutoBackupLastError(error)
+    }
+
+    suspend fun dismissTutorial(id: String) {
+        repository.dismissTutorial(id)
+    }
+
+    suspend fun resetTutorials() {
+        repository.resetTutorials()
+    }
+
+    suspend fun setDeveloperOptionsEnabled(enabled: Boolean) {
+        repository.setDeveloperOptionsEnabled(enabled)
     }
 }

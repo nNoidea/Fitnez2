@@ -132,4 +132,41 @@ object KoStrings : EnStrings(
     override val labelInAppFont = "앱 글꼴"
     override val labelFontSystemDefault = "시스템 기본값"
     override val labelFontGoogleSansFlexRounded = "구글 산스 플렉스 라운드"
+
+    // Auto-Backup
+    override val labelAutoBackup = "자동 백업"
+    override val labelAutoBackupOff = "끄기"
+    override val labelAutoBackupEnabled = "자동 백업 사용 설정됨"
+    override val labelAutoBackupDisabled = "자동 백업 해제됨"
+    override val labelAutoBackupFailed = "자동 백업 실패"
+    override val labelAutoBackupFolderError = "폴더 접근 권한 손실 — 탭하여 다시 선택"
+    override val labelChangeFolder = "변경"
+    override val labelTurnOff = "끄기"
+    override val msgAutoBackupDescription =
+        "데이터베이스가 변경될 때마다 변경 사항이 바로 반영되니 걱정하지 마세요."
+    override fun labelAutoBackupFolder(folderName: String): String = "현재 위치: $folderName"
+    override fun labelAutoBackupLastSaved(time: String): String = "마지막 저장: $time"
+
+    override val labelTutorialHelp = "도움말"
+    override val labelGotIt = "확인"
+    override val labelResetTutorials = "튜토리얼 초기화"
+    override val labelTutorialsReset = "튜토리얼이 초기화되었습니다"
+    override val titleTimelineTutorial = "빠른 팁"
+    override val tutorialTimelineTapHint = "카드를 탭하여 세트를 펼치고 정확한 시간을 확인하세요"
+    override val tutorialTimelineSwipeHint = "카드를 왼쪽으로 스와이프하여 삭제"
+    override val titleExercisePickerTutorial = "운동 관리"
+    override val tutorialExerciseHoldHint =
+        "운동이나 워크아웃을 길게 눌러 편집하거나 삭제하세요"
+    override val devHideDeveloperOptions = "개발자 옵션 숨기기"
+    override fun labelDeveloperOptionsStepsAway(steps: Int) = "개발자 옵션까지 ${steps}회 남음"
+    override val labelDeveloperOptionsEnabled = "개발자 옵션이 활성화되었습니다"
+    override val labelDeveloperOptionsAlreadyEnabled = "개발자 옵션이 이미 활성화되어 있습니다"
+    override val labelDeveloperOptionsHidden = "개발자 옵션이 숨겨졌습니다"
+    override val titleWorkoutTutorial = "워크아웃 만들기"
+    override val tutorialWorkoutIntro =
+        "워크아웃은 홈 화면에서 한 번에 기록할 수 있는 재사용 가능한 운동 루틴입니다."
+    override val tutorialWorkoutReorderHint = "카드를 길게 누른 다음 드래그하여 순서를 바꾸세요"
+    override val tutorialSampleSquat = "스쿼트"
+    override val tutorialSampleBenchPress = "벤치 프레스"
+    override val tutorialSamplePullUp = "풀업"
 }

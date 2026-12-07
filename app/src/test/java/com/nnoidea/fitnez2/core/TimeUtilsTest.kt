@@ -114,4 +114,24 @@ class TimeUtilsTest {
         val shiftedDate = Instant.ofEpochMilli(shifted).atZone(zone).toLocalDate()
         assertEquals(monday, shiftedDate)
     }
+
+    @Test
+    fun isNightOwlRollover_detectsEarlyMorningNextDayRecordsOnly() {
+        val zone = ZoneOffset.UTC
+        val mondayLate = LocalDate.of(2026, 10, 5).atTime(23, 30).atZone(zone).toInstant().toEpochMilli()
+        val tuesdayMidnight = LocalDate.of(2026, 10, 6).atTime(0, 0).atZone(zone).toInstant().toEpochMilli()
+        val tuesdayEarly = LocalDate.of(2026, 10, 6).atTime(1, 0).atZone(zone).toInstant().toEpochMilli()
+        val tuesdayJustBefore = LocalDate.of(2026, 10, 6).atTime(3, 59, 59).atZone(zone).toInstant().toEpochMilli()
+        val tuesdayAtRollover = LocalDate.of(2026, 10, 6).atTime(4, 0).atZone(zone).toInstant().toEpochMilli()
+
+        // Rollover off (0): never flagged as rolled over
+        assertFalse(TimeUtils.isNightOwlRollover(tuesdayEarly, rolloverHour = 0, zoneId = zone))
+
+        // Rollover at 4 AM: 00:00..03:59:59 are rolled over, 23:30 and 04:00+ are not
+        assertFalse(TimeUtils.isNightOwlRollover(mondayLate, rolloverHour = 4, zoneId = zone))
+        assertTrue(TimeUtils.isNightOwlRollover(tuesdayMidnight, rolloverHour = 4, zoneId = zone))
+        assertTrue(TimeUtils.isNightOwlRollover(tuesdayEarly, rolloverHour = 4, zoneId = zone))
+        assertTrue(TimeUtils.isNightOwlRollover(tuesdayJustBefore, rolloverHour = 4, zoneId = zone))
+        assertFalse(TimeUtils.isNightOwlRollover(tuesdayAtRollover, rolloverHour = 4, zoneId = zone))
+    }
 }

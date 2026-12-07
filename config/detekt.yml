@@ -79,9 +79,51 @@ exceptions:
     active: false
   SwallowedException:
     active: true
+    # AndroidX PredictiveBackHandler signals a cancelled back gesture via CancellationException.
+    ignoredExceptionTypes:
+      - 'CancellationException'
   InstanceOfCheckForException:
     active: true
 
 performance:
   SpreadOperator:
     active: true
+
+coroutines:
+  GlobalCoroutineUsage:
+    active: true
+  SleepInsteadOfDelay:
+    active: true
+  SuspendFunWithFlowReturnType:
+    active: true
+
+potential-bugs:
+  AvoidReferentialEquality:
+    active: true
+  ExitOutsideMain:
+    active: true
+  UnreachableCatchBlock:
+    active: true
+  UnsafeCallOnNullableType:
+    active: true
+    excludes:
+      - '**/src/test/**'
+
+Compose:
+  CompositionLocalAllowlist:
+    active: true
+    allowedCompositionLocals: >-
+      LocalGlobalUiState,LocalExerciseService,LocalRecordService,LocalWorkoutService,
+      LocalSettingsService,LocalBackupService,LocalAutoBackupService,LocalStressTestService,
+      LocalTutorialState
+  # Android Lint's ModifierParameter (warningsAsErrors) already enforces modifier conventions on
+  # components that accept a Modifier; screens and dialogs intentionally omit a root Modifier.
+  ModifierMissing:
+    active: false
+  # Purely stylistic naming/ordering rules disabled to avoid churn across screens and dialogs.
+  ParameterNaming:
+    active: false
+  ComposableParamOrder:
+    active: false
+  LambdaParameterEventTrailing:
+    active: false

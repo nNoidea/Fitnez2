@@ -29,6 +29,9 @@ class VersionSyncTest {
         val major = parts[0].toInt()
         val minor = parts[1].toInt()
         val patch = parts[2].toInt()
+        assertTrue("major must be >= 0", major >= 0)
+        assertTrue("minor must be in 0..999 to prevent versionCode collisions", minor in 0..999)
+        assertTrue("patch must be in 0..99 to prevent versionCode collisions", patch in 0..99)
         val expectedVersionCode = major * 100_000 + minor * 100 + patch
 
         val buildGradleFile = File(rootDir, "app/build.gradle.kts")

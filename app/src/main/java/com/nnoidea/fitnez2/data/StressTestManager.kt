@@ -73,6 +73,7 @@ object StressTestManager {
             totalInserted += records.size
         }
 
-        onProgress(1.0f, "Complete. $totalInserted records across $daysToSimulate days (${yesterday.minusDays((daysToSimulate - 1).toLong())} → $yesterday)")
+        val firstDate = yesterday.minusDays((daysToSimulate - 1).toLong())
+        onProgress(1.0f, "Complete. $totalInserted records across $daysToSimulate days ($firstDate → $yesterday)")
     }
 }

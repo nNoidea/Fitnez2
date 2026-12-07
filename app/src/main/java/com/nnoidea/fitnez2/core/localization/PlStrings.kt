@@ -95,7 +95,9 @@ object PlStrings : EnStrings(
     override val devRunStressTest = "Uruchom Test Obciążeniowy Danych"
     override val devStressTestDescription = "Wyczyść bazę danych i wstaw 1 mln rekordów"
     override val devStressTestConfirmTitle = "Uruchomić test obciążeniowy?"
-    override val devStressTestConfirmMessage = "⚠️ OSTRZEŻENIE: To trwale USUNIE WSZYSTKIE istniejące dane i zastąpi je około 1 milionem wygenerowanych rekordów.\n\nTen proces może potrwać minutę."
+    override val devStressTestConfirmMessage = 
+        "⚠️ OSTRZEŻENIE: To trwale USUNIE WSZYSTKIE istniejące dane i zastąpi je około 1 milionem " +
+        "wygenerowanych rekordów.\n\nTen proces może potrwać minutę."
     override val devWipeAndGenerate = "Wyczyść i wygeneruj"
     override val devGeneratingData = "Generowanie danych..."
     override val devHapticsTest = "Test haptyki"
@@ -130,4 +132,41 @@ object PlStrings : EnStrings(
     override val labelInAppFont = "Czcionka w aplikacji"
     override val labelFontSystemDefault = "Domyślna systemu"
     override val labelFontGoogleSansFlexRounded = "Google Sans Flex Zaokrąglona"
+
+    // Auto-Backup
+    override val labelAutoBackup = "Automatyczna kopia"
+    override val labelAutoBackupOff = "Wyłączona"
+    override val labelAutoBackupEnabled = "Automatyczna kopia włączona"
+    override val labelAutoBackupDisabled = "Automatyczna kopia wyłączona"
+    override val labelAutoBackupFailed = "Błąd automatycznej kopii"
+    override val labelAutoBackupFolderError = "Utracono dostęp do folderu — stuknij, aby wybrać ponownie"
+    override val labelChangeFolder = "Zmień"
+    override val labelTurnOff = "Wyłącz"
+    override val msgAutoBackupDescription =
+        "Zmiany są zapisywane bezpośrednio po każdej modyfikacji bazy danych, nie martw się."
+    override fun labelAutoBackupFolder(folderName: String): String = "Bieżąca lokalizacja: $folderName"
+    override fun labelAutoBackupLastSaved(time: String): String = "Ostatni zapis: $time"
+
+    override val labelTutorialHelp = "Pomoc"
+    override val labelGotIt = "Rozumiem"
+    override val labelResetTutorials = "Resetuj samouczki"
+    override val labelTutorialsReset = "Samouczki zresetowane"
+    override val titleTimelineTutorial = "Szybkie wskazówki"
+    override val tutorialTimelineTapHint = "Stuknij kartę, aby rozwinąć serie i zobaczyć godziny"
+    override val tutorialTimelineSwipeHint = "Przesuń kartę w lewo, aby usunąć"
+    override val titleExercisePickerTutorial = "Zarządzanie ćwiczeniami"
+    override val tutorialExerciseHoldHint =
+        "Przytrzymaj ćwiczenie lub trening, aby edytować lub usunąć"
+    override val devHideDeveloperOptions = "Ukryj opcje programisty"
+    override fun labelDeveloperOptionsStepsAway(steps: Int) = "Jeszcze $steps kliknięć do opcji programisty"
+    override val labelDeveloperOptionsEnabled = "Włączono opcje programisty"
+    override val labelDeveloperOptionsAlreadyEnabled = "Opcje programisty są już włączone"
+    override val labelDeveloperOptionsHidden = "Ukryto opcje programisty"
+    override val titleWorkoutTutorial = "Tworzenie treningu"
+    override val tutorialWorkoutIntro =
+        "Trening to zestaw ćwiczeń wielokrotnego użytku, który możesz zapisać naraz z ekranu głównego."
+    override val tutorialWorkoutReorderHint = "Przytrzymaj dowolną kartę i przeciągnij, aby zmienić kolejność"
+    override val tutorialSampleSquat = "Przysiad"
+    override val tutorialSampleBenchPress = "Wyciskanie sztangi"
+    override val tutorialSamplePullUp = "Podciąganie"
 }

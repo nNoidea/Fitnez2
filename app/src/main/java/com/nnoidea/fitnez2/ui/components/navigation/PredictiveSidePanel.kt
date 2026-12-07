@@ -1,6 +1,9 @@
 package com.nnoidea.fitnez2.ui.components.navigation
 
 import com.nnoidea.fitnez2.BuildConfig
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -8,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -20,12 +24,18 @@ import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.graphicsLayer
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.ui.navigation.AppPage
 
@@ -34,6 +44,7 @@ fun PredictiveSidePanel(
     currentRoute: String?,
     onItemClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onVersionClick: () -> Unit = {},
     predictiveProgress: Float = 0f,
 ) {
     ModalDrawerSheet(
@@ -58,14 +69,9 @@ fun PredictiveSidePanel(
         ) {
             // Header Section
             Spacer(modifier = Modifier.height(32.dp))
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
-                Text(
-                    text = globalLocalization.labelAppName,
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Normal,
-                    letterSpacing = (-1).sp
-                )
-            }
+            DrawerBrandHeader(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
             HorizontalDivider(
@@ -110,10 +116,63 @@ fun PredictiveSidePanel(
             DrawerNavItem(
                 label = BuildConfig.VERSION_NAME,
                 icon = Icons.Default.Info,
-                onClick = {}
+                onClick = onVersionClick,
+                modifier = Modifier.testTag("drawer_version_button")
             )
             Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+}
+
+@Composable
+private fun DrawerBrandHeader(modifier: Modifier = Modifier) {
+    val appName = globalLocalization.labelAppName
+    val baseName = appName.dropLastWhile { it.isDigit() }
+    val versionDigits = appName.takeLastWhile { it.isDigit() }
+    val accentBrush = Brush.horizontalGradient(
+        colors = listOf(
+            MaterialTheme.colorScheme.primary,
+            MaterialTheme.colorScheme.tertiary
+        )
+    )
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = buildAnnotatedString {
+                withStyle(
+                    SpanStyle(
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                ) {
+                    append(baseName)
+                }
+                if (versionDigits.isNotEmpty()) {
+                    withStyle(
+                        SpanStyle(
+                            brush = accentBrush,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            baselineShift = BaselineShift(0.32f)
+                        )
+                    ) {
+                        append(versionDigits)
+                    }
+                }
+            },
+            style = MaterialTheme.typography.displaySmall,
+            letterSpacing = (-1.2).sp
+        )
+        Box(
+            modifier = Modifier
+                .width(36.dp)
+                .height(4.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(accentBrush)
+        )
     }
 }
 

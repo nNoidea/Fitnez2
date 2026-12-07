@@ -1,6 +1,5 @@
 package com.nnoidea.fitnez2.ui.screens.workout
 
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -9,20 +8,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.data.entities.Exercise
 import com.nnoidea.fitnez2.data.entities.WorkoutRecord
 import com.nnoidea.fitnez2.data.models.WorkoutRecordWithExercise
 import com.nnoidea.fitnez2.service.ExerciseService
-import com.nnoidea.fitnez2.service.LocalExerciseService
-import com.nnoidea.fitnez2.service.LocalRecordService
-import com.nnoidea.fitnez2.service.LocalSettingsService
-import com.nnoidea.fitnez2.service.LocalWorkoutService
 import com.nnoidea.fitnez2.service.RecordService
 import com.nnoidea.fitnez2.service.SettingsService
 import com.nnoidea.fitnez2.service.WorkoutService
+import com.nnoidea.fitnez2.ui.common.LocalExerciseService
+import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
+import com.nnoidea.fitnez2.ui.common.LocalRecordService
+import com.nnoidea.fitnez2.ui.common.LocalSettingsService
+import com.nnoidea.fitnez2.ui.common.LocalWorkoutService
 import com.nnoidea.fitnez2.ui.components.bottomsheet.PredictiveBottomSheetState
 import com.nnoidea.fitnez2.ui.components.bottomsheet.rememberBottomSheetLayoutParams
+import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -44,6 +44,7 @@ class WorkoutBottomSheetState(
     minOffset: Float,
     private val workoutId: String?,
     onHapticFeedback: (Int) -> Unit,
+    private val onShowMessage: (String) -> Unit = {},
     var onRecordCreated: (WorkoutRecordWithExercise) -> Unit
 ) : PredictiveBottomSheetState(
     scope = scope,
@@ -80,14 +81,18 @@ class WorkoutBottomSheetState(
         scope.launch { loadInputsForExercise(exercise.id, recordService::getLatestRecordByExerciseId) }
     }
 
+    override fun onFallbackExerciseSelected(exercise: Exercise) {
+        scope.launch { loadInputsForExercise(exercise.id, recordService::getLatestRecordByExerciseId) }
+    }
+
     override fun onAddClick() {
         scope.launch {
             try {
                 val exerciseId = selectedExerciseId
-                val exerciseName = selectedExerciseName ?: return@launch
+                val exerciseName = selectedExerciseName
 
-                if (exerciseId == null) {
-                    Toast.makeText(context, globalLocalization.labelSelectExercise, Toast.LENGTH_SHORT).show()
+                if (exerciseId == null || exerciseName == null) {
+                    promptExerciseSelection(onShowMessage)
                     return@launch
                 }
 
@@ -127,11 +132,12 @@ fun rememberWorkoutBottomSheetState(
     val recordService = LocalRecordService.current
     val workoutService = LocalWorkoutService.current
     val settingsService = LocalSettingsService.current
+    val globalUiState = LocalGlobalUiState.current
     val scope = rememberCoroutineScope()
     val layoutParams = rememberBottomSheetLayoutParams()
     val view = androidx.compose.ui.platform.LocalView.current
 
-    val state = remember(layoutParams, workoutId) {
+    val state = remember(layoutParams, workoutId, globalUiState) {
         WorkoutBottomSheetState(
             scope = scope,
             exerciseService = exerciseService,
@@ -144,7 +150,8 @@ fun rememberWorkoutBottomSheetState(
             maxOffset = layoutParams.maxOffset,
             minOffset = layoutParams.minOffset,
             workoutId = workoutId,
-            onHapticFeedback = { view.performHapticFeedback(it) },
+            onHapticFeedback = { HapticEngine.performViewFeedback(view, it) },
+            onShowMessage = { globalUiState.showSnackbar(it) },
             onRecordCreated = onRecordCreated
         )
     }

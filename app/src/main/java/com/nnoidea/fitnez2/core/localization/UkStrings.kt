@@ -81,7 +81,9 @@ object UkStrings : EnStrings(
     override val labelImportFailed = "Помилка Імпорту"
     
     override val titleImportWarning = "Перезаписати Дані?"
-    override val msgImportWarning = "Це назавжди видалить вашу поточну базу даних і замінить її імпортованими даними. Цю дію не можна скасувати."
+    override val msgImportWarning = 
+        "Це назавжди видалить вашу поточну базу даних і замінить її імпортованими " +
+        "даними. Цю дію не можна скасувати."
     override val labelConfirm = "Підтвердити"
     override val labelDeveloperOptions = "Параметри розробника"
     override val unitKg = "кг"
@@ -95,7 +97,9 @@ object UkStrings : EnStrings(
     override val devRunStressTest = "Запустити Стрес-Тест Даних"
     override val devStressTestDescription = "Очистити БД і вставити 1 млн записів"
     override val devStressTestConfirmTitle = "Запустити стрес-тест?"
-    override val devStressTestConfirmMessage = "⚠️ ПОПЕРЕДЖЕННЯ: Це назавжди ВИДАЛИТЬ ВСІ існуючі дані і замінить їх приблизно 1 мільйоном згенерованих записів.\n\nЦей процес може зайняти хвилину."
+    override val devStressTestConfirmMessage = 
+        "⚠️ ПОПЕРЕДЖЕННЯ: Це назавжди ВИДАЛИТЬ ВСІ існуючі дані і замінить їх приблизно 1 мільйоном " +
+        "згенерованих записів.\n\nЦей процес може зайняти хвилину."
     override val devWipeAndGenerate = "Очистити і згенерувати"
     override val devGeneratingData = "Генерація даних..."
     override val devHapticsTest = "Тест вібровідгуку"
@@ -132,4 +136,41 @@ object UkStrings : EnStrings(
     override val labelInAppFont = "Шрифт програми"
     override val labelFontSystemDefault = "Системний за замовчуванням"
     override val labelFontGoogleSansFlexRounded = "Google Sans Flex Закруглений"
+
+    // Auto-Backup
+    override val labelAutoBackup = "Авторезервування"
+    override val labelAutoBackupOff = "Вимк."
+    override val labelAutoBackupEnabled = "Авторезервування увімкнено"
+    override val labelAutoBackupDisabled = "Авторезервування вимкнено"
+    override val labelAutoBackupFailed = "Помилка авторезервування"
+    override val labelAutoBackupFolderError = "Втрачено доступ до теки — торкніться для вибору"
+    override val labelChangeFolder = "Змінити"
+    override val labelTurnOff = "Вимкнути"
+    override val msgAutoBackupDescription =
+        "Зміни зберігаються одразу після кожного оновлення бази даних, не хвилюйтеся."
+    override fun labelAutoBackupFolder(folderName: String): String = "Поточне розташування: $folderName"
+    override fun labelAutoBackupLastSaved(time: String): String = "Останнє збереження: $time"
+
+    override val labelTutorialHelp = "Довідка"
+    override val labelGotIt = "Зрозуміло"
+    override val labelResetTutorials = "Скинути підказки"
+    override val labelTutorialsReset = "Підказки скинуто"
+    override val titleTimelineTutorial = "Швидкі поради"
+    override val tutorialTimelineTapHint = "Торкніться картки, щоб розгорнути підходи та час"
+    override val tutorialTimelineSwipeHint = "Змахніть картку ліворуч для видалення"
+    override val titleExercisePickerTutorial = "Керування вправами"
+    override val tutorialExerciseHoldHint =
+        "Утримуйте вправу або тренування для редагування чи видалення"
+    override val devHideDeveloperOptions = "Приховати параметри розробника"
+    override fun labelDeveloperOptionsStepsAway(steps: Int) = "Залишилося $steps дотиків до параметрів розробника"
+    override val labelDeveloperOptionsEnabled = "Параметри розробника ввімкнено"
+    override val labelDeveloperOptionsAlreadyEnabled = "Параметри розробника вже ввімкнено"
+    override val labelDeveloperOptionsHidden = "Параметри розробника приховано"
+    override val titleWorkoutTutorial = "Створення тренування"
+    override val tutorialWorkoutIntro =
+        "Тренування — це багаторазова програма вправ, яку можна записати одразу з головного екрана."
+    override val tutorialWorkoutReorderHint = "Утримуйте картку та перетягніть її, щоб змінити порядок"
+    override val tutorialSampleSquat = "Присідання"
+    override val tutorialSampleBenchPress = "Жим лежачи"
+    override val tutorialSamplePullUp = "Підтягування"
 }

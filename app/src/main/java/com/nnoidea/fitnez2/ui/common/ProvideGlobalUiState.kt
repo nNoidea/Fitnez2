@@ -1,18 +1,25 @@
 package com.nnoidea.fitnez2.ui.common
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.nnoidea.fitnez2.core.localization.LocalizationManager
-import com.nnoidea.fitnez2.data.AppDatabase
-import com.nnoidea.fitnez2.service.LocalSettingsService
-import com.nnoidea.fitnez2.service.ProvideAppServices
+import com.nnoidea.fitnez2.service.AppContainer
 import com.nnoidea.fitnez2.service.SettingsService
+import com.nnoidea.fitnez2.ui.components.tutorial.LocalTutorialState
+import com.nnoidea.fitnez2.ui.components.tutorial.TutorialState
 import kotlinx.coroutines.launch
 
 val LocalGlobalUiState = staticCompositionLocalOf<GlobalUiState> {
@@ -57,6 +64,16 @@ fun rememberGlobalUiState(settingsService: SettingsService): GlobalUiState {
                 state.nightModeHour = hour
             }
         }
+        launch {
+            settingsService.dismissedTutorialsFlow.collect { dismissed ->
+                state.dismissedTutorials = dismissed
+            }
+        }
+        launch {
+            settingsService.developerOptionsEnabledFlow.collect { enabled ->
+                state.developerOptionsEnabled = enabled
+            }
+        }
     }
 
     return state
@@ -64,29 +81,45 @@ fun rememberGlobalUiState(settingsService: SettingsService): GlobalUiState {
 
 @Composable
 fun ProvideGlobalUiState(
-    database: AppDatabase,
-    settingsService: SettingsService,
-    state: GlobalUiState = rememberGlobalUiState(settingsService),
+    container: AppContainer,
+    state: GlobalUiState = rememberGlobalUiState(container.settingsService),
     content: @Composable () -> Unit
 ) {
-    DisposableEffect(state) {
-        GlobalUiState.register(state)
-        onDispose {
-            GlobalUiState.unregister(state)
+    ProvideAppServices(container = container) {
+        val tutorialState = remember(state) {
+            TutorialState(
+                isDismissed = state::isTutorialDismissed,
+                onDismiss = state::dismissTutorial
+            )
         }
-    }
-
-    val context = LocalContext.current
-
-    ProvideAppServices(
-        context = context,
-        database = database
-    ) {
         CompositionLocalProvider(
             LocalGlobalUiState provides state,
-            LocalSettingsService provides settingsService,
+            LocalTutorialState provides tutorialState
         ) {
-            content()
+            Box(modifier = Modifier.fillMaxSize()) {
+                content()
+                if (state.snackbarHostState.currentSnackbarData != null) {
+                    val snackbarModifier = if (state.isOverlayOpen) {
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = 16.dp)
+                    } else if (state.snackbarBottomInset > 0.dp) {
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = state.snackbarBottomInset)
+                    } else {
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(bottom = 16.dp)
+                    }
+                    SnackbarHost(
+                        hostState = state.snackbarHostState,
+                        modifier = snackbarModifier
+                    )
+                }
+            }
         }
     }
 }

@@ -9,15 +9,17 @@ plugins {
 android {
     namespace = "com.nnoidea.fitnez2"
     compileSdk {
-        version = release(36)
+        version = release(37) {
+            minorApiLevel = 1
+        }
     }
 
     defaultConfig {
         applicationId = "com.nnoidea.fitnez2"
         minSdk = 31
         targetSdk = 36
-        versionCode = 408
-        versionName = "0.4.8"
+        versionCode = 500
+        versionName = "0.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -49,6 +51,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -80,6 +86,26 @@ android {
             }
         }
     }
+    lint {
+        warningsAsErrors = true
+        abortOnError = true
+        disable += setOf(
+            "GradleDependency",
+            "NewerVersionAvailable",
+            "AndroidGradlePluginVersion",
+            "OldTargetApi"
+        )
+    }
+}
+
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    compilerOptions {
+        allWarningsAsErrors.set(true)
+    }
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -105,18 +131,13 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
-    androidTestImplementation(libs.androidx.junit)
-    androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+    detektPlugins(libs.compose.rules.detekt)
 }
 
 detekt {
-    // Ratchet: only new/changed lines fail. Existing debt stays visible in reports
-    // without blocking work. Delete the baseline once the backlog is cleared.
-    baseline = file("detekt-baseline.xml")
+    // Zero-baseline enforcement: any new or existing violation fails the build.
     buildUponDefaultConfig = true
     config.setFrom(files("$rootDir/config/detekt.yml"))
     source.setFrom("src/main/java", "src/test/java")
@@ -148,6 +169,11 @@ kover {
             }
             log {
                 onCheck = false
+            }
+            verify {
+                rule("Minimum line coverage floor") {
+                    minBound(80)
+                }
             }
         }
     }

@@ -81,7 +81,9 @@ object DeStrings : EnStrings(
     override val labelImportFailed = "Import Fehlgeschlagen"
     
     override val titleImportWarning = "Daten Überschreiben?"
-    override val msgImportWarning = "Dadurch wird Ihre aktuelle Datenbank dauerhaft gelöscht und durch die importierten Daten ersetzt. Diese Aktion kann nicht rückgängig gemacht werden."
+    override val msgImportWarning = 
+        "Dadurch wird Ihre aktuelle Datenbank dauerhaft gelöscht und durch die importierten Daten " +
+        "ersetzt. Diese Aktion kann nicht rückgängig gemacht werden."
     override val labelConfirm = "Bestätigen"
     override val labelDeveloperOptions = "Entwickleroptionen"
     override val unitKg = "kg"
@@ -95,7 +97,9 @@ object DeStrings : EnStrings(
     override val devRunStressTest = "Daten-Stresstest Ausführen"
     override val devStressTestDescription = "DB löschen & 1M Datensätze einfügen"
     override val devStressTestConfirmTitle = "Stresstest ausführen?"
-    override val devStressTestConfirmMessage = "⚠️ WARNUNG: Dadurch werden alle vorhandenen Daten dauerhaft GELÖSCHT und durch ca. 1 Million generierte Datensätze ersetzt.\n\nDieser Vorgang kann eine Minute dauern."
+    override val devStressTestConfirmMessage = 
+        "⚠️ WARNUNG: Dadurch werden alle vorhandenen Daten dauerhaft GELÖSCHT und durch ca. 1 Million " +
+        "generierte Datensätze ersetzt.\n\nDieser Vorgang kann eine Minute dauern."
     override val devWipeAndGenerate = "Löschen & Generieren"
     override val devGeneratingData = "Daten werden generiert..."
     override val devHapticsTest = "Haptik-Test"
@@ -132,4 +136,41 @@ object DeStrings : EnStrings(
     override val labelInAppFont = "Schriftart in der App"
     override val labelFontSystemDefault = "Systemstandard"
     override val labelFontGoogleSansFlexRounded = "Google Sans Flex Abgerundet"
+
+    // Auto-Backup
+    override val labelAutoBackup = "Auto-Backup"
+    override val labelAutoBackupOff = "Aus"
+    override val labelAutoBackupEnabled = "Auto-Backup aktiviert"
+    override val labelAutoBackupDisabled = "Auto-Backup deaktiviert"
+    override val labelAutoBackupFailed = "Auto-Backup fehlgeschlagen"
+    override val labelAutoBackupFolderError = "Ordnerzugriff verloren — tippen zum Neuauswählen"
+    override val labelChangeFolder = "Ändern"
+    override val labelTurnOff = "Ausschalten"
+    override val msgAutoBackupDescription =
+        "Änderungen werden nach jeder Datenbankänderung direkt übernommen, keine Sorge."
+    override fun labelAutoBackupFolder(folderName: String): String = "Aktueller Speicherort: $folderName"
+    override fun labelAutoBackupLastSaved(time: String): String = "Zuletzt gespeichert: $time"
+
+    override val labelTutorialHelp = "Hilfe"
+    override val labelGotIt = "Verstanden"
+    override val labelResetTutorials = "Anleitungen zurücksetzen"
+    override val labelTutorialsReset = "Anleitungen zurückgesetzt"
+    override val titleTimelineTutorial = "Kurze Tipps"
+    override val tutorialTimelineTapHint = "Tippe auf eine Karte, um Sätze aufzuklappen und Zeiten zu sehen"
+    override val tutorialTimelineSwipeHint = "Wische eine Karte nach links zum Löschen"
+    override val titleExercisePickerTutorial = "Übungen verwalten"
+    override val tutorialExerciseHoldHint =
+        "Übung oder Training gedrückt halten, um zu bearbeiten oder zu löschen"
+    override val devHideDeveloperOptions = "Entwickleroptionen ausblenden"
+    override fun labelDeveloperOptionsStepsAway(steps: Int) = "Noch $steps× tippen für Entwickleroptionen"
+    override val labelDeveloperOptionsEnabled = "Entwickleroptionen aktiviert"
+    override val labelDeveloperOptionsAlreadyEnabled = "Entwickleroptionen sind bereits aktiviert"
+    override val labelDeveloperOptionsHidden = "Entwickleroptionen ausgeblendet"
+    override val titleWorkoutTutorial = "Training erstellen"
+    override val tutorialWorkoutIntro =
+        "Ein Training ist eine wiederverwendbare Übungsroutine, die du auf dem Startbildschirm auf einmal erfassen kannst."
+    override val tutorialWorkoutReorderHint = "Karte gedrückt halten und ziehen, um sie neu anzuordnen"
+    override val tutorialSampleSquat = "Kniebeuge"
+    override val tutorialSampleBenchPress = "Bankdrücken"
+    override val tutorialSamplePullUp = "Klimmzug"
 }

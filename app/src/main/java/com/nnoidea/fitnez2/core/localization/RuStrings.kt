@@ -81,7 +81,9 @@ object RuStrings : EnStrings(
     override val labelImportFailed = "Ошибка Импорта"
     
     override val titleImportWarning = "Перезаписать Данные?"
-    override val msgImportWarning = "Это навсегда удалит вашу текущую базу данных и заменит ее импортированными данными. Это действие нельзя отменить."
+    override val msgImportWarning = 
+        "Это навсегда удалит вашу текущую базу данных и заменит ее импортированными " +
+        "данными. Это действие нельзя отменить."
     override val labelConfirm = "Подтвердить"
     override val labelDeveloperOptions = "Параметры разработчика"
     override val unitKg = "кг"
@@ -95,7 +97,9 @@ object RuStrings : EnStrings(
     override val devRunStressTest = "Запустить Стресс-Тест Данных"
     override val devStressTestDescription = "Очистить БД и вставить 1 млн записей"
     override val devStressTestConfirmTitle = "Запустить стресс-тест?"
-    override val devStressTestConfirmMessage = "⚠️ ПРЕДУПРЕЖДЕНИЕ: Это навсегда УДАЛИТ ВСЕ существующие данные и заменит их примерно 1 миллионом сгенерированных записей.\n\nЭтот процесс может занять минуту."
+    override val devStressTestConfirmMessage = 
+        "⚠️ ПРЕДУПРЕЖДЕНИЕ: Это навсегда УДАЛИТ ВСЕ существующие данные и заменит их примерно 1 миллионом " +
+        "сгенерированных записей.\n\nЭтот процесс может занять минуту."
     override val devWipeAndGenerate = "Очистить и сгенерировать"
     override val devGeneratingData = "Генерация данных..."
     override val devHapticsTest = "Тест виброотклика"
@@ -132,4 +136,41 @@ object RuStrings : EnStrings(
     override val labelInAppFont = "Шрифт приложения"
     override val labelFontSystemDefault = "Системный по умолчанию"
     override val labelFontGoogleSansFlexRounded = "Google Sans Flex Округлый"
+
+    // Auto-Backup
+    override val labelAutoBackup = "Авторезервирование"
+    override val labelAutoBackupOff = "Выкл."
+    override val labelAutoBackupEnabled = "Авторезервирование включено"
+    override val labelAutoBackupDisabled = "Авторезервирование выключено"
+    override val labelAutoBackupFailed = "Ошибка авторезервирования"
+    override val labelAutoBackupFolderError = "Доступ к папке потерян — нажмите для выбора"
+    override val labelChangeFolder = "Изменить"
+    override val labelTurnOff = "Выключить"
+    override val msgAutoBackupDescription =
+        "Изменения сохраняются сразу после каждого обновления базы данных, не переживайте."
+    override fun labelAutoBackupFolder(folderName: String): String = "Текущее расположение: $folderName"
+    override fun labelAutoBackupLastSaved(time: String): String = "Последнее сохранение: $time"
+
+    override val labelTutorialHelp = "Справка"
+    override val labelGotIt = "Понятно"
+    override val labelResetTutorials = "Сбросить подсказки"
+    override val labelTutorialsReset = "Подсказки сброшены"
+    override val titleTimelineTutorial = "Быстрые советы"
+    override val tutorialTimelineTapHint = "Нажмите на карточку, чтобы раскрыть подходы и время"
+    override val tutorialTimelineSwipeHint = "Смахните карточку влево для удаления"
+    override val titleExercisePickerTutorial = "Управление упражнениями"
+    override val tutorialExerciseHoldHint =
+        "Удерживайте упражнение или тренировку для правки или удаления"
+    override val devHideDeveloperOptions = "Скрыть параметры разработчика"
+    override fun labelDeveloperOptionsStepsAway(steps: Int) = "До параметров разработчика осталось $steps нажатий"
+    override val labelDeveloperOptionsEnabled = "Параметры разработчика включены"
+    override val labelDeveloperOptionsAlreadyEnabled = "Параметры разработчика уже включены"
+    override val labelDeveloperOptionsHidden = "Параметры разработчика скрыты"
+    override val titleWorkoutTutorial = "Создание тренировки"
+    override val tutorialWorkoutIntro =
+        "Тренировка — это готовая программа упражнений, которую можно записать сразу с главного экрана."
+    override val tutorialWorkoutReorderHint = "Удерживайте карточку и перетащите её, чтобы изменить порядок"
+    override val tutorialSampleSquat = "Приседания"
+    override val tutorialSampleBenchPress = "Жим лежа"
+    override val tutorialSamplePullUp = "Подтягивания"
 }

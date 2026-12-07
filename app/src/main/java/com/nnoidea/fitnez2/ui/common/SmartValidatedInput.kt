@@ -4,12 +4,19 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
@@ -30,17 +37,24 @@ internal fun <T> SmartValidatedInput(
     onValidChange: (T) -> Unit,
     onRawValueChange: ((String) -> Unit)? = null,
     content: @Composable (
-        displayValue: String,
+        state: TextFieldState,
+        inputTransformation: InputTransformation,
         placeholder: String,
         interactionSource: MutableInteractionSource,
-        onValueChange: (String) -> Unit,
         isFocused: Boolean
     ) -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
 
-    var internalValue by remember { mutableStateOf(value) }
+    val textFieldState = rememberTextFieldState(initialText = value)
+    val inputTransformation = remember(inputFilter) {
+        InputTransformation {
+            if (!inputFilter(asCharSequence().toString())) {
+                revertAllChanges()
+            }
+        }
+    }
     var savedValue by remember { mutableStateOf("") }
     var wasFocused by remember { mutableStateOf(false) }
 
@@ -58,31 +72,35 @@ internal fun <T> SmartValidatedInput(
 
     // Sync with upstream value when not focused
     LaunchedEffect(value) {
-        if (!isFocused) {
-            internalValue = value
+        if (!isFocused && textFieldState.text.toString() != value) {
+            textFieldState.setTextAndPlaceCursorAtEnd(value)
         }
     }
+
+    val currentValidate by rememberUpdatedState(validate)
+    val currentOnValidChange by rememberUpdatedState(onValidChange)
 
     // Focus/Unfocus behavior
     LaunchedEffect(isFocused) {
         if (isFocused) {
             // Focus gained - save and clear
             InputDefaults.performFocusHaptic(view)
-            savedValue = internalValue
-            internalValue = ""
+            savedValue = textFieldState.text.toString()
+            textFieldState.clearText()
             wasFocused = true
         } else if (wasFocused) {
             // Focus lost - validate and commit or revert
             wasFocused = false
-            
-            if (internalValue.isEmpty()) {
+
+            val rawText = textFieldState.text.toString()
+            if (rawText.isEmpty()) {
                 // Empty -> restore saved value
-                internalValue = savedValue
+                textFieldState.setTextAndPlaceCursorAtEnd(savedValue)
                 return@LaunchedEffect
             }
-            
+
             // Canonicalize (remove leading zeros, format decimals)
-            var effectiveValue = internalValue
+            var effectiveValue = rawText
             effectiveValue.toDoubleOrNull()?.let { num ->
                 effectiveValue = if (num % 1.0 == 0.0) {
                     num.toInt().toString()
@@ -90,38 +108,30 @@ internal fun <T> SmartValidatedInput(
                     num.toString()
                 }
             }
-            
+
             // Validate
-            val validated = validate(effectiveValue)
+            val validated = currentValidate(effectiveValue)
             if (validated != null) {
                 // Valid -> commit
-                internalValue = effectiveValue
+                textFieldState.setTextAndPlaceCursorAtEnd(effectiveValue)
                 if (effectiveValue != value) {
                     InputDefaults.performCommitHaptic(view)
-                    onValidChange(validated)
+                    currentOnValidChange(validated)
                 }
             } else {
                 // Invalid -> revert (tooltip already shown by ValidateAndCorrect)
                 InputDefaults.performErrorHaptic(view)
-                internalValue = savedValue
+                textFieldState.setTextAndPlaceCursorAtEnd(savedValue)
             }
         }
     }
 
-    // Filter input while typing
-    val onValueChangeWrapper: (String) -> Unit = { newValue ->
-        if (inputFilter(newValue)) {
-            // Assigning internalValue is what reports the raw value, via the
-            // LaunchedEffect below. Calling onRawValueChange here too fired the
-            // callback twice for every accepted keystroke.
-            internalValue = newValue
-        }
-    }
-
     // Report raw value on initial composition, when synced from upstream, and on typing
-    LaunchedEffect(internalValue) {
-        onRawValueChange?.invoke(internalValue)
+    val currentOnRawValueChange by rememberUpdatedState(onRawValueChange)
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }
+            .collect { currentOnRawValueChange?.invoke(it) }
     }
 
-    content(internalValue, savedValue, interactionSource, onValueChangeWrapper, isFocused)
+    content(textFieldState, inputTransformation, savedValue, interactionSource, isFocused)
 }

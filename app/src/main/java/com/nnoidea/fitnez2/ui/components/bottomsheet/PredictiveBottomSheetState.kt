@@ -7,6 +7,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -16,6 +17,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.unit.Velocity
 import com.nnoidea.fitnez2.core.ValidateAndCorrect
+import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.data.entities.Exercise
 import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 import com.nnoidea.fitnez2.data.models.RecordWithExercise
@@ -67,18 +69,23 @@ abstract class PredictiveBottomSheetState(
     var pendingWeight by mutableStateOf("")
     var showExerciseSelection by mutableStateOf(false)
     var exercises by mutableStateOf<List<Exercise>>(emptyList())
+    var selectorPromptTrigger by mutableIntStateOf(0)
+        protected set
 
-    // Clear selection if the selected exercise gets deleted from the database
-    init {
-        scope.launch {
-            snapshotFlow { exercises }.collect { currentExercises ->
-                if (selectedExerciseId != null && currentExercises.none { it.id == selectedExerciseId }) {
-                    selectedExerciseId = null
-                    overrideExerciseName = null
-                }
-            }
+    open val hasSelectionWarning: Boolean get() = false
+
+    protected open val hasActiveWorkoutSelection: Boolean get() = false
+
+    open val isCompactPeek: Boolean get() = hasActiveWorkoutSelection
+
+    val currentPeekHeightDp: Int
+        get() = if (isCompactPeek) {
+            PREDICTIVE_BOTTOM_SHEET_COMPACT_PEEK_HEIGHT_DP
+        } else {
+            PREDICTIVE_BOTTOM_SHEET_PEEK_HEIGHT_DP
         }
-    }
+
+    protected open fun onFallbackExerciseSelected(exercise: Exercise) {}
 
     // ── Animation State ──────────────────────────────────────────────────
 
@@ -101,10 +108,17 @@ abstract class PredictiveBottomSheetState(
 
     init {
         scope.launch {
-            exerciseService.getAllExercisesFlow().collect {
-                exercises = it
-                if (selectedExerciseId == null && it.isNotEmpty()) {
-                    selectedExerciseId = it.first().id
+            exerciseService.getAllExercisesFlow().collect { currentExercises ->
+                exercises = currentExercises
+                if (!hasActiveWorkoutSelection &&
+                    (selectedExerciseId == null || currentExercises.none { it.id == selectedExerciseId })
+                ) {
+                    val fallback = currentExercises.firstOrNull()
+                    selectedExerciseId = fallback?.id
+                    overrideExerciseName = fallback?.name
+                    if (fallback != null) {
+                        onFallbackExerciseSelected(fallback)
+                    }
                 }
             }
         }
@@ -161,6 +175,17 @@ abstract class PredictiveBottomSheetState(
 
     fun toggleExerciseSelection(show: Boolean) {
         showExerciseSelection = show
+    }
+
+    protected fun promptExerciseSelection(onShowMessage: (String) -> Unit) {
+        selectorPromptTrigger++
+        onHapticFeedback(android.view.HapticFeedbackConstants.REJECT)
+        val message = if (exercises.isEmpty()) {
+            globalLocalization.labelNoExercises
+        } else {
+            globalLocalization.labelSelectExercise
+        }
+        onShowMessage(message)
     }
 
     // ── Form Field Changes ───────────────────────────────────────────────

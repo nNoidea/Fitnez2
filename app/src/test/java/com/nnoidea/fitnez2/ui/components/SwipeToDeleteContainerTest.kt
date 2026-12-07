@@ -3,20 +3,36 @@ package com.nnoidea.fitnez2.ui.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.LayoutDirection
 import com.nnoidea.fitnez2.core.localization.globalLocalization
+import com.nnoidea.fitnez2.data.entities.Record
+import com.nnoidea.fitnez2.data.models.RecordWithExercise
+import com.nnoidea.fitnez2.ui.components.navigation.PredictiveDrawerState
+import com.nnoidea.fitnez2.ui.components.navigation.PredictiveNavigationDrawer
+import com.nnoidea.fitnez2.ui.components.navigation.rememberPredictiveDrawerState
+import com.nnoidea.fitnez2.ui.components.recordlist.RecordCard
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -340,7 +356,10 @@ class SwipeToDeleteContainerTest {
         val compactSize = androidx.compose.ui.geometry.Size(width = 300f, height = 48f)
         val compactRadius = shape.topStart.toPx(compactSize, density)
         org.junit.Assert.assertEquals(16f, compactRadius, 0.01f)
-        org.junit.Assert.assertTrue("Radius must be strictly less than half height to avoid capsule pill", compactRadius < compactSize.height / 2f)
+        org.junit.Assert.assertTrue(
+            "Radius must be strictly less than half height to avoid capsule pill",
+            compactRadius < compactSize.height / 2f
+        )
 
         // 4. Short card (e.g. 30dp): scales down to 10dp
         val shortSize = androidx.compose.ui.geometry.Size(width = 300f, height = 30f)
@@ -351,6 +370,195 @@ class SwipeToDeleteContainerTest {
         val zeroSize = androidx.compose.ui.geometry.Size(width = 300f, height = 0f)
         val zeroRadius = shape.topStart.toPx(zeroSize, density)
         org.junit.Assert.assertEquals(0f, zeroRadius, 0.01f)
+    }
+
+    @Test
+    fun testSwipeToDelete_startingOnSetsRepsWeightInputFields_triggersOnDelete() {
+        var deleteCount = 0
+
+        composeTestRule.setContent {
+            Fitnez2Theme {
+                SwipeToDeleteContainer(
+                    onDelete = { deleteCount++ },
+                    modifier = Modifier.testTag("swipe_container")
+                ) {
+                    RecordCard(
+                        recordItem = RecordWithExercise(
+                            record = Record(
+                                id = "r1",
+                                exerciseId = "e1",
+                                sets = 3,
+                                reps = 10,
+                                weight = 82.5,
+                                date = 1000L
+                            ),
+                            exerciseName = "Squat"
+                        ),
+                        timestamp = null,
+                        isLight = true,
+                        showTitle = true,
+                        weightUnit = "kg",
+                        shape = RoundedCornerShape(24.dp)
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        listOf("3", "10", "82.5").forEachIndexed { index, value ->
+            composeTestRule.onNode(hasSetTextAction() and hasText(value)).performTouchInput {
+                swipeLeft(startX = centerX, endX = centerX - 600f)
+            }
+            composeTestRule.waitForIdle()
+            org.junit.Assert.assertEquals(
+                "Swiping left starting on input chip '$value' must trigger onDelete",
+                index + 1,
+                deleteCount
+            )
+        }
+    }
+
+    @Test
+    fun testSwipeToDelete_tappingInputFieldInsideCard_stillAllowsEditing() {
+        var deleted = false
+        var updatedRecord: Record? = null
+
+        composeTestRule.setContent {
+            Fitnez2Theme {
+                SwipeToDeleteContainer(
+                    onDelete = { deleted = true },
+                    modifier = Modifier.testTag("swipe_container")
+                ) {
+                    RecordCard(
+                        recordItem = RecordWithExercise(
+                            record = Record(
+                                id = "r1",
+                                exerciseId = "e1",
+                                sets = 3,
+                                reps = 10,
+                                weight = 82.5,
+                                date = 1000L
+                            ),
+                            exerciseName = "Squat"
+                        ),
+                        timestamp = null,
+                        isLight = true,
+                        showTitle = true,
+                        weightUnit = "kg",
+                        shape = RoundedCornerShape(24.dp),
+                        onUpdateRequest = { updatedRecord = it }
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        // Tap Sets field, enter 5, then move focus to Reps field to commit
+        composeTestRule.onNode(hasSetTextAction() and hasText("3")).performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNode(hasSetTextAction() and hasText("")).performTextInput("5")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNode(hasSetTextAction() and hasText("10")).performClick()
+        composeTestRule.waitForIdle()
+
+        assertFalse("Tapping and editing input field must not trigger swipe delete", deleted)
+        org.junit.Assert.assertEquals(5, updatedRecord?.sets)
+    }
+
+    @Test
+    fun testSwipeToDelete_whenOpenDrawerConsumesLeftSwipe_doesNotDeleteCard() {
+        var deleted = false
+        lateinit var drawerState: PredictiveDrawerState
+
+        composeTestRule.setContent {
+            Fitnez2Theme {
+                drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Open)
+                PredictiveNavigationDrawer(
+                    drawerState = drawerState,
+                    drawerContent = {
+                        Box(modifier = Modifier.fillMaxWidth().height(200.dp)) {
+                            Text("Drawer Content")
+                        }
+                    }
+                ) {
+                    SwipeToDeleteContainer(
+                        onDelete = { deleted = true },
+                        modifier = Modifier.testTag("swipe_container")
+                    ) {
+                        RecordCard(
+                            recordItem = RecordWithExercise(
+                                record = Record(
+                                    id = "r1",
+                                    exerciseId = "e1",
+                                    sets = 3,
+                                    reps = 10,
+                                    weight = 82.5,
+                                    date = 1000L
+                                ),
+                                exerciseName = "Squat"
+                            ),
+                            timestamp = null,
+                            isLight = true,
+                            showTitle = true,
+                            weightUnit = "kg",
+                            shape = RoundedCornerShape(24.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        assertTrue(drawerState.isOpen)
+
+        composeTestRule.onNodeWithTag("swipe_container").performTouchInput {
+            swipeLeft()
+        }
+        composeTestRule.mainClock.advanceTimeBy(1_000L)
+        composeTestRule.waitForIdle()
+
+        assertTrue("Left swipe while drawer is open should close the drawer", drawerState.isClosed)
+        assertFalse("Left swipe consumed by open drawer must not delete card", deleted)
+    }
+
+    @Test
+    fun testSwipeToDelete_inRtlLayout_leftDragMovesCardPhysicallyLeft() {
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Fitnez2Theme {
+                    SwipeToDeleteContainer(
+                        onDelete = {},
+                        modifier = Modifier.testTag("swipe_container")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(80.dp)
+                                .testTag("swipe_card_content")
+                        ) {
+                            Text("RTL Card")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        val initialLeft = composeTestRule.onNodeWithTag("swipe_card_content").getUnclippedBoundsInRoot().left
+
+        composeTestRule.onNodeWithTag("swipe_container").performTouchInput {
+            down(androidx.compose.ui.geometry.Offset(right - 20f, centerY))
+            moveTo(androidx.compose.ui.geometry.Offset(right - 140f, centerY))
+        }
+        composeTestRule.waitForIdle()
+
+        val draggedLeft = composeTestRule.onNodeWithTag("swipe_card_content").getUnclippedBoundsInRoot().left
+        assertTrue(
+            "In RTL, dragging left must still move card physically left (initial=$initialLeft, dragged=$draggedLeft)",
+            draggedLeft < initialLeft
+        )
     }
 }
 

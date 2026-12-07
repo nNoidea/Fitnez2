@@ -13,7 +13,7 @@ import com.nnoidea.fitnez2.data.dao.WorkoutDao
 @Database(
     entities = [Exercise::class, Record::class, Workout::class, WorkoutRecord::class],
     version = 4,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun exerciseDao(): ExerciseDao
@@ -24,18 +24,25 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
-        fun getDatabase(context: android.content.Context, scope: kotlinx.coroutines.CoroutineScope): AppDatabase {
+        fun getDatabase(
+            context: android.content.Context,
+            scope: kotlinx.coroutines.CoroutineScope,
+            onSeeded: (suspend () -> Unit)? = null
+        ): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: run {
-                    val seeder = DatabaseSeeder(scope) { INSTANCE ?: getDatabase(context, scope) }
+                    val seeder = DatabaseSeeder(
+                        applicationScope = scope,
+                        databaseProvider = { INSTANCE ?: getDatabase(context, scope, onSeeded) },
+                        onSeeded = onSeeded
+                    )
                     val instance = androidx.room.Room.databaseBuilder(
                         context.applicationContext,
                         AppDatabase::class.java,
                         "fitnez2_database"
                     )
-                    .addCallback(seeder)
-                    .fallbackToDestructiveMigration(true)
-                    .build()
+                        .addCallback(seeder)
+                        .build()
                     INSTANCE = instance
                     instance
                 }

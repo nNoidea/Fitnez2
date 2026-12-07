@@ -4,10 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,6 +18,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.nnoidea.fitnez2.core.ValidateAndCorrect
 import com.nnoidea.fitnez2.core.localization.globalLocalization
+import com.nnoidea.fitnez2.ui.components.dialog.DialogAction
 import com.nnoidea.fitnez2.ui.components.dialog.PredictiveAlertDialog
 import com.nnoidea.fitnez2.ui.components.dialog.PredictiveConfirmationDialog
 
@@ -47,26 +47,22 @@ fun DefaultValuesEditorDialog(
         show = show,
         onDismissRequest = onDismiss,
         title = globalLocalization.labelDefaultExerciseValues,
-        confirmButton = {
-            Button(
-                onClick = {
-                    val validSets = ValidateAndCorrect.sets(sets)
-                    val validReps = ValidateAndCorrect.reps(reps)
-                    val validWeight = ValidateAndCorrect.weight(weight)
+        confirmAction = DialogAction(
+            label = globalLocalization.labelSave,
+            onClick = {
+                val validSets = ValidateAndCorrect.sets(sets)
+                val validReps = ValidateAndCorrect.reps(reps)
+                val validWeight = ValidateAndCorrect.weight(weight)
 
-                    if (validSets != null && validReps != null && validWeight != null) {
-                        onSave(validSets, validReps, validWeight)
-                    }
+                if (validSets != null && validReps != null && validWeight != null) {
+                    onSave(validSets, validReps, validWeight)
                 }
-            ) {
-                Text(globalLocalization.labelSave)
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(globalLocalization.labelCancel)
-            }
-        }
+        ),
+        dismissAction = DialogAction(
+            label = globalLocalization.labelCancel,
+            onClick = onDismiss
+        )
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -115,4 +111,62 @@ fun ImportConfirmationDialog(
         cancelLabel = globalLocalization.labelCancel,
         onConfirm = onConfirm
     )
+}
+
+@Composable
+fun AutoBackupDialog(
+    show: Boolean,
+    folderPath: String,
+    lastSavedText: String?,
+    hasError: Boolean,
+    onChangeFolder: () -> Unit,
+    onTurnOff: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    PredictiveAlertDialog(
+        show = show,
+        onDismissRequest = onDismiss,
+        title = globalLocalization.labelAutoBackup,
+        neutralAction = DialogAction(
+            label = globalLocalization.labelTurnOff,
+            destructive = true,
+            onClick = onTurnOff
+        ),
+        dismissAction = DialogAction(
+            label = globalLocalization.labelCancel,
+            onClick = onDismiss
+        ),
+        confirmAction = DialogAction(
+            label = globalLocalization.labelChangeFolder,
+            onClick = onChangeFolder
+        )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = globalLocalization.labelAutoBackupFolder(folderPath),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                text = globalLocalization.msgAutoBackupDescription,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (hasError) {
+                Text(
+                    text = globalLocalization.labelAutoBackupFolderError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            } else if (lastSavedText != null) {
+                Text(
+                    text = globalLocalization.labelAutoBackupLastSaved(lastSavedText),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
 }

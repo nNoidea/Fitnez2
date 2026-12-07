@@ -1,7 +1,6 @@
 name: Release APK
 
-# Fires on every push to main, but only does work when the VERSION file changed.
-# A version bump on main is therefore the release trigger.
+# Fires on every push to main and releases whenever no tag exists yet for VERSION.
 on:
   push:
     branches: [main]
@@ -22,21 +21,24 @@ jobs:
 
       - name: Read VERSION
         id: ver
-        run: echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
-
-      - name: Skip if VERSION did not change
-        if: github.event_name == 'push'
         run: |
-          if git diff --quiet HEAD^ HEAD -- VERSION; then
-            echo "VERSION unchanged, nothing to release."
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          VERSION_CODE="$(python3 scripts/sync_version.py --print-code)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
+      - name: Skip if tag already exists
+        run: |
+          if git rev-parse "refs/tags/${{ steps.ver.outputs.version }}" >/dev/null 2>&1; then
+            echo "Tag ${{ steps.ver.outputs.version }} already exists, nothing to release."
             echo "release=false" >> "$GITHUB_ENV"
           else
+            echo "No tag for ${{ steps.ver.outputs.version }} yet — starting release."
             echo "release=true" >> "$GITHUB_ENV"
-            echo "VERSION changed: ${{ steps.ver.outputs.version }}"
           fi
 
       - name: Set up JDK 21
-        if: env.release != 'false'
+        if: env.release == 'true'
         uses: actions/setup-java@v4
         with:
           java-version: '21'
@@ -44,7 +46,7 @@ jobs:
           cache: gradle
 
       - name: Ensure app/build.gradle.kts is in sync with VERSION
-        if: env.release != 'false'
+        if: env.release == 'true'
         run: |
           python3 scripts/sync_version.py
           if ! git diff --quiet app/build.gradle.kts; then
@@ -55,22 +57,12 @@ jobs:
             git push origin main
           fi
 
-      - name: Skip if tag already exists
-        if: env.release != 'false'
-        run: |
-          if git rev-parse "refs/tags/${{ steps.ver.outputs.version }}" >/dev/null 2>&1; then
-            echo "Tag ${{ steps.ver.outputs.version }} already exists, nothing to do."
-            echo "release=false" >> "$GITHUB_ENV"
-          else
-            echo "release=true" >> "$GITHUB_ENV"
-          fi
-
       - name: Grant execute permission for gradlew
-        if: env.release != 'false'
+        if: env.release == 'true'
         run: chmod +x gradlew
 
       - name: Decode signing keystore
-        if: env.release != 'false'
+        if: env.release == 'true'
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
         run: |
@@ -82,15 +74,15 @@ jobs:
           echo "SIGNING_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
       - name: Verify build
-        if: env.release != 'false'
+        if: env.release == 'true'
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: ./gradlew detekt lintDebug testDebugUnitTest assembleRelease
+        run: ./gradlew --no-configuration-cache detekt lintDebug testDebugUnitTest koverVerifyDebug assembleRelease
 
       - name: Create tag
-        if: env.release != 'false'
+        if: env.release == 'true'
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -98,14 +90,24 @@ jobs:
           git push origin "refs/tags/${{ steps.ver.outputs.version }}"
 
       - name: Publish GitHub release with APK
-        if: env.release != 'false'
+        if: env.release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${{ steps.ver.outputs.version }}" \
-            --title "${{ steps.ver.outputs.version }}" \
-            --generate-notes \
-            app/build/outputs/apk/release/*.apk
+          CHANGELOG="fastlane/metadata/android/en-US/changelogs/${{ steps.ver.outputs.version_code }}.txt"
+          if [ -s "$CHANGELOG" ]; then
+            echo "Using Fastlane changelog: $CHANGELOG"
+            gh release create "${{ steps.ver.outputs.version }}" \
+              --title "${{ steps.ver.outputs.version }}" \
+              --notes-file "$CHANGELOG" \
+              app/build/outputs/apk/release/*.apk
+          else
+            echo "::warning::Fastlane changelog $CHANGELOG not found or empty; falling back to auto-generated release notes."
+            gh release create "${{ steps.ver.outputs.version }}" \
+              --title "${{ steps.ver.outputs.version }}" \
+              --generate-notes \
+              app/build/outputs/apk/release/*.apk
+          fi
 
       - name: Clean up keystore
         if: always()

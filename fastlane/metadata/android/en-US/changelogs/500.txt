@@ -1,0 +1,5 @@
+- Auto-backup enabled by default in Documents/Fitnez2, with -auto/-manual filenames and Documents defaults for Export/Import
+- Drag-to-reorder exercises in the Workout editor and warning badges for empty workouts
+- Animated contextual tutorials for Timeline, Exercise Picker, and Workouts (20 languages)
+- Moon icon before Night Owl rolled-over timestamps
+- Material 3 Expressive polish, new Fitnez² side panel title, hidden Developer Options, and smoother swipe-to-delete

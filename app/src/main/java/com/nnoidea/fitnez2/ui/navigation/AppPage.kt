@@ -44,6 +44,18 @@ enum class AppPage(
         route = "developer",
         label = { globalLocalization.labelDeveloperOptions },
         icon = Icons.Default.Build
-    )
-}
+    );
 
+    companion object {
+        const val ARG_TARGET_DATE = "targetDate"
+        const val ARG_WORKOUT_ID = "workoutId"
+        const val TIMELINE_ROUTE_PATTERN = "timeline?targetDate={$ARG_TARGET_DATE}"
+        const val WORKOUT_ROUTE_PATTERN = "workout?workoutId={$ARG_WORKOUT_ID}"
+
+        fun timelineRoute(targetDate: Long? = null): String =
+            if (targetDate != null) "${Timeline.route}?$ARG_TARGET_DATE=$targetDate" else Timeline.route
+
+        fun workoutRoute(workoutId: String? = null): String =
+            if (workoutId != null) "${Workout.route}?$ARG_WORKOUT_ID=$workoutId" else Workout.route
+    }
+}

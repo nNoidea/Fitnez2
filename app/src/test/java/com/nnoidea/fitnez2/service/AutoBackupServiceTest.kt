@@ -1,0 +1,317 @@
+package com.nnoidea.fitnez2.service
+
+import android.content.Context
+import android.net.Uri
+import androidx.datastore.preferences.core.edit
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.data.AppDatabase
+import com.nnoidea.fitnez2.data.dataStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.io.IOException
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class AutoBackupServiceTest {
+
+    private lateinit var context: Context
+    private lateinit var database: AppDatabase
+    private lateinit var settingsService: SettingsService
+    private lateinit var backupService: BackupService
+    private lateinit var exerciseService: ExerciseService
+    private lateinit var recordService: RecordService
+    private lateinit var backupDir: File
+
+    private var documentsExportCalls = 0
+    private var treeExportCalls = 0
+
+    @Before
+    fun setUp() = runBlocking {
+        context = ApplicationProvider.getApplicationContext()
+        context.dataStore.edit { it.clear() }
+        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        settingsService = SettingsService(context)
+        backupService = BackupService(context, database)
+        exerciseService = ExerciseService(database)
+        recordService = RecordService(database)
+        backupDir = File(context.cacheDir, "auto_backup_test_${System.nanoTime()}").apply { mkdirs() }
+        documentsExportCalls = 0
+        treeExportCalls = 0
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+        backupDir.deleteRecursively()
+    }
+
+    private fun createService(
+        nowProvider: () -> Instant = { Instant.parse("2026-12-06T12:00:00Z") },
+        debounceMs: Long = 50L,
+        failingError: Throwable? = null
+    ): AutoBackupService {
+        return AutoBackupService(
+            context = context,
+            database = database,
+            settingsService = settingsService,
+            backupService = backupService,
+            versionName = "0.5.0",
+            debounceMs = debounceMs,
+            nowProvider = nowProvider,
+            zoneIdProvider = { ZoneOffset.UTC },
+            documentsExporter = { fileName ->
+                documentsExportCalls++
+                if (failingError != null) {
+                    Result.failure(failingError)
+                } else {
+                    backupService.exportData(Uri.fromFile(File(backupDir, fileName)))
+                }
+            },
+            treeExporter = { _, fileName ->
+                treeExportCalls++
+                if (failingError != null) {
+                    Result.failure(failingError)
+                } else {
+                    backupService.exportData(Uri.fromFile(File(backupDir, fileName)))
+                }
+            }
+        )
+    }
+
+    @Test
+    fun dailyAndManualFileNames_formatIsoDateVersionAndSuffix() {
+        val date = LocalDate.of(2026, 12, 6)
+        assertEquals(
+            "2026-12-06-fitnez2-0.5.0-auto.json",
+            AutoBackupService.dailyFileName(date = date, versionName = "0.5.0")
+        )
+        assertEquals(
+            "2026-12-06-fitnez2-0.5.0-manual.json",
+            AutoBackupService.manualFileName(date = date, versionName = "0.5.0")
+        )
+    }
+
+    @Test
+    fun autoBackup_isEnabledByDefaultInDocumentsFolder_andStaysOffWhenDisabled() = runBlocking {
+        assertEquals(
+            AutoBackupService.DEFAULT_DOCUMENTS_LOCATION,
+            settingsService.autoBackupUriFlow.first()
+        )
+        val service = createService()
+        service.disable()
+        assertNull(settingsService.autoBackupUriFlow.first())
+    }
+
+    @Test
+    fun extractFolderDisplayPath_formatsDefaultAndSafLocations() {
+        assertEquals(
+            "Documents/Fitnez2/",
+            AutoBackupService.extractFolderDisplayPath(AutoBackupService.DEFAULT_DOCUMENTS_LOCATION)
+        )
+        assertEquals(
+            "Documents/Fitnez2/",
+            AutoBackupService.extractFolderDisplayPath(
+                "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FFitnez2"
+            )
+        )
+        assertEquals(
+            "Backups/",
+            AutoBackupService.extractFolderDisplayPath(
+                "content://com.android.externalstorage.documents/tree/primary%3ABackups/"
+            )
+        )
+        assertEquals(
+            "My Folder/",
+            AutoBackupService.extractFolderDisplayPath(
+                "content://com.example/tree/1234-5678%3AMy%20Folder"
+            )
+        )
+        assertEquals(
+            "Backup/",
+            AutoBackupService.extractFolderDisplayPath(
+                "content://com.android.externalstorage.documents/tree/primary%3A"
+            )
+        )
+    }
+
+    @Test
+    fun enableDefault_persistsDefaultLocationRunsInitialBackupAndRecordsTimestamp() = runBlocking {
+        exerciseService.createExercise("Squat")
+        val service = createService()
+
+        val result = service.enableDefault()
+
+        assertTrue(result.isSuccess)
+        assertEquals(1, documentsExportCalls)
+        assertEquals(0, treeExportCalls)
+        assertEquals(AutoBackupService.DEFAULT_DOCUMENTS_LOCATION, settingsService.autoBackupUriFlow.first())
+        assertEquals(
+            Instant.parse("2026-12-06T12:00:00Z").toEpochMilli(),
+            settingsService.autoBackupLastTimeFlow.first()
+        )
+        assertNull(settingsService.autoBackupLastErrorFlow.first())
+        assertTrue(File(backupDir, "2026-12-06-fitnez2-0.5.0-auto.json").exists())
+    }
+
+    @Test
+    fun switchFromDefaultToCustomSafFolder_usesTreeExporterAndUpdatesLocation() = runBlocking {
+        exerciseService.createExercise("Bench Press")
+        val service = createService()
+
+        assertTrue(service.enableDefault().isSuccess)
+        assertEquals(1, documentsExportCalls)
+        assertEquals(0, treeExportCalls)
+
+        val customTreeUri = Uri.parse("content://com.android.externalstorage.documents/tree/primary%3ACustomBackups")
+        assertTrue(service.enable(customTreeUri).isSuccess)
+        assertEquals(1, documentsExportCalls)
+        assertEquals(1, treeExportCalls)
+        assertEquals(customTreeUri.toString(), settingsService.autoBackupUriFlow.first())
+    }
+
+    @Test
+    fun enable_persistsUriRunsInitialBackupAndRecordsTimestamp() = runBlocking {
+        exerciseService.createExercise("Squat")
+        val service = createService()
+        val fakeTreeUri = Uri.parse("content://com.example/tree/primary%3ABackups")
+
+        val result = service.enable(fakeTreeUri)
+
+        assertTrue(result.isSuccess)
+        assertEquals(fakeTreeUri.toString(), settingsService.autoBackupUriFlow.first())
+        assertEquals(
+            Instant.parse("2026-12-06T12:00:00Z").toEpochMilli(),
+            settingsService.autoBackupLastTimeFlow.first()
+        )
+        assertNull(settingsService.autoBackupLastErrorFlow.first())
+        assertTrue(File(backupDir, "2026-12-06-fitnez2-0.5.0-auto.json").exists())
+    }
+
+    @Test
+    fun databaseChanges_debounceAndOverwriteTodaysJsonCleanly() = runBlocking {
+        val service = createService(debounceMs = 50L)
+        service.enable(Uri.parse("content://com.example/tree/primary%3ABackups"))
+
+        val observerJob = launch(Dispatchers.IO) {
+            service.observeDatabaseChanges()
+        }
+        try {
+            // Wait for Room InvalidationTracker flow observer to attach before mutating DB
+            delay(200)
+            val squat = exerciseService.createExercise("Squat")
+            recordService.createRecord(squat.id, sets = 3, reps = 10, weight = 100.0, date = 1000L)
+            val r2 = recordService.createRecord(squat.id, sets = 4, reps = 8, weight = 110.0, date = 2000L)
+
+            val dailyFile = File(backupDir, "2026-12-06-fitnez2-0.5.0-auto.json")
+            withTimeout(5000) {
+                while (!dailyFile.readText().contains("110.0")) delay(20)
+            }
+            val sizeWithTwoRecords = dailyFile.length()
+
+            // Shrink DB: overwrite same daily file cleanly without corrupt trailing bytes
+            recordService.deleteRecord(r2.id)
+            withTimeout(5000) {
+                while (dailyFile.length() >= sizeWithTwoRecords) delay(20)
+            }
+
+            // Re-import the overwritten file to prove it is valid JSON with 1 record
+            database.recordDao().deleteAllRecords()
+            database.exerciseDao().deleteAllExercises()
+            assertTrue(backupService.importData(Uri.fromFile(dailyFile)).isSuccess)
+            assertEquals(1, recordService.getTotalRecordCount())
+            assertEquals(100.0, recordService.getLatestRecords().first().weight, 0.01)
+        } finally {
+            observerJob.cancel()
+        }
+    }
+
+    @Test
+    fun nextDayChange_createsNewDailyFileAndPreservesPreviousDay() = runBlocking {
+        var currentNow = Instant.parse("2026-12-06T22:00:00Z")
+        val service = createService(nowProvider = { currentNow }, debounceMs = 40L)
+        service.enable(Uri.parse("content://com.example/tree/primary%3ABackups"))
+
+        val observerJob = launch(Dispatchers.IO) {
+            service.observeDatabaseChanges()
+        }
+        try {
+            delay(200)
+            val squat = exerciseService.createExercise("Squat")
+            recordService.createRecord(squat.id, sets = 3, reps = 5, weight = 100.0, date = 1000L)
+
+            val dayOneFile = File(backupDir, "2026-12-06-fitnez2-0.5.0-auto.json")
+            withTimeout(5000) {
+                while (!dayOneFile.readText().contains("Squat")) delay(20)
+            }
+
+            // Cross midnight into next day and log another set
+            currentNow = Instant.parse("2026-12-07T08:00:00Z")
+            recordService.createRecord(squat.id, sets = 3, reps = 5, weight = 105.0, date = 2000L)
+
+            val dayTwoFile = File(backupDir, "2026-12-07-fitnez2-0.5.0-auto.json")
+            withTimeout(5000) {
+                while (!dayTwoFile.exists() || !dayTwoFile.readText().contains("105.0")) delay(20)
+            }
+
+            assertTrue("Previous day backup must be kept", dayOneFile.exists())
+            assertTrue("New day backup must contain new record", dayTwoFile.readText().contains("105.0"))
+        } finally {
+            observerJob.cancel()
+        }
+    }
+
+    @Test
+    fun disable_clearsStateAndStopsWritingOnDbChanges() = runBlocking {
+        val service = createService(debounceMs = 40L)
+        service.enable(Uri.parse("content://com.example/tree/primary%3ABackups"))
+        val dailyFile = File(backupDir, "2026-12-06-fitnez2-0.5.0-auto.json")
+        assertTrue(dailyFile.delete())
+
+        service.disable()
+
+        assertNull(settingsService.autoBackupUriFlow.first())
+        assertNull(settingsService.autoBackupLastTimeFlow.first())
+        assertNull(settingsService.autoBackupLastErrorFlow.first())
+
+        val observerJob = launch(Dispatchers.IO) {
+            service.observeDatabaseChanges()
+        }
+        try {
+            delay(200)
+            exerciseService.createExercise("Deadlift")
+            delay(200)
+            assertTrue("Disabled auto-backup must not write files", !dailyFile.exists())
+        } finally {
+            observerJob.cancel()
+        }
+    }
+
+    @Test
+    fun exportFailure_recordsLastErrorWithoutThrowing() = runBlocking {
+        val service = createService(failingError = IOException("Folder removed"))
+        val result = service.enable(Uri.parse("content://com.example/tree/primary%3AMissing"))
+
+        assertTrue(result.isFailure)
+        assertEquals("Folder removed", settingsService.autoBackupLastErrorFlow.first())
+    }
+}

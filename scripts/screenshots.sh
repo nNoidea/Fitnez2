@@ -1,23 +1,26 @@
 #!/usr/bin/env bash
 #
-# Captures the 4 README screenshots (timeline, monthly, graph, settings) at a
-# standard 1080x2400 portrait phone resolution in dark mode with Material You
-# dynamic colors. Uses the app's own first-start seed (Squat climbing over 7
-# days) on a temporary emulator user, with the graph pre-set to the 7-day view.
+# Captures the 4 Fastlane/README screenshots (1=timeline, 2=monthly, 3=graph,
+# 4=settings) at a standard 1080x2400 portrait phone resolution in dark mode
+# with Material You dynamic colors. Uses the app's own first-start seed (Squat
+# climbing over 7 days) on a temporary emulator user, with the graph pre-set to
+# the 7-day view.
 #
 # Usage: make screenshots
 #        SCREENSHOT_AVD=Medium_Phone_API_36.1 make screenshots
 #        ANDROID_SERIAL=emulator-5554 make screenshots   (when several devices)
 #
 # If no device is attached, a headless emulator is started automatically.
-# The screenshots land in ./screenshots/ and are referenced by README.md.
+# Screenshots land directly in fastlane/metadata/android/en-US/images/phoneScreenshots/
+# (the single source of truth for both F-Droid/Fastlane and README.md).
 # A temporary emulator user keeps existing app data untouched.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PKG="com.nnoidea.fitnez2"
-ACTIVITY="$PKG/.MainActivity"
-OUT="$ROOT/screenshots"
+PKG="com.nnoidea.fitnez2.dev"
+ACTIVITY="$PKG/com.nnoidea.fitnez2.MainActivity"
+OUT_REL="fastlane/metadata/android/en-US/images/phoneScreenshots"
+OUT="$ROOT/$OUT_REL"
 SCREENSHOT_AVD="${SCREENSHOT_AVD:-Medium_Phone_API_36.1}"
 STARTED_EMULATOR=0
 USER_ID=""
@@ -45,6 +48,37 @@ until [ "$(adb_ shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1
     sleep 2
 done
 
+# Removing a running user fails, so stop it first.
+remove_user() {
+    adb_ shell am stop-user "$1" >/dev/null 2>&1 || true
+    sleep 1
+    adb_ shell pm remove-user "$1" >/dev/null 2>&1 || true
+}
+
+cleanup() {
+    adb_ shell settings put global window_animation_scale 1 >/dev/null 2>&1 || true
+    adb_ shell settings put global transition_animation_scale 1 >/dev/null 2>&1 || true
+    adb_ shell settings put global animator_duration_scale 1 >/dev/null 2>&1 || true
+    adb_ shell wm size reset >/dev/null 2>&1 || true
+    adb_ shell wm density reset >/dev/null 2>&1 || true
+    if [ "$USER_ID" != "0" ] && [ -n "$USER_ID" ]; then
+        adb_ shell am switch-user 0 >/dev/null 2>&1 || true
+        sleep 1
+        remove_user "$USER_ID"
+    fi
+    # Only shut down what we started; a pre-existing device is left running.
+    if [ "$STARTED_EMULATOR" = "1" ]; then
+        echo "Stopping headless emulator..."
+        adb_ emu kill >/dev/null 2>&1 || true
+        # 'emu kill' is asynchronous; wait until the device is really gone.
+        for _ in $(seq 1 15); do
+            adb_ get-state >/dev/null 2>&1 || break
+            sleep 2
+        done
+    fi
+}
+trap cleanup EXIT
+
 # Standard portrait phone geometry so screenshots are neither tiny nor stretched.
 adb_ shell wm size 1080x2400 >/dev/null
 adb_ shell wm density 420 >/dev/null
@@ -64,15 +98,22 @@ adb_ shell settings put global transition_animation_scale 0 >/dev/null 2>&1 || t
 adb_ shell settings put global animator_duration_scale 0 >/dev/null 2>&1 || true
 adb_ shell wm dismiss-keyguard >/dev/null 2>&1 || true
 
-# Build the current app and install it.
-"$ROOT/gradlew" -p "$ROOT" installDebug
-
-# Removing a running user fails, so stop it first.
-remove_user() {
-    adb_ shell am stop-user "$1" >/dev/null 2>&1 || true
-    sleep 1
-    adb_ shell pm remove-user "$1" >/dev/null 2>&1 || true
-}
+# Build the current debug APK and install it onto the targeted device.
+# On an emulator, automatically replace an incompatible (e.g. release-signed) install;
+# on a physical device, refuse to auto-uninstall so user data is never wiped.
+"$ROOT/gradlew" -p "$ROOT" assembleDebug
+APK="$ROOT/app/build/outputs/apk/debug/app-debug.apk"
+if ! INSTALL_OUT="$(adb_ install -r "$APK" 2>&1)"; then
+    if echo "$INSTALL_OUT" | grep -q "INSTALL_FAILED_UPDATE_INCOMPATIBLE" && \
+       [ "$(adb_ shell getprop ro.kernel.qemu 2>/dev/null | tr -d '\r')" = "1" ]; then
+        echo "Signature mismatch on emulator (release build installed); uninstalling $PKG and reinstalling debug APK..."
+        adb_ uninstall "$PKG" >/dev/null
+        adb_ install "$APK"
+    else
+        echo "$INSTALL_OUT" >&2
+        exit 1
+    fi
+fi
 
 # Temporary user: seeding wipes the database, so isolate it from real data.
 # Purge leftovers from interrupted runs (all ours by name) so we never hit
@@ -99,30 +140,6 @@ fi
 adb_ shell cmd uimode night yes >/dev/null 2>&1 || true
 adb_ shell settings put secure ui_night_mode 2 >/dev/null 2>&1 || true
 
-cleanup() {
-    adb_ shell settings put global window_animation_scale 1 >/dev/null 2>&1 || true
-    adb_ shell settings put global transition_animation_scale 1 >/dev/null 2>&1 || true
-    adb_ shell settings put global animator_duration_scale 1 >/dev/null 2>&1 || true
-    adb_ shell wm size reset >/dev/null 2>&1 || true
-    adb_ shell wm density reset >/dev/null 2>&1 || true
-    if [ "$USER_ID" != "0" ] && [ -n "$USER_ID" ]; then
-        adb_ shell am switch-user 0 >/dev/null 2>&1 || true
-        sleep 1
-        remove_user "$USER_ID"
-    fi
-    # Only shut down what we started; a pre-existing device is left running.
-    if [ "$STARTED_EMULATOR" = "1" ]; then
-        echo "Stopping headless emulator..."
-        adb_ emu kill >/dev/null 2>&1 || true
-        # 'emu kill' is asynchronous; wait until the device is really gone.
-        for _ in $(seq 1 15); do
-            adb_ get-state >/dev/null 2>&1 || break
-            sleep 2
-        done
-    fi
-}
-trap cleanup EXIT
-
 mkdir -p "$OUT"
 wake
 
@@ -142,29 +159,19 @@ shot() {
     echo "captured $2"
 }
 
-shot timeline timeline.png 3
-shot monthly monthly.png 2
-shot graph graph.png 2
-shot settings settings.png 2
+shot timeline 1.png 3
+shot monthly 2.png 2
+shot graph 3.png 2
+shot settings 4.png 2
 
-# The README references these files; verify the links stay in sync.
+# The README references the Fastlane screenshots directly; verify links stay in sync.
 missing=0
-for f in timeline monthly graph settings; do
-    if ! grep -q "screenshots/$f.png" "$ROOT/README.md"; then
-        echo "warning: README.md does not reference screenshots/$f.png" >&2
+for f in 1 2 3 4; do
+    if ! grep -q "$OUT_REL/$f.png" "$ROOT/README.md"; then
+        echo "warning: README.md does not reference $OUT_REL/$f.png" >&2
         missing=1
     fi
 done
 if [ "$missing" = "0" ]; then
-    echo "README.md references all 4 screenshots."
-fi
-
-# Sync screenshots to F-Droid Fastlane metadata if directory exists
-FASTLANE_SHOTS="$ROOT/fastlane/metadata/android/en-US/images/phoneScreenshots"
-if [ -d "$FASTLANE_SHOTS" ]; then
-    cp "$OUT/timeline.png" "$FASTLANE_SHOTS/1.png"
-    cp "$OUT/monthly.png" "$FASTLANE_SHOTS/2.png"
-    cp "$OUT/graph.png" "$FASTLANE_SHOTS/3.png"
-    cp "$OUT/settings.png" "$FASTLANE_SHOTS/4.png"
-    echo "Updated F-Droid Fastlane screenshots (1.png - 4.png)."
+    echo "README.md references all 4 Fastlane screenshots."
 fi

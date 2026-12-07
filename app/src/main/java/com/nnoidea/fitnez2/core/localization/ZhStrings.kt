@@ -132,4 +132,41 @@ object ZhStrings : EnStrings(
     override val labelInAppFont = "应用字体"
     override val labelFontSystemDefault = "系统默认"
     override val labelFontGoogleSansFlexRounded = "Google Sans Flex 圆体"
+
+    // Auto-Backup
+    override val labelAutoBackup = "自动备份"
+    override val labelAutoBackupOff = "关闭"
+    override val labelAutoBackupEnabled = "自动备份已开启"
+    override val labelAutoBackupDisabled = "自动备份已关闭"
+    override val labelAutoBackupFailed = "自动备份失败"
+    override val labelAutoBackupFolderError = "文件夹访问权限丢失 — 点击重新选择"
+    override val labelChangeFolder = "更改"
+    override val labelTurnOff = "关闭"
+    override val msgAutoBackupDescription =
+        "每次数据库更改后都会直接应用更改，请放心。"
+    override fun labelAutoBackupFolder(folderName: String): String = "当前位置: $folderName"
+    override fun labelAutoBackupLastSaved(time: String): String = "上次保存: $time"
+
+    override val labelTutorialHelp = "帮助"
+    override val labelGotIt = "知道了"
+    override val labelResetTutorials = "重置教程"
+    override val labelTutorialsReset = "教程已重置"
+    override val titleTimelineTutorial = "快速提示"
+    override val tutorialTimelineTapHint = "点击卡片可展开组数并查看具体时间"
+    override val tutorialTimelineSwipeHint = "向左滑动任意卡片即可删除"
+    override val titleExercisePickerTutorial = "管理动作"
+    override val tutorialExerciseHoldHint =
+        "长按任意动作或训练计划即可编辑或删除"
+    override val devHideDeveloperOptions = "隐藏开发者选项"
+    override fun labelDeveloperOptionsStepsAway(steps: Int) = "还差 $steps 次点击即可开启开发者选项"
+    override val labelDeveloperOptionsEnabled = "开发者选项已开启"
+    override val labelDeveloperOptionsAlreadyEnabled = "开发者选项已处于开启状态"
+    override val labelDeveloperOptionsHidden = "开发者选项已隐藏"
+    override val titleWorkoutTutorial = "创建训练计划"
+    override val tutorialWorkoutIntro =
+        "训练计划是一组可重复使用的动作编排，可在主界面一键记录整套动作。"
+    override val tutorialWorkoutReorderHint = "长按任意卡片并拖动即可调整顺序"
+    override val tutorialSampleSquat = "深蹲"
+    override val tutorialSampleBenchPress = "卧推"
+    override val tutorialSamplePullUp = "引体向上"
 }

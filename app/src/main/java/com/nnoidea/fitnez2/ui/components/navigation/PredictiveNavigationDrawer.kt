@@ -99,11 +99,11 @@ fun rememberPredictiveDrawerState(
 @Composable
 fun PredictiveNavigationDrawer(
     drawerState: PredictiveDrawerState,
+    drawerContent: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     gesturesEnabled: Boolean = true,
     edgeOnly: Boolean = false,
     edgeWidth: androidx.compose.ui.unit.Dp = 40.dp,
-    drawerContent: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
     val density = LocalDensity.current
@@ -115,64 +115,13 @@ fun PredictiveNavigationDrawer(
             .fillMaxSize()
             .then(
                 if (gesturesEnabled) {
-                    Modifier.pointerInput(gesturesEnabled, edgeOnly, edgeWidth) {
-                        val widthPx = drawerState.drawerWidthPx.takeIf { it > 0f } ?: (320.dp.toPx())
-                        val edgeWidthPx = if (edgeOnly) edgeWidth.toPx() else Float.MAX_VALUE
-                        val touchSlop = viewConfig.touchSlop
-
-                        awaitEachGesture {
-                            val down = awaitFirstDown(pass = PointerEventPass.Initial, requireUnconsumed = false)
-                            val tracker = VelocityTracker()
-                            tracker.addPosition(down.uptimeMillis, down.position)
-                            var isDragging = false
-                            val startPos = down.position
-
-                            // If user touches screen while drawer is closing, finish close immediately
-                            if (drawerState.targetValue == DrawerValue.Closed && drawerState.offsetX.isRunning) {
-                                scope.launch { drawerState.snapTo(DrawerValue.Closed) }
-                            }
-
-                            while (true) {
-                                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
-                                val change = event.changes.firstOrNull() ?: break
-                                tracker.addPosition(change.uptimeMillis, change.position)
-
-                                val totalDx = change.position.x - startPos.x
-                                val totalDy = change.position.y - startPos.y
-
-                                if (!isDragging) {
-                                    if (drawerState.isClosed || drawerState.targetValue == DrawerValue.Closed) {
-                                        // Detect rightward swipe to open: only if started from screen edge, movement > slop, and horizontally dominant
-                                        if (startPos.x <= edgeWidthPx && totalDx > touchSlop && totalDx > abs(totalDy) * 1.15f) {
-                                            isDragging = true
-                                            change.consume()
-                                        }
-                                    } else if (drawerState.isOpen && drawerState.targetValue == DrawerValue.Open) {
-                                        // Detect leftward swipe to close: movement < -slop and horizontally dominant
-                                        if (totalDx < -touchSlop && abs(totalDx) > abs(totalDy) * 1.15f) {
-                                            isDragging = true
-                                            change.consume()
-                                        }
-                                    }
-                                }
-
-                                if (isDragging) {
-                                    val delta = change.position.x - change.previousPosition.x
-                                    val newOffset = (drawerState.offsetX.value + delta).coerceIn(-widthPx, 0f)
-                                    scope.launch { drawerState.offsetX.snapTo(newOffset) }
-                                    change.consume()
-                                }
-
-                                if (!change.pressed && change.previousPressed) {
-                                    if (isDragging) {
-                                        val velocity = tracker.calculateVelocity().x
-                                        scope.launch { drawerState.settle(velocity) }
-                                    }
-                                    break
-                                }
-                            }
-                        }
-                    }
+                    Modifier.drawerSwipePointerModifier(
+                        drawerState = drawerState,
+                        edgeOnly = edgeOnly,
+                        edgeWidth = edgeWidth,
+                        touchSlop = viewConfig.touchSlop,
+                        scope = scope
+                    )
                 } else Modifier
             )
     ) {
@@ -221,5 +170,74 @@ fun PredictiveNavigationDrawer(
         ) {
             drawerContent()
         }
+    }
+}
+
+private fun Modifier.drawerSwipePointerModifier(
+    drawerState: PredictiveDrawerState,
+    edgeOnly: Boolean,
+    edgeWidth: androidx.compose.ui.unit.Dp,
+    touchSlop: Float,
+    scope: kotlinx.coroutines.CoroutineScope
+): Modifier = pointerInput(edgeOnly, edgeWidth) {
+    val widthPx = drawerState.drawerWidthPx.takeIf { it > 0f } ?: (320.dp.toPx())
+    val edgeWidthPx = if (edgeOnly) edgeWidth.toPx() else Float.MAX_VALUE
+
+    awaitEachGesture {
+        val down = awaitFirstDown(pass = PointerEventPass.Initial, requireUnconsumed = false)
+        val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
+        var isDragging = false
+        val startPos = down.position
+
+        if (drawerState.targetValue == DrawerValue.Closed && drawerState.offsetX.isRunning) {
+            scope.launch { drawerState.snapTo(DrawerValue.Closed) }
+        }
+
+        var done = false
+        while (!done) {
+            val change = awaitPointerEvent(pass = PointerEventPass.Initial).changes.firstOrNull()
+            if (change == null) {
+                done = true
+            } else {
+                tracker.addPosition(change.uptimeMillis, change.position)
+                val totalDx = change.position.x - startPos.x
+                val totalDy = change.position.y - startPos.y
+                if (!isDragging && shouldStartDrawerDrag(drawerState, startPos.x, totalDx, totalDy, edgeWidthPx, touchSlop)) {
+                    isDragging = true
+                    change.consume()
+                }
+                if (isDragging) {
+                    val delta = change.position.x - change.previousPosition.x
+                    val newOffset = (drawerState.offsetX.value + delta).coerceIn(-widthPx, 0f)
+                    scope.launch { drawerState.offsetX.snapTo(newOffset) }
+                    change.consume()
+                }
+                if (!change.pressed && change.previousPressed) {
+                    if (isDragging) {
+                        val velocity = tracker.calculateVelocity().x
+                        scope.launch { drawerState.settle(velocity) }
+                    }
+                    done = true
+                }
+            }
+        }
+    }
+}
+
+private fun shouldStartDrawerDrag(
+    drawerState: PredictiveDrawerState,
+    startX: Float,
+    totalDx: Float,
+    totalDy: Float,
+    edgeWidthPx: Float,
+    touchSlop: Float
+): Boolean {
+    val horizontalDominant = abs(totalDx) > abs(totalDy) * 1.15f
+    return when {
+        drawerState.isClosed || drawerState.targetValue == DrawerValue.Closed ->
+            startX <= edgeWidthPx && totalDx > touchSlop && horizontalDominant
+        drawerState.isOpen && drawerState.targetValue == DrawerValue.Open ->
+            totalDx < -touchSlop && horizontalDominant
+        else -> false
     }
 }

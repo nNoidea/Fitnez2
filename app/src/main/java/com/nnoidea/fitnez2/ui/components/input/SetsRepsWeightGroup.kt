@@ -14,16 +14,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +59,7 @@ fun SetsRepsWeightGroup(
     spacing: Dp = if (showLabels) 4.dp else 2.dp,
     outerCornerRadius: Dp = 24.dp,
     innerCornerRadius: Dp = 8.dp,
+    enabled: Boolean = true,
     onSetsChange: (Int) -> Unit,
     onRepsChange: (Int) -> Unit,
     onWeightChange: (Double) -> Unit,
@@ -85,6 +86,7 @@ fun SetsRepsWeightGroup(
             bottomStartRadius = outerCornerRadius,
             topEndRadius = innerCornerRadius,
             bottomEndRadius = innerCornerRadius,
+            enabled = enabled,
             modifier = Modifier.weight(1f),
             onValidChangeInt = onSetsChange,
             onRawValueChange = onPendingSetsChange
@@ -105,6 +107,7 @@ fun SetsRepsWeightGroup(
             bottomStartRadius = innerCornerRadius,
             topEndRadius = innerCornerRadius,
             bottomEndRadius = innerCornerRadius,
+            enabled = enabled,
             modifier = Modifier.weight(1f),
             onValidChangeInt = onRepsChange,
             onRawValueChange = onPendingRepsChange
@@ -125,6 +128,7 @@ fun SetsRepsWeightGroup(
             bottomStartRadius = innerCornerRadius,
             topEndRadius = outerCornerRadius,
             bottomEndRadius = outerCornerRadius,
+            enabled = enabled,
             modifier = Modifier.weight(1f),
             onValidChangeDouble = onWeightChange,
             onRawValueChange = onPendingWeightChange
@@ -150,15 +154,17 @@ private fun ExerciseChipField(
     bottomStartRadius: Dp,
     bottomEndRadius: Dp,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onValidChangeInt: ((Int) -> Unit)? = null,
     onValidChangeDouble: ((Double) -> Unit)? = null,
     onRawValueChange: ((String) -> Unit)? = null
 ) {
-    val renderContent: @Composable (String, String, MutableInteractionSource, (String) -> Unit, Boolean) -> Unit =
-        { displayValue, placeholder, interactionSource, onValueChange, isFocused ->
+    val renderContent: @Composable (TextFieldState, InputTransformation, String, MutableInteractionSource, Boolean) -> Unit =
+        { state, inputTransformation, placeholder, interactionSource, isFocused ->
             ChipFieldSkin(
                 label = label,
-                displayValue = displayValue,
+                state = state,
+                inputTransformation = inputTransformation,
                 placeholder = placeholder,
                 showLabels = showLabels,
                 isFocused = isFocused,
@@ -172,9 +178,9 @@ private fun ExerciseChipField(
                 topEndRadius = topEndRadius,
                 bottomStartRadius = bottomStartRadius,
                 bottomEndRadius = bottomEndRadius,
+                enabled = enabled,
                 modifier = modifier,
-                interactionSource = interactionSource,
-                onValueChange = onValueChange
+                interactionSource = interactionSource
             )
         }
 
@@ -203,7 +209,8 @@ private fun ExerciseChipField(
 @Composable
 private fun ChipFieldSkin(
     label: String,
-    displayValue: String,
+    state: TextFieldState,
+    inputTransformation: InputTransformation,
     placeholder: String,
     showLabels: Boolean,
     isFocused: Boolean,
@@ -217,35 +224,18 @@ private fun ChipFieldSkin(
     topEndRadius: Dp,
     bottomStartRadius: Dp,
     bottomEndRadius: Dp,
-    modifier: Modifier,
+    enabled: Boolean,
     interactionSource: MutableInteractionSource,
-    onValueChange: (String) -> Unit
+    modifier: Modifier = Modifier
 ) {
-    val focusRequester = remember { FocusRequester() }
-
-    val defaultUnfocusedBg = if (showLabels) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        (unfocusedContentColor ?: MaterialTheme.colorScheme.onSurface).copy(alpha = 0.12f)
-    }
-    val defaultFocusedBg = if (showLabels) {
-        MaterialTheme.colorScheme.tertiary
-    } else {
-        unfocusedContentColor ?: MaterialTheme.colorScheme.onSurface
-    }
-    val defaultUnfocusedText = if (showLabels) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        unfocusedContentColor ?: MaterialTheme.colorScheme.onSurface
-    }
-    val defaultFocusedText = if (showLabels) {
-        MaterialTheme.colorScheme.onTertiary
-    } else {
-        unfocusedContainerColor ?: MaterialTheme.colorScheme.surface
-    }
-
-    val targetContainerColor = if (isFocused) (focusedContainerColor ?: defaultFocusedBg) else (unfocusedContainerColor ?: defaultUnfocusedBg)
-    val targetContentColor = if (isFocused) (focusedContentColor ?: defaultFocusedText) else (unfocusedContentColor ?: defaultUnfocusedText)
+    val (targetContainerColor, targetContentColor) = resolveChipColors(
+        showLabels = showLabels,
+        isFocused = isFocused,
+        unfocusedContainerColor = unfocusedContainerColor,
+        unfocusedContentColor = unfocusedContentColor,
+        focusedContainerColor = focusedContainerColor,
+        focusedContentColor = focusedContentColor
+    )
 
     val currentContainerColor by animateColorAsState(targetValue = targetContainerColor, label = "chipContainerColor")
     val currentContentColor by animateColorAsState(targetValue = targetContentColor, label = "chipContentColor")
@@ -283,52 +273,109 @@ private fun ChipFieldSkin(
         contentAlignment = Alignment.Center
     ) {
         BasicTextField(
-            value = displayValue,
-            onValueChange = onValueChange,
-            modifier = Modifier
-                .fillMaxSize()
-                .focusRequester(focusRequester),
+            state = state,
+            modifier = Modifier.fillMaxSize(),
+            enabled = enabled,
+            inputTransformation = inputTransformation,
             interactionSource = interactionSource,
             textStyle = textStyle,
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             cursorBrush = SolidColor(currentContentColor),
-            decorationBox = { innerTextField ->
-                if (showLabels) {
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Text(text = label, style = MaterialTheme.typography.titleMedium, color = currentContentColor)
-                        Text(text = " | ", style = MaterialTheme.typography.titleMedium, color = currentContentColor)
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (displayValue.isEmpty()) {
-                                Text(
-                                    text = placeholder.ifEmpty { " " },
-                                    style = MaterialTheme.typography.titleLarge.copy(color = currentContentColor.copy(alpha = 0.5f))
-                                )
-                            }
-                            innerTextField()
-                        }
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (displayValue.isEmpty()) {
-                            Text(
-                                text = placeholder,
-                                style = textStyle.copy(color = currentContentColor.copy(alpha = 0.5f))
-                            )
-                        }
-                        innerTextField()
-                    }
-                }
+            decorator = { innerTextField ->
+                ChipFieldDecoration(
+                    showLabels = showLabels,
+                    label = label,
+                    isEmpty = state.text.isEmpty(),
+                    placeholder = placeholder,
+                    contentColor = currentContentColor,
+                    textStyle = textStyle,
+                    innerTextField = innerTextField
+                )
             },
             keyboardOptions = KeyboardOptions(
                 keyboardType = if (isDecimal) KeyboardType.Decimal else KeyboardType.Number
             )
         )
+    }
+}
+
+@Composable
+private fun resolveChipColors(
+    showLabels: Boolean,
+    isFocused: Boolean,
+    unfocusedContainerColor: Color?,
+    unfocusedContentColor: Color?,
+    focusedContainerColor: Color?,
+    focusedContentColor: Color?
+): Pair<Color, Color> {
+    val defaultUnfocusedBg = if (showLabels) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        (unfocusedContentColor ?: MaterialTheme.colorScheme.onSurface).copy(alpha = 0.12f)
+    }
+    val defaultFocusedBg = if (showLabels) {
+        MaterialTheme.colorScheme.tertiary
+    } else {
+        unfocusedContentColor ?: MaterialTheme.colorScheme.onSurface
+    }
+    val defaultUnfocusedText = if (showLabels) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        unfocusedContentColor ?: MaterialTheme.colorScheme.onSurface
+    }
+    val defaultFocusedText = if (showLabels) {
+        MaterialTheme.colorScheme.onTertiary
+    } else {
+        unfocusedContainerColor ?: MaterialTheme.colorScheme.surface
+    }
+    val targetContainerColor = if (isFocused) {
+        focusedContainerColor ?: defaultFocusedBg
+    } else {
+        unfocusedContainerColor ?: defaultUnfocusedBg
+    }
+    val targetContentColor = if (isFocused) {
+        focusedContentColor ?: defaultFocusedText
+    } else {
+        unfocusedContentColor ?: defaultUnfocusedText
+    }
+    return targetContainerColor to targetContentColor
+}
+
+@Composable
+private fun ChipFieldDecoration(
+    showLabels: Boolean,
+    label: String,
+    isEmpty: Boolean,
+    placeholder: String,
+    contentColor: Color,
+    textStyle: androidx.compose.ui.text.TextStyle,
+    innerTextField: @Composable () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = if (showLabels) 12.dp else 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        if (showLabels) {
+            Text(text = label, style = MaterialTheme.typography.titleMedium, color = contentColor)
+            Text(text = " | ", style = MaterialTheme.typography.titleMedium, color = contentColor)
+        }
+        Box(contentAlignment = if (showLabels) Alignment.CenterStart else Alignment.Center) {
+            if (isEmpty) {
+                val placeholderText = if (showLabels) placeholder.ifEmpty { " " } else placeholder
+                val placeholderStyle = if (showLabels) {
+                    MaterialTheme.typography.titleLarge.copy(color = contentColor.copy(alpha = 0.5f))
+                } else {
+                    textStyle.copy(color = contentColor.copy(alpha = 0.5f))
+                }
+                Text(
+                    text = placeholderText,
+                    style = placeholderStyle
+                )
+            }
+            innerTextField()
+        }
     }
 }

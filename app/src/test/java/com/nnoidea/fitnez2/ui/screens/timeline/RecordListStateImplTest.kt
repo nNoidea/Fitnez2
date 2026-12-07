@@ -1,4 +1,4 @@
-package com.nnoidea.fitnez2.ui.state
+package com.nnoidea.fitnez2.ui.screens.timeline
 
 import android.content.Context
 import androidx.room.Room
@@ -8,7 +8,7 @@ import com.nnoidea.fitnez2.service.ExerciseService
 import com.nnoidea.fitnez2.service.RecordService
 import com.nnoidea.fitnez2.service.SettingsService
 import com.nnoidea.fitnez2.ui.common.GlobalUiState
-import com.nnoidea.fitnez2.ui.screens.timeline.RecordListStateImpl
+import com.nnoidea.fitnez2.ui.components.recordlist.RecordDisplayItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,7 +21,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import com.nnoidea.fitnez2.ui.components.recordlist.RecordDisplayItem
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,7 +29,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class RecordListStateTest {
+class RecordListStateImplTest {
 
     private lateinit var context: Context
     private lateinit var database: AppDatabase

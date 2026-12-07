@@ -16,9 +16,8 @@ import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.ui.components.bottomsheet.PredictiveBottomSheet
 import com.nnoidea.fitnez2.ui.components.bottomsheet.SheetFormRow
 
+import com.nnoidea.fitnez2.ui.common.LocalExerciseService
 import com.nnoidea.fitnez2.ui.components.dialog.ExerciseSelectionDialog
-import com.nnoidea.fitnez2.service.LocalExerciseService
-import com.nnoidea.fitnez2.service.LocalWorkoutService
 import com.nnoidea.fitnez2.ui.components.recordlist.RecordList
 
 /**
@@ -34,8 +33,6 @@ fun HomeBottomSheet(
     state: HomeBottomSheetState = rememberHomeBottomSheetState(),
     onNavigateToWorkout: ((String?) -> Unit)? = null
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-
     PredictiveBottomSheet(state = state, modifier = modifier) {
         SheetFormRow(
             state = state,
@@ -68,10 +65,11 @@ fun HomeBottomSheet(
                     }
                 }
                 else -> {
+                    val selectedExerciseId = state.selectedExerciseId
                     val filterIds = if (state.selectedWorkout != null) {
                         state.selectedWorkoutRecords.map { it.workoutRecord.exerciseId }.distinct()
-                    } else if (state.selectedExerciseId != null) {
-                        listOf(state.selectedExerciseId!!)
+                    } else if (selectedExerciseId != null) {
+                        listOf(selectedExerciseId)
                     } else null
                     val recordListState = rememberRecordListState(filterIds, state.selectedWorkout != null)
                     RecordList(
@@ -97,10 +95,10 @@ fun HomeBottomSheet(
         show = state.showExerciseSelection,
         exercises = state.exercises,
         workouts = state.workouts,
+        emptyWorkoutIds = state.emptyWorkoutIds,
         selectedExerciseId = state.selectedExerciseId,
-        selectedWorkoutId = (state as? HomeBottomSheetState)?.selectedWorkout?.id,
+        selectedWorkoutId = state.selectedWorkout?.id,
         exerciseService = LocalExerciseService.current,
-        workoutService = LocalWorkoutService.current,
         onDismissRequest = { state.toggleExerciseSelection(false) },
         onExerciseSelected = { state.onExerciseSelected(it, closeDialog = true) },
         onExerciseCreated = { state.onExerciseSelected(it, closeDialog = false) },
@@ -109,15 +107,7 @@ fun HomeBottomSheet(
         },
         onWorkoutEdit = { workout ->
             state.toggleExerciseSelection(false)
-            if (onNavigateToWorkout != null) {
-                onNavigateToWorkout(workout.id)
-            } else {
-                val intent = android.content.Intent(context, com.nnoidea.fitnez2.MainActivity::class.java).apply {
-                    putExtra(com.nnoidea.fitnez2.MainActivity.EXTRA_PAGE_ROUTE, com.nnoidea.fitnez2.ui.navigation.AppPage.Workout.route)
-                    putExtra("extra_workout_id", workout.id)
-                }
-                context.startActivity(intent)
-            }
+            onNavigateToWorkout?.invoke(workout.id)
         },
         showCreateWorkout = true,
         onNavigateToWorkout = { onNavigateToWorkout?.invoke(null) }

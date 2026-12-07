@@ -7,6 +7,7 @@ import com.nnoidea.fitnez2.data.models.WorkoutRecordWithExercise
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.verification.WorkoutVerifier
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 class WorkoutService(private val database: AppDatabase) {
 
@@ -36,6 +37,8 @@ class WorkoutService(private val database: AppDatabase) {
 
     fun getAllWorkoutsFlow(): Flow<List<Workout>> = dao.getAllWorkoutsFlow()
 
+    fun getEmptyWorkoutIdsFlow(): Flow<Set<String>> = dao.getEmptyWorkoutIdsFlow().map { it.toSet() }
+
     suspend fun getAllWorkouts(): List<Workout> = dao.getAllWorkouts()
 
     suspend fun getWorkoutByName(name: String): Workout? = dao.getWorkoutByName(name)
@@ -45,7 +48,8 @@ class WorkoutService(private val database: AppDatabase) {
         exerciseId: String,
         sets: Int,
         reps: Int,
-        weight: Double
+        weight: Double,
+        orderNumber: Int = 0
     ): WorkoutRecord {
         WorkoutVerifier.validateWorkoutRecord(sets, reps, weight)
         val workoutRecord = WorkoutRecord(
@@ -53,32 +57,19 @@ class WorkoutService(private val database: AppDatabase) {
             exerciseId = exerciseId,
             sets = sets,
             reps = reps,
-            weight = weight
+            weight = weight,
+            orderNumber = orderNumber
         )
         dao.insertWorkoutRecord(workoutRecord)
         return workoutRecord
-    }
-
-    suspend fun updateWorkoutRecord(record: WorkoutRecord) {
-        WorkoutVerifier.validateWorkoutRecord(record.sets, record.reps, record.weight)
-        dao.updateWorkoutRecord(record)
-    }
-
-    suspend fun deleteWorkoutRecord(record: WorkoutRecord) {
-        dao.deleteWorkoutRecord(record)
     }
 
     suspend fun deleteRecordsByWorkoutId(workoutId: String) {
         dao.deleteRecordsByWorkoutId(workoutId)
     }
 
-    fun getRecordsForWorkoutFlow(workoutId: String): Flow<List<WorkoutRecordWithExercise>> =
-        dao.getRecordsForWorkoutFlow(workoutId)
-
     suspend fun getRecordsForWorkout(workoutId: String): List<WorkoutRecordWithExercise> =
         dao.getRecordsForWorkout(workoutId)
-
-    suspend fun getAllWorkoutRecords(): List<WorkoutRecord> = dao.getAllWorkoutRecords()
 
     suspend fun deleteAllWorkouts() {
         dao.deleteAllWorkouts()

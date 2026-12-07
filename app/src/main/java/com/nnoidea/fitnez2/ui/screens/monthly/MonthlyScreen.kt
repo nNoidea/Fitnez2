@@ -1,138 +1,110 @@
 package com.nnoidea.fitnez2.ui.screens.monthly
 
-import android.content.Intent
-import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Today
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import kotlinx.coroutines.launch
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nnoidea.fitnez2.MainActivity
 import com.nnoidea.fitnez2.core.TimeUtils
 import com.nnoidea.fitnez2.core.localization.globalLocalization
-import com.nnoidea.fitnez2.service.LocalRecordService
-import com.nnoidea.fitnez2.service.LocalExerciseService
+import com.nnoidea.fitnez2.data.entities.Record
+import com.nnoidea.fitnez2.ui.common.LocalExerciseService
 import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
+import com.nnoidea.fitnez2.ui.common.LocalRecordService
 import com.nnoidea.fitnez2.ui.components.ScreenScaffold
-import com.nnoidea.fitnez2.ui.navigation.AppPage
+import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
+import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
+import kotlin.math.abs
+
+private const val INITIAL_PAGER_PAGE = 10000
+private const val TOTAL_PAGER_PAGES = 20000
 
 @Composable
 fun MonthlyScreen(
     onOpenDrawer: () -> Unit,
     onNavigateToTimelineDate: ((Long) -> Unit)? = null
 ) {
-    val context = LocalContext.current
     val view = LocalView.current
     val exerciseService = LocalExerciseService.current
-    val exercises by exerciseService.getAllExercisesFlow().collectAsState(initial = emptyList())
-    val exerciseMap = remember(exercises) { exercises.associateBy({ it.id }) { it.name } }
-
-    // Setup Horizontal Pager with an initial center index for infinite-like swiping
-    val initialPage = 10000
-    val pagerState = rememberPagerState(initialPage = initialPage) { 20000 }
-
-    // State to dynamically control pager scrolling when swiping open the navigation drawer from the left edge
-    var pagerScrollEnabled by remember { mutableStateOf(value = true) }
-
-    // Derive active month start date from current page position
-    val currentMonthStart = remember(pagerState.currentPage) {
-        LocalDate.now().withDayOfMonth(1).plusMonths((pagerState.currentPage - initialPage).toLong())
-    }
-
-    // Optimize database loading by fetching records for a 5-month swiping window (2 previous, current, 2 next)
-    val windowStartMillis = remember(currentMonthStart) {
-        currentMonthStart.minusMonths(2).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    }
-    val windowEndMillis = remember(currentMonthStart) {
-        currentMonthStart.plusMonths(3).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1L
-    }
-
     val recordService = LocalRecordService.current
+    val globalUiState = LocalGlobalUiState.current
+
+    val exercises by exerciseService.getAllExercisesFlow().collectAsState(initial = emptyList())
+    val exerciseMap = remember(exercises) { exercises.associate { it.id to it.name } }
+
+    val pagerState = rememberPagerState(initialPage = INITIAL_PAGER_PAGE) { TOTAL_PAGER_PAGES }
+    var pagerScrollEnabled by remember { mutableStateOf(true) }
+
+    val currentMonthStart = remember(pagerState.currentPage) {
+        LocalDate.now().withDayOfMonth(1).plusMonths((pagerState.currentPage - INITIAL_PAGER_PAGE).toLong())
+    }
+    val (windowStartMillis, windowEndMillis) = remember(currentMonthStart) {
+        monthWindowMillis(currentMonthStart)
+    }
+
     val records by remember(windowStartMillis, windowEndMillis) {
         recordService.getRecordsByDateRangeFlow(windowStartMillis, windowEndMillis)
     }.collectAsState(initial = emptyList())
 
-    val globalUiState = LocalGlobalUiState.current
     val rolloverHour = globalUiState.nightModeHour
-
-    // Pre-compute and group records by day ONCE to prevent massive O(N) date conversions inside every cell!
     val recordsByDay = remember(records, rolloverHour) {
-        records.groupBy { record ->
-            TimeUtils.getWorkoutLocalDate(record.date, rolloverHour)
-        }
+        records.groupBy { TimeUtils.getWorkoutLocalDate(it.date, rolloverHour) }
     }
-
     val todayWorkoutDate = remember(globalUiState.midnightTransitionTimestamp, rolloverHour) {
         TimeUtils.getWorkoutLocalDate(System.currentTimeMillis(), rolloverHour)
     }
 
-    // Dynamic header Month + Year string, automatically localized
     val monthYearLabel = remember(currentMonthStart, globalLocalization.appLocale) {
         currentMonthStart.format(DateTimeFormatter.ofPattern("MMMM yyyy", globalLocalization.appLocale))
     }
-
-    // Dynamic weekday abbreviations (Mon, Tue, etc.)
     val weekdayHeaders = remember(globalLocalization.appLocale) {
         (1..7).map {
             DayOfWeek.of(it).getDisplayName(TextStyle.SHORT, globalLocalization.appLocale).uppercase()
         }
     }
 
-    val coroutineScope = rememberCoroutineScope()
-    val isNotCurrentMonth = pagerState.currentPage != initialPage
-
     ScreenScaffold(
         title = monthYearLabel,
         onOpenDrawer = onOpenDrawer,
         actions = {
-            if (isNotCurrentMonth) {
-                IconButton(
-                    onClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
-                        coroutineScope.launch {
-                            val diff = kotlin.math.abs(pagerState.currentPage - initialPage)
-                            if (diff > 1) {
-                                // Optimization: Snap to the adjacent page instantly to avoid measuring 
-                                // and rendering all intermediate months during a long-distance scroll animation.
-                                val adjacentPage = if (pagerState.currentPage > initialPage) {
-                                    initialPage + 1
-                                } else {
-                                    initialPage - 1
-                                }
-                                pagerState.scrollToPage(adjacentPage)
-                            }
-                            // Smoothly animate the final 1-month transition
-                            pagerState.animateScrollToPage(initialPage)
-                        }
-                    },
-                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Today,
-                        contentDescription = globalLocalization.labelGoToCurrentMonth,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
+            if (pagerState.currentPage != INITIAL_PAGER_PAGE) {
+                CurrentMonthActionButton(pagerState = pagerState)
             }
-        },
+        }
     ) {
         Box(
             modifier = Modifier
@@ -147,148 +119,33 @@ fun MonthlyScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = 16.dp, bottom = 24.dp) // Increase bottom padding to 24.dp to make day tiles shorter
+                        .padding(top = 16.dp, bottom = 24.dp)
                 ) {
-                    // Weekday Headers Row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp), // Added horizontal alignment padding
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        weekdayHeaders.forEach { header ->
-                            Text(
-                                text = header,
-                                modifier = Modifier.weight(1f),
-                                textAlign = TextAlign.Center,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp
-                                ),
-                                color = MaterialTheme.colorScheme.onSecondaryContainer // Match standard day number color!
-                            )
-                        }
-                    }
+                    WeekdayHeaderRow(weekdayHeaders = weekdayHeaders)
 
-                    // Swipeable Calendar Grid
                     HorizontalPager(
                         state = pagerState,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .pointerInput(Unit) {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        val firstChange = event.changes.firstOrNull() ?: continue
-                                        if (firstChange.pressed) {
-                                            // If gesture starts in leftmost 40dp (the navigation drawer's drag zone),
-                                            // temporarily disable the pager to let the parent drawer handle the swipe!
-                                            val startX = firstChange.position.x
-                                            val edgeThreshold = 40.dp.toPx()
-                                            if (startX < edgeThreshold) {
-                                                pagerScrollEnabled = false
-                                            }
-                                        } else {
-                                            pagerScrollEnabled = true
-                                        }
-                                        // Reset to true once all fingers are lifted
-                                        if (event.changes.none { it.pressed }) {
-                                            pagerScrollEnabled = true
-                                        }
-                                    }
-                                }
-                            },
-                        pageSpacing = 16.dp, // Beautiful spacer gap between pages while swiping
+                            .drawerEdgeSwipeGuard { enabled -> pagerScrollEnabled = enabled },
+                        pageSpacing = 16.dp,
                         userScrollEnabled = pagerScrollEnabled
                     ) { page ->
-                        // Math for current page's target month
                         val pageMonthStart = remember(page) {
-                            LocalDate.now().withDayOfMonth(1).plusMonths((page - initialPage).toLong())
+                            LocalDate.now().withDayOfMonth(1).plusMonths((page - INITIAL_PAGER_PAGE).toLong())
                         }
-
-                        val pageGridDays = remember(pageMonthStart) {
-                            val firstDayOfMonth = pageMonthStart.withDayOfMonth(1)
-                            val firstDayOfWeek = firstDayOfMonth.dayOfWeek.value // 1 = Monday, 7 = Sunday
-                            val offset = firstDayOfWeek - 1
-                            val gridStartDate = firstDayOfMonth.minusDays(offset.toLong())
-                            (0 until 42).map { gridStartDate.plusDays(it.toLong()) }
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 16.dp)
-                                .navigationBarsPadding(),
-                            verticalArrangement = Arrangement.spacedBy(0.dp)
-                        ) {
-                            val rows = pageGridDays.chunked(7)
-                            rows.forEachIndexed { rowIndex, week ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f), // Equally distribute remaining vertical height to each row
-                                    horizontalArrangement = Arrangement.spacedBy(0.dp)
-                                ) {
-                                    week.forEachIndexed { colIndex, day ->
-                                        val gridIndex = (rowIndex * 7) + colIndex
-                                        val isCurrentMonth = (day.month == pageMonthStart.month) && (day.year == pageMonthStart.year)
-                                        val isToday = day.isEqual(todayWorkoutDate)
-                                        val dayRecords = recordsByDay[day] ?: emptyList()
-                                        val hasExercises = dayRecords.isNotEmpty()
-
-                                        // We only display up to 6 + "..." so we can safely short-circuit processing after finding 7 unique names!
-                                        val dayExerciseNames = remember(dayRecords, exerciseMap) {
-                                            dayRecords.asSequence()
-                                                .mapNotNull { record -> exerciseMap[record.exerciseId] }
-                                                .distinct()
-                                                .take(7)
-                                                .toList()
-                                        }
-
-                                        // Apply large 18.dp corners to the 4 outermost layout grid corners, tiny soft 4.dp inside
-                                        val cellShape = remember(gridIndex) {
-                                            when (gridIndex) {
-                                                0 -> RoundedCornerShape(topStart = 18.dp, topEnd = 4.dp, bottomEnd = 4.dp, bottomStart = 4.dp)
-                                                6 -> RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomEnd = 4.dp, bottomStart = 4.dp)
-                                                35 -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomEnd = 4.dp, bottomStart = 18.dp)
-                                                41 -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomEnd = 18.dp, bottomStart = 4.dp)
-                                                else -> RoundedCornerShape(4.dp)
-                                            }
-                                        }
-
-                                        
-                                            
-
-
-
-                                        CalendarDayCell(
-                                            date = day,
-                                            isCurrentMonth = isCurrentMonth,
-                                            isToday = isToday,
-                                            hasExercises = hasExercises,
-                                            exerciseDisplayNames = dayExerciseNames,
-                                            onClick = {
-                                                view.performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
-                                                val epochMillis = TimeUtils.getWorkoutDayStartEpochMillis(day, rolloverHour)
-                                                if (onNavigateToTimelineDate != null) {
-                                                    onNavigateToTimelineDate(epochMillis)
-                                                } else {
-                                                    val intent = Intent(context, MainActivity::class.java).apply {
-                                                        putExtra(MainActivity.EXTRA_PAGE_ROUTE, AppPage.Timeline.route)
-                                                        putExtra("extra_target_date", epochMillis)
-                                                        putExtra("extra_source_route", AppPage.Monthly.route)
-                                                    }
-                                                    context.startActivity(intent)
-                                                }
-                                            },
-                                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                                            cellShape = cellShape
-                                        )
-                                    }
-                                }
+                        MonthCalendarPage(
+                            pageMonthStart = pageMonthStart,
+                            todayWorkoutDate = todayWorkoutDate,
+                            recordsByDay = recordsByDay,
+                            exerciseMap = exerciseMap,
+                            onDayClick = { day ->
+                                HapticEngine.performGestureStart(view)
+                                val epochMillis = TimeUtils.getWorkoutDayStartEpochMillis(day, rolloverHour)
+                                onNavigateToTimelineDate?.invoke(epochMillis)
                             }
-                        }
+                        )
                     }
                 }
             }
@@ -296,3 +153,149 @@ fun MonthlyScreen(
     }
 }
 
+@Composable
+private fun CurrentMonthActionButton(pagerState: PagerState) {
+    val view = LocalView.current
+    val coroutineScope = rememberCoroutineScope()
+
+    IconButton(
+        onClick = {
+            HapticEngine.performGestureStart(view)
+            coroutineScope.launch {
+                val diff = abs(pagerState.currentPage - INITIAL_PAGER_PAGE)
+                if (diff > 1) {
+                    val adjacentPage = if (pagerState.currentPage > INITIAL_PAGER_PAGE) {
+                        INITIAL_PAGER_PAGE + 1
+                    } else {
+                        INITIAL_PAGER_PAGE - 1
+                    }
+                    pagerState.scrollToPage(adjacentPage)
+                }
+                pagerState.animateScrollToPage(INITIAL_PAGER_PAGE)
+            }
+        },
+        modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Default.Today,
+            contentDescription = globalLocalization.labelGoToCurrentMonth,
+            tint = MaterialTheme.colorScheme.primary
+        )
+    }
+}
+
+@Composable
+private fun WeekdayHeaderRow(weekdayHeaders: List<String>) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        weekdayHeaders.forEach { header ->
+            Text(
+                text = header,
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.5.sp
+                ),
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthCalendarPage(
+    pageMonthStart: LocalDate,
+    todayWorkoutDate: LocalDate,
+    recordsByDay: Map<LocalDate, List<Record>>,
+    exerciseMap: Map<String, String>,
+    onDayClick: (LocalDate) -> Unit
+) {
+    val pageGridDays = remember(pageMonthStart) { buildMonthGridDays(pageMonthStart) }
+    val rows = remember(pageGridDays) { pageGridDays.chunked(7) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(0.dp)
+    ) {
+        rows.forEachIndexed { rowIndex, week ->
+            CalendarWeekRow(
+                rowIndex = rowIndex,
+                week = week,
+                pageMonthStart = pageMonthStart,
+                todayWorkoutDate = todayWorkoutDate,
+                recordsByDay = recordsByDay,
+                exerciseMap = exerciseMap,
+                onDayClick = onDayClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CalendarWeekRow(
+    rowIndex: Int,
+    week: List<LocalDate>,
+    pageMonthStart: LocalDate,
+    todayWorkoutDate: LocalDate,
+    recordsByDay: Map<LocalDate, List<Record>>,
+    exerciseMap: Map<String, String>,
+    onDayClick: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(0.dp)
+    ) {
+        week.forEachIndexed { colIndex, day ->
+            val gridIndex = (rowIndex * 7) + colIndex
+            val isCurrentMonth = (day.month == pageMonthStart.month) && (day.year == pageMonthStart.year)
+            val isToday = day.isEqual(todayWorkoutDate)
+            val dayRecords = recordsByDay[day] ?: emptyList()
+            val dayExerciseNames = remember(dayRecords, exerciseMap) {
+                extractDayExerciseNames(dayRecords, exerciseMap)
+            }
+            val cellShape = remember(gridIndex) { calendarCellShape(gridIndex) }
+
+            CalendarDayCell(
+                date = day,
+                isCurrentMonth = isCurrentMonth,
+                isToday = isToday,
+                hasExercises = dayRecords.isNotEmpty(),
+                exerciseDisplayNames = dayExerciseNames,
+                onClick = { onDayClick(day) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                cellShape = cellShape
+            )
+        }
+    }
+}
+
+private fun Modifier.drawerEdgeSwipeGuard(onPagerScrollEnabledChanged: (Boolean) -> Unit): Modifier {
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            val edgeThreshold = 40.dp.toPx()
+            while (true) {
+                val event = awaitPointerEvent()
+                val firstChange = event.changes.firstOrNull() ?: continue
+                if (firstChange.pressed && firstChange.position.x < edgeThreshold) {
+                    onPagerScrollEnabledChanged(false)
+                } else if (!firstChange.pressed || event.changes.none { it.pressed }) {
+                    onPagerScrollEnabledChanged(true)
+                }
+            }
+        }
+    }
+}

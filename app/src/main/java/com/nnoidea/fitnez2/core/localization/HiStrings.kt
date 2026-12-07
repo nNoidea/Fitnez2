@@ -81,7 +81,9 @@ object HiStrings : EnStrings(
     override val labelImportFailed = "आयात विफल"
     
     override val titleImportWarning = "डेटा अधिलेखित करें?"
-    override val msgImportWarning = "यह आपके वर्तमान डेटाबेस को स्थायी रूप से हटा देगा और इसे आयातित डेटा से बदल देगा। इस क्रिया को पूर्ववत नहीं किया जा सकता।"
+    override val msgImportWarning = 
+        "यह आपके वर्तमान डेटाबेस को स्थायी रूप से हटा देगा और इसे आयातित डेटा से बदल " +
+        "देगा। इस क्रिया को पूर्ववत नहीं किया जा सकता।"
     override val labelConfirm = "पुष्टि करें"
     override val labelDeveloperOptions = "डेवलपर विकल्प"
     override val unitKg = "किग्रा"
@@ -95,7 +97,9 @@ object HiStrings : EnStrings(
     override val devRunStressTest = "डेटा तनाव परीक्षण चलाएं"
     override val devStressTestDescription = "DB मिटाएं और 1M रिकॉर्ड डालें"
     override val devStressTestConfirmTitle = "तनाव परीक्षण चलाएं?"
-    override val devStressTestConfirmMessage = "⚠️ चेतावनी: यह स्थायी रूप से सभी मौजूदा डेटा को हटा देगा और इसे ~1 मिलियन उत्पन्न रिकॉर्ड से बदल देगा।\n\nइस प्रक्रिया में एक मिनट लग सकता है।"
+    override val devStressTestConfirmMessage = 
+        "⚠️ चेतावनी: यह स्थायी रूप से सभी मौजूदा डेटा को हटा देगा और इसे ~1 मिलियन उत्पन्न रिकॉर्ड " +
+        "से बदल देगा।\n\nइस प्रक्रिया में एक मिनट लग सकता है।"
     override val devWipeAndGenerate = "मिटाएं और उत्पन्न करें"
     override val devGeneratingData = "डेटा उत्पन्न किया जा रहा है..."
     override val devHapticsTest = "हैप्टिक्स टेस्ट"
@@ -132,4 +136,41 @@ object HiStrings : EnStrings(
     override val labelInAppFont = "ऐप फ़ॉन्ट"
     override val labelFontSystemDefault = "सिस्टम डिफ़ॉल्ट"
     override val labelFontGoogleSansFlexRounded = "गूगल सेन्स फ्लेक्स राउंडेड"
+
+    // Auto-Backup
+    override val labelAutoBackup = "ऑटो-बैकअप"
+    override val labelAutoBackupOff = "बंद"
+    override val labelAutoBackupEnabled = "ऑटो-बैकअप चालू किया गया"
+    override val labelAutoBackupDisabled = "ऑटो-बैकअप बंद किया गया"
+    override val labelAutoBackupFailed = "ऑटो-बैकअप विफल"
+    override val labelAutoBackupFolderError = "फ़ोल्डर एक्सेस खो गया — फिर से चुनने के लिए टैप करें"
+    override val labelChangeFolder = "बदलें"
+    override val labelTurnOff = "बंद करें"
+    override val msgAutoBackupDescription =
+        "डेटाबेस में हर बदलाव के बाद परिवर्तन सीधे सहेजे जाते हैं, चिंता न करें।"
+    override fun labelAutoBackupFolder(folderName: String): String = "वर्तमान स्थान: $folderName"
+    override fun labelAutoBackupLastSaved(time: String): String = "अंतिम सहेजा गया: $time"
+
+    override val labelTutorialHelp = "सहायता"
+    override val labelGotIt = "समझ गया"
+    override val labelResetTutorials = "ट्यूटोरियल रीसेट करें"
+    override val labelTutorialsReset = "ट्यूटोरियल रीसेट हो गए"
+    override val titleTimelineTutorial = "त्वरित सुझाव"
+    override val tutorialTimelineTapHint = "सेट खोलने और सटीक समय देखने के लिए कार्ड पर टैप करें"
+    override val tutorialTimelineSwipeHint = "हटाने के लिए किसी भी कार्ड को बाईं ओर स्वाइप करें"
+    override val titleExercisePickerTutorial = "व्यायाम प्रबंधित करें"
+    override val tutorialExerciseHoldHint =
+        "संपादित करने या हटाने के लिए किसी भी व्यायाम या वर्कआउट को दबाकर रखें"
+    override val devHideDeveloperOptions = "डेवलपर विकल्प छिपाएं"
+    override fun labelDeveloperOptionsStepsAway(steps: Int) = "डेवलपर विकल्प से $steps टैप दूर"
+    override val labelDeveloperOptionsEnabled = "डेवलपर विकल्प सक्षम हो गए हैं"
+    override val labelDeveloperOptionsAlreadyEnabled = "डेवलपर विकल्प पहले से सक्षम हैं"
+    override val labelDeveloperOptionsHidden = "डेवलपर विकल्प छिपा दिए गए"
+    override val titleWorkoutTutorial = "वर्कआउट बनाना"
+    override val tutorialWorkoutIntro =
+        "वर्कआउट व्यायामों का एक पुन: उपयोग योग्य रूटीन है जिसे आप होम स्क्रीन से एक साथ लॉग कर सकते हैं।"
+    override val tutorialWorkoutReorderHint = "किसी कार्ड को दबाकर रखें, फिर क्रम बदलने के लिए खींचें"
+    override val tutorialSampleSquat = "स्क्वाट"
+    override val tutorialSampleBenchPress = "बेंच प्रेस"
+    override val tutorialSamplePullUp = "पुल-अप"
 }

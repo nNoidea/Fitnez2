@@ -81,7 +81,9 @@ object IdStrings : EnStrings(
     override val labelImportFailed = "Impor Gagal"
     
     override val titleImportWarning = "Timpa Data?"
-    override val msgImportWarning = "Ini akan menghapus database Anda saat ini secara permanen e menggantinya dengan data yang diimpor. Tindakan ini tidak dapat dibatalkan."
+    override val msgImportWarning = 
+        "Ini akan menghapus database Anda saat ini secara permanen e menggantinya dengan data " +
+        "yang diimpor. Tindakan ini tidak dapat dibatalkan."
     override val labelConfirm = "Konfirmasi"
     override val labelDeveloperOptions = "Opsi Pengembang"
     override val unitKg = "kg"
@@ -95,7 +97,9 @@ object IdStrings : EnStrings(
     override val devRunStressTest = "Jalankan Tes Stres Data"
     override val devStressTestDescription = "Hapus DB & Masukkan 1 Juta Rekor"
     override val devStressTestConfirmTitle = "Jalankan Tes Stres?"
-    override val devStressTestConfirmMessage = "⚠️ PERINGATAN: Ini akan MENGHAPUS SEMUA data yang ada secara permanen dan menggantinya dengan sekitar 1 juta rekor yang dihasilkan.\n\nProses ini mungkin memakan waktu satu menit."
+    override val devStressTestConfirmMessage = 
+        "⚠️ PERINGATAN: Ini akan MENGHAPUS SEMUA data yang ada secara permanen dan menggantinya dengan sekitar 1 juta " +
+        "rekor yang dihasilkan.\n\nProses ini mungkin memakan waktu satu menit."
     override val devWipeAndGenerate = "Hapus & Hasilkan"
     override val devGeneratingData = "Menghasilkan Data..."
     override val devHapticsTest = "Tes Haptik"
@@ -132,4 +136,41 @@ object IdStrings : EnStrings(
     override val labelInAppFont = "Font Aplikasi"
     override val labelFontSystemDefault = "Default Sistem"
     override val labelFontGoogleSansFlexRounded = "Google Sans Flex Bulat"
+
+    // Auto-Backup
+    override val labelAutoBackup = "Cadangan otomatis"
+    override val labelAutoBackupOff = "Mati"
+    override val labelAutoBackupEnabled = "Cadangan otomatis diaktifkan"
+    override val labelAutoBackupDisabled = "Cadangan otomatis dimatikan"
+    override val labelAutoBackupFailed = "Cadangan otomatis gagal"
+    override val labelAutoBackupFolderError = "Akses folder hilang — ketuk untuk memilih lagi"
+    override val labelChangeFolder = "Ubah"
+    override val labelTurnOff = "Matikan"
+    override val msgAutoBackupDescription =
+        "Perubahan langsung diterapkan setelah setiap perubahan database, jangan khawatir."
+    override fun labelAutoBackupFolder(folderName: String): String = "Lokasi saat ini: $folderName"
+    override fun labelAutoBackupLastSaved(time: String): String = "Terakhir disimpan: $time"
+
+    override val labelTutorialHelp = "Bantuan"
+    override val labelGotIt = "Mengerti"
+    override val labelResetTutorials = "Atur ulang panduan"
+    override val labelTutorialsReset = "Panduan diatur ulang"
+    override val titleTimelineTutorial = "Tips singkat"
+    override val tutorialTimelineTapHint = "Ketuk kartu untuk membuka set dan melihat waktu pastinya"
+    override val tutorialTimelineSwipeHint = "Geser kartu ke kiri untuk menghapus"
+    override val titleExercisePickerTutorial = "Mengelola latihan"
+    override val tutorialExerciseHoldHint =
+        "Tekan dan tahan latihan atau program apa pun untuk mengedit atau menghapus"
+    override val devHideDeveloperOptions = "Sembunyikan Opsi Pengembang"
+    override fun labelDeveloperOptionsStepsAway(steps: Int) = "$steps ketukan lagi untuk Opsi Pengembang"
+    override val labelDeveloperOptionsEnabled = "Opsi pengembang diaktifkan"
+    override val labelDeveloperOptionsAlreadyEnabled = "Opsi pengembang sudah aktif"
+    override val labelDeveloperOptionsHidden = "Opsi pengembang disembunyikan"
+    override val titleWorkoutTutorial = "Membuat program latihan"
+    override val tutorialWorkoutIntro =
+        "Program latihan adalah rutinitas latihan pakai ulang yang dapat dicatat sekaligus dari layar beranda."
+    override val tutorialWorkoutReorderHint = "Tekan dan tahan kartu lalu seret untuk mengurutkan ulang"
+    override val tutorialSampleSquat = "Squat"
+    override val tutorialSampleBenchPress = "Bench Press"
+    override val tutorialSamplePullUp = "Pull Up"
 }

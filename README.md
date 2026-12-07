@@ -1,5 +1,13 @@
 <div align="center">
   <img src="icon_round.png" width="256" height="256" alt="Fitnez2 icon" />
+  <p>
+    <a href="https://f-droid.org/en/packages/com.nnoidea.fitnez2/">
+      <img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" height="80">
+    </a>
+    <a href="https://github.com/nNoidea/Fitnez2/releases">
+      <img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="80">
+    </a>
+  </p>
 </div>
 
 # Fitnez2
@@ -10,25 +18,32 @@ A fitness tracking app for your weight exercises, specially made with Material 3
 
 <table>
   <tr>
-    <td align="center"><img src="screenshots/timeline.png" alt="Fitnez2 timeline screen" width="100%"></td>
-    <td align="center"><img src="screenshots/monthly.png" alt="Fitnez2 monthly screen" width="100%"></td>
-    <td align="center"><img src="screenshots/graph.png" alt="Fitnez2 graph screen" width="100%"></td>
-    <td align="center"><img src="screenshots/settings.png" alt="Fitnez2 settings screen" width="100%"></td>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Fitnez2 timeline screen" width="100%"></td>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="Fitnez2 monthly screen" width="100%"></td>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" alt="Fitnez2 graph screen" width="100%"></td>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" alt="Fitnez2 settings screen" width="100%"></td>
   </tr>
 </table>
 
-## Features
+## Install
 
-- Track exercises and workouts with ease.
-- Built-in localization support (help me add more languages).
-- Real-time UI updates for seamless workout logging.
-- Track your progress using graphs.
+### F-Droid
 
-## Build and Run
+Use F-Droid to easily update the app on your phone!
+
+<a href="https://f-droid.org/en/packages/com.nnoidea.fitnez2/">
+  <img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" height="80">
+</a>
+
+### GitHub
 
 > All release APKs provided on the GitHub Releases page are built entirely in the open by GitHub Actions.
 
-### Release Build (Manual)
+<a href="https://github.com/nNoidea/Fitnez2/releases">
+  <img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="80">
+</a>
+
+### Build
 
 If you still want to compile the production release yourself, run:
 
@@ -37,10 +52,6 @@ If you still want to compile the production release yourself, run:
 ```
 
 The compiled APK will be output to `app/build/outputs/apk/release/app-release.apk`.
-
-# Help
-
-- **Feedback Needed:** I am currently maintaining Fitnez2 based on my own workflow (primarily weightlifting) along with input from a few friends. I would love to hear from users who engage in other forms of exercise—such as running, sprinting, swimming, or team sports—to understand how the app could be improved to better support your routines. If you have any ideas or feature requests for specific workout types, please feel free to share them!
 
 ## License
 

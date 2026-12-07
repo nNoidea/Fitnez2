@@ -81,7 +81,9 @@ object PtStrings : EnStrings(
     override val labelImportFailed = "Falha Na Importação"
     
     override val titleImportWarning = "Substituir Dados?"
-    override val msgImportWarning = "Isso excluirá permanentemente seu banco de dados atual e o substituirá pelos dados importados. Esta ação não pode ser desfeita."
+    override val msgImportWarning = 
+        "Isso excluirá permanentemente seu banco de dados atual e o substituirá pelos dados " +
+        "importados. Esta ação não pode ser desfeita."
     override val labelConfirm = "Confirmar"
     override val labelDeveloperOptions = "Opções do Desenvolvedor"
     override val unitKg = "kg"
@@ -95,7 +97,9 @@ object PtStrings : EnStrings(
     override val devRunStressTest = "Executar Teste de Estresse de Dados"
     override val devStressTestDescription = "Limpar BD e inserir 1M de registros"
     override val devStressTestConfirmTitle = "Executar Teste de Estresse?"
-    override val devStressTestConfirmMessage = "⚠️ AVISO: Isso excluirá permanentemente TODOS os dados existentes e os substituirá por cerca de 1 milhão de registros gerados.\n\nEste processo pode levar um minuto."
+    override val devStressTestConfirmMessage = 
+        "⚠️ AVISO: Isso excluirá permanentemente TODOS os dados existentes e os substituirá por cerca de 1 " +
+        "milhão de registros gerados.\n\nEste processo pode levar um minuto."
     override val devWipeAndGenerate = "Limpar e Gerar"
     override val devGeneratingData = "Gerando Dados..."
     override val devHapticsTest = "Teste de Vibração"
@@ -132,4 +136,41 @@ object PtStrings : EnStrings(
     override val labelInAppFont = "Fonte do aplicativo"
     override val labelFontSystemDefault = "Padrão do sistema"
     override val labelFontGoogleSansFlexRounded = "Google Sans Flex Arredondado"
+
+    // Auto-Backup
+    override val labelAutoBackup = "Backup automático"
+    override val labelAutoBackupOff = "Desativado"
+    override val labelAutoBackupEnabled = "Backup automático ativado"
+    override val labelAutoBackupDisabled = "Backup automático desativado"
+    override val labelAutoBackupFailed = "Falha no backup automático"
+    override val labelAutoBackupFolderError = "Acesso à pasta perdido — toque para selecionar novamente"
+    override val labelChangeFolder = "Alterar"
+    override val labelTurnOff = "Desativar"
+    override val msgAutoBackupDescription =
+        "As alterações são aplicadas diretamente após cada mudança no banco de dados, não se preocupe."
+    override fun labelAutoBackupFolder(folderName: String): String = "Local atual: $folderName"
+    override fun labelAutoBackupLastSaved(time: String): String = "Último salvamento: $time"
+
+    override val labelTutorialHelp = "Ajuda"
+    override val labelGotIt = "Entendi"
+    override val labelResetTutorials = "Redefinir tutoriais"
+    override val labelTutorialsReset = "Tutoriais redefinidos"
+    override val titleTimelineTutorial = "Dicas rápidas"
+    override val tutorialTimelineTapHint = "Toque em um card para abrir as séries e ver os horários"
+    override val tutorialTimelineSwipeHint = "Deslize um card para a esquerda para excluir"
+    override val titleExercisePickerTutorial = "Gerenciar exercícios"
+    override val tutorialExerciseHoldHint =
+        "Mantenha pressionado um exercício ou treino para editar ou excluir"
+    override val devHideDeveloperOptions = "Ocultar opções do desenvolvedor"
+    override fun labelDeveloperOptionsStepsAway(steps: Int) = "Faltam $steps toques para as opções do desenvolvedor"
+    override val labelDeveloperOptionsEnabled = "Opções do desenvolvedor ativadas"
+    override val labelDeveloperOptionsAlreadyEnabled = "As opções do desenvolvedor já estão ativadas"
+    override val labelDeveloperOptionsHidden = "Opções do desenvolvedor ocultas"
+    override val titleWorkoutTutorial = "Montando um treino"
+    override val tutorialWorkoutIntro =
+        "Um treino é uma rotina reutilizável de exercícios que você pode registrar de uma vez na tela inicial."
+    override val tutorialWorkoutReorderHint = "Mantenha um card pressionado e arraste para reordenar"
+    override val tutorialSampleSquat = "Agachamento"
+    override val tutorialSampleBenchPress = "Supino Reto"
+    override val tutorialSamplePullUp = "Barra Fixa"
 }

@@ -177,7 +177,15 @@ class RecordListStateTest {
 
     @Test
     fun `prepareRecordDisplayItems workout single record returns 1 group`() {
-        val wr = WorkoutRecord(workoutId = "w1", exerciseId = "a", sets = 3, reps = 10, weight = 50.0, date = System.currentTimeMillis(), orderNumber = 0)
+        val wr = WorkoutRecord(
+            workoutId = "w1",
+            exerciseId = "a",
+            sets = 3,
+            reps = 10,
+            weight = 50.0,
+            date = System.currentTimeMillis(),
+            orderNumber = 0
+        )
         val item = WorkoutRecordWithExercise(wr, "Squat")
         val result = prepareRecordDisplayItems(listOf(item))
         val groups = result.filterIsInstance<RecordDisplayItem.RecordGroup>()

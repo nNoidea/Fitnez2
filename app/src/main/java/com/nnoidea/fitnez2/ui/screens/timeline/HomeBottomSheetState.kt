@@ -1,6 +1,5 @@
 package com.nnoidea.fitnez2.ui.screens.timeline
 
-import android.widget.Toast
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -9,7 +8,6 @@ import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.data.entities.Exercise
 import com.nnoidea.fitnez2.data.entities.Workout
 import com.nnoidea.fitnez2.data.models.WorkoutRecordWithExercise
-import com.nnoidea.fitnez2.ui.common.GlobalUiState
 import com.nnoidea.fitnez2.ui.common.UiSignal
 import com.nnoidea.fitnez2.ui.components.bottomsheet.PredictiveBottomSheetState
 import com.nnoidea.fitnez2.service.ExerciseService
@@ -35,7 +33,9 @@ class HomeBottomSheetState(
     context: android.content.Context,
     maxOffset: Float,
     minOffset: Float,
-    onHapticFeedback: (Int) -> Unit
+    onHapticFeedback: (Int) -> Unit,
+    private val onEmitSignal: suspend (UiSignal) -> Unit = {},
+    private val onShowMessage: (String) -> Unit = {}
 ) : PredictiveBottomSheetState(
     scope = scope,
     exerciseService = exerciseService,
@@ -49,8 +49,19 @@ class HomeBottomSheetState(
 ) {
 
     var workouts by mutableStateOf<List<Workout>>(emptyList())
+    var emptyWorkoutIds by mutableStateOf<Set<String>>(emptySet())
     var selectedWorkout by mutableStateOf<Workout?>(null)
     var selectedWorkoutRecords by mutableStateOf<List<WorkoutRecordWithExercise>>(emptyList())
+
+    override val hasSelectionWarning: Boolean
+        get() = selectedWorkout?.id in emptyWorkoutIds
+
+    override val hasActiveWorkoutSelection: Boolean
+        get() = selectedWorkout != null
+
+    override fun onFallbackExerciseSelected(exercise: Exercise) {
+        scope.launch { loadInputsForExercise(exercise.id, recordService::getLatestRecordByExerciseId) }
+    }
 
     override var selectedExerciseName: String?
         get() = if (selectedWorkout != null) {
@@ -73,6 +84,15 @@ class HomeBottomSheetState(
                     overrideExerciseName = null
                 }
             } 
+        }
+        scope.launch {
+            workoutService.getEmptyWorkoutIdsFlow().collect { ids ->
+                emptyWorkoutIds = ids
+                val activeWorkout = selectedWorkout
+                if (activeWorkout != null) {
+                    selectedWorkoutRecords = workoutService.getRecordsForWorkout(activeWorkout.id)
+                }
+            }
         }
     }
 
@@ -100,28 +120,32 @@ class HomeBottomSheetState(
             try {
                 val workout = selectedWorkout
                 if (workout != null) {
-                    if (selectedWorkoutRecords.isEmpty()) {
-                        Toast.makeText(context, globalLocalization.errorWorkoutEmpty, Toast.LENGTH_SHORT).show()
+                    val freshRecords = workoutService.getRecordsForWorkout(workout.id)
+                    selectedWorkoutRecords = freshRecords
+                    if (freshRecords.isEmpty()) {
+                        selectorPromptTrigger++
+                        onHapticFeedback(android.view.HapticFeedbackConstants.REJECT)
+                        onShowMessage(globalLocalization.errorWorkoutEmpty)
                         return@launch
                     }
                     dismissInput()
                     val timestamp = System.currentTimeMillis()
-                    
-                    // Insert all records in reverse order so the first item gets the highest ID
-                    // and appears at the top in the history list (which orders by id DESC for same timestamps)
+
+                    // Insert in reverse order with strictly increasing timestamps so the newest item
+                    // in Room (ORDER BY date DESC, orderNumber DESC, id DESC) matches the custom order.
                     var lastInsertedId = ""
-                    for (workoutRecord in selectedWorkoutRecords.reversed()) {
+                    freshRecords.reversed().forEachIndexed { idx, workoutRecord ->
                         val record = recordService.createRecord(
                             exerciseId = workoutRecord.workoutRecord.exerciseId,
                             sets = workoutRecord.workoutRecord.sets,
                             reps = workoutRecord.workoutRecord.reps,
                             weight = workoutRecord.workoutRecord.weight,
-                            date = timestamp
+                            date = timestamp + idx
                         )
                         lastInsertedId = record.id
-                        GlobalUiState.emitToAll(UiSignal.RecordInserted(lastInsertedId))
+                        onEmitSignal(UiSignal.RecordInserted(lastInsertedId))
                     }
-                    GlobalUiState.emitToAll(UiSignal.ScrollToRecord(lastInsertedId))
+                    onEmitSignal(UiSignal.ScrollToRecord(lastInsertedId))
                     onHapticFeedback(android.view.HapticFeedbackConstants.GESTURE_START)
                     return@launch
                 }
@@ -130,7 +154,7 @@ class HomeBottomSheetState(
                     selectedExerciseId = it
                 })
                 if (exerciseId == null) {
-                    Toast.makeText(context, globalLocalization.labelSelectExercise, Toast.LENGTH_SHORT).show()
+                    promptExerciseSelection(onShowMessage)
                     return@launch
                 }
 
@@ -143,8 +167,8 @@ class HomeBottomSheetState(
                     weight = inputs.weight,
                     date = System.currentTimeMillis()
                 )
-                GlobalUiState.emitToAll(UiSignal.RecordInserted(newRecord.id))
-                GlobalUiState.emitToAll(UiSignal.ScrollToRecord(newRecord.id))
+                onEmitSignal(UiSignal.RecordInserted(newRecord.id))
+                onEmitSignal(UiSignal.ScrollToRecord(newRecord.id))
 
                 onHapticFeedback(android.view.HapticFeedbackConstants.GESTURE_START)
 

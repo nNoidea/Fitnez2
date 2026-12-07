@@ -73,4 +73,30 @@ class LocalizationTest {
         assertTrue(strings.errorRecordNotFoundById("456").contains("456"))
         assertTrue(strings.errorWorkoutAlreadyExists("Push Day").contains("Push Day"))
     }
+
+    @Test
+    fun developerOptionsStrings_allSupportedLanguagesProvideNonBlankTranslations() {
+        LocalizationManager.supportedLanguages.forEach { strings ->
+            val lang = strings.appLocale.language
+            assertTrue("[$lang] devHideDeveloperOptions blank", strings.devHideDeveloperOptions.isNotBlank())
+            val stepsMsg = strings.labelDeveloperOptionsStepsAway(3)
+            assertTrue("[$lang] labelDeveloperOptionsStepsAway missing count", stepsMsg.contains("3"))
+            assertTrue("[$lang] labelDeveloperOptionsEnabled blank", strings.labelDeveloperOptionsEnabled.isNotBlank())
+            assertTrue("[$lang] labelDeveloperOptionsAlreadyEnabled blank", strings.labelDeveloperOptionsAlreadyEnabled.isNotBlank())
+            assertTrue("[$lang] labelDeveloperOptionsHidden blank", strings.labelDeveloperOptionsHidden.isNotBlank())
+        }
+    }
+
+    @Test
+    fun workoutTutorialStrings_allSupportedLanguagesProvideNonBlankTranslations() {
+        LocalizationManager.supportedLanguages.forEach { strings ->
+            val lang = strings.appLocale.language
+            assertTrue("[$lang] titleWorkoutTutorial blank", strings.titleWorkoutTutorial.isNotBlank())
+            assertTrue("[$lang] tutorialWorkoutIntro blank", strings.tutorialWorkoutIntro.isNotBlank())
+            assertTrue("[$lang] tutorialWorkoutReorderHint blank", strings.tutorialWorkoutReorderHint.isNotBlank())
+            assertTrue("[$lang] tutorialSampleSquat blank", strings.tutorialSampleSquat.isNotBlank())
+            assertTrue("[$lang] tutorialSampleBenchPress blank", strings.tutorialSampleBenchPress.isNotBlank())
+            assertTrue("[$lang] tutorialSamplePullUp blank", strings.tutorialSamplePullUp.isNotBlank())
+        }
+    }
 }

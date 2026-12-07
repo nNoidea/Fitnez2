@@ -1,6 +1,5 @@
 package com.nnoidea.fitnez2.ui.screens.timeline
 
-import android.app.Activity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -8,13 +7,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import com.nnoidea.fitnez2.service.LocalExerciseService
-import com.nnoidea.fitnez2.service.LocalRecordService
-import com.nnoidea.fitnez2.service.LocalSettingsService
+import com.nnoidea.fitnez2.ui.common.LocalExerciseService
 import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
+import com.nnoidea.fitnez2.ui.common.LocalRecordService
+import com.nnoidea.fitnez2.ui.common.LocalSettingsService
 import com.nnoidea.fitnez2.ui.common.UiSignal
+import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 
 @Composable
 fun rememberRecordListState(
@@ -40,22 +39,17 @@ fun rememberRecordListState(
             scope = scope,
             recordService = recordService,
             globalUiState = globalUiState,
-            onHapticFeedback = { view.performHapticFeedback(it) },
+            onHapticFeedback = { HapticEngine.performViewFeedback(view, it) },
             filterExerciseIds = filterExerciseIds,
             useAlternatingColors = useAlternatingColors
         )
     }
 
-    val context = LocalContext.current
-    val activity = context as? Activity
-    val effectiveTargetDate = targetDate ?: activity?.intent?.getLongExtra("extra_target_date", -1L)?.takeIf { it != -1L }
-
-    LaunchedEffect(state, exerciseMap, effectiveTargetDate) {
+    LaunchedEffect(state, exerciseMap, targetDate) {
         state.updateExerciseMap(exerciseMap)
         if (exerciseMap.isNotEmpty()) {
-            if (effectiveTargetDate != null) {
-                state.loadUntilDate(effectiveTargetDate)
-                activity?.intent?.removeExtra("extra_target_date")
+            if (targetDate != null) {
+                state.loadUntilDate(targetDate)
             } else if (!state.initialLoadDone) {
                 state.loadInitial()
             }

@@ -13,12 +13,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nnoidea.fitnez2.core.localization.globalLocalization
+import com.nnoidea.fitnez2.ui.components.dialog.DialogAction
 import com.nnoidea.fitnez2.ui.components.dialog.PredictiveContentDialog
 
 @Composable
@@ -64,11 +64,10 @@ fun ColorPaletteDialog(
             show = show,
             onDismissRequest = onDismissRequest,
             title = globalLocalization.devColorPalette,
-            buttons = {
-                TextButton(onClick = onDismissRequest) {
-                    Text(globalLocalization.labelClose)
-                }
-            }
+            dismissAction = DialogAction(
+                label = globalLocalization.labelClose,
+                onClick = onDismissRequest
+            )
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),

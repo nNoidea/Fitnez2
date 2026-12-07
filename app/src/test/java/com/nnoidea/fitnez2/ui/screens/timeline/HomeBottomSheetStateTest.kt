@@ -1,4 +1,4 @@
-package com.nnoidea.fitnez2.ui.state
+package com.nnoidea.fitnez2.ui.screens.timeline
 
 import android.content.Context
 import androidx.compose.ui.focus.FocusManager
@@ -10,7 +10,6 @@ import com.nnoidea.fitnez2.service.RecordService
 import com.nnoidea.fitnez2.service.SettingsService
 import com.nnoidea.fitnez2.service.WorkoutService
 import com.nnoidea.fitnez2.ui.common.GlobalUiState
-import com.nnoidea.fitnez2.ui.screens.timeline.HomeBottomSheetState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -62,7 +61,7 @@ class HomeBottomSheetStateTest {
 
     private fun createSheetState(): HomeBottomSheetState {
         val dummyFocusManager = object : FocusManager {
-            override fun clearFocus(force: Boolean) {}
+            override fun clearFocus(force: Boolean) { /* no-op */ }
             override fun moveFocus(focusDirection: androidx.compose.ui.focus.FocusDirection): Boolean = true
         }
 

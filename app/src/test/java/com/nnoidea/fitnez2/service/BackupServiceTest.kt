@@ -1,7 +1,16 @@
 package com.nnoidea.fitnez2.service
 
+import android.content.ContentProvider
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
+import android.content.pm.ProviderInfo
+import android.content.res.AssetFileDescriptor
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nnoidea.fitnez2.data.AppDatabase
@@ -14,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
@@ -138,5 +148,138 @@ class BackupServiceTest {
 
             legacyFile.delete()
         }
+    }
+
+    @Test
+    fun exportData_overwriteWithSmallerDataset_truncatesCleanlyAndImports() {
+        runBlocking {
+            val squat = exerciseService.createExercise("Squat")
+            val r1 = recordService.createRecord(squat.id, sets = 3, reps = 10, weight = 100.0, date = 1000L)
+            val r2 = recordService.createRecord(squat.id, sets = 4, reps = 8, weight = 110.0, date = 2000L)
+            val r3 = recordService.createRecord(squat.id, sets = 5, reps = 5, weight = 120.0, date = 3000L)
+
+            val tempFile = File(context.cacheDir, "overwrite_truncation_backup.json")
+            val uri = Uri.fromFile(tempFile)
+            try {
+                assertTrue(backupService.exportData(uri).isSuccess)
+                val initialLength = tempFile.length()
+
+                recordService.deleteRecord(r2.id)
+                recordService.deleteRecord(r3.id)
+                assertTrue(backupService.exportData(uri).isSuccess)
+                assertTrue(
+                    "Shrunk backup file should be smaller than initial file",
+                    tempFile.length() < initialLength
+                )
+
+                database.recordDao().deleteAllRecords()
+                database.exerciseDao().deleteAllExercises()
+                assertTrue(backupService.importData(uri).isSuccess)
+                assertEquals(1, recordService.getTotalRecordCount())
+                assertEquals(r1.weight, recordService.getLatestRecords().first().weight, 0.01)
+            } finally {
+                tempFile.delete()
+            }
+        }
+    }
+
+    @Test
+    fun exportToDocumentsFolder_createsThenReusesAndroidDeduplicatedEntryInPlace() {
+        runBlocking {
+            val providerDir = File(context.cacheDir, "fake_mediastore_${System.nanoTime()}").apply { mkdirs() }
+            val fakeProvider = FakeMediaStoreProvider(providerDir).apply {
+                attachInfo(context, ProviderInfo().apply { authority = MediaStore.AUTHORITY })
+            }
+            ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, fakeProvider)
+            try {
+                val squat = exerciseService.createExercise("Squat")
+                recordService.createRecord(squat.id, sets = 3, reps = 10, weight = 100.0, date = 1000L)
+
+                val fileName = "2026-12-07-fitnez2-0.5.0-auto.json"
+                // First export simulates Android Scoped Storage renaming to " (1).json" due to pre-uninstall collision
+                val firstResult = backupService.exportToDocumentsFolder("Documents/Fitnez2", fileName)
+                assertTrue("First export failed: ${firstResult.exceptionOrNull()}", firstResult.isSuccess)
+                assertEquals(1, fakeProvider.insertCount)
+                assertEquals("2026-12-07-fitnez2-0.5.0-auto (1).json", fakeProvider.entries.single().displayName)
+
+                // Second export must find and update that same " (1).json" entry in place (no (2).json spam)
+                recordService.createRecord(squat.id, sets = 4, reps = 8, weight = 110.0, date = 2000L)
+                val secondResult = backupService.exportToDocumentsFolder("Documents/Fitnez2", fileName)
+                assertTrue("Second export failed: ${secondResult.exceptionOrNull()}", secondResult.isSuccess)
+                assertEquals(1, fakeProvider.insertCount)
+                assertEquals(1, fakeProvider.entries.size)
+                assertTrue(fakeProvider.entries.single().file.readText().contains("110.0"))
+            } finally {
+                providerDir.deleteRecursively()
+            }
+        }
+    }
+
+    private data class FakeMediaEntry(
+        val id: Long,
+        val displayName: String,
+        val relativePath: String,
+        val file: File
+    )
+
+    private class FakeMediaStoreProvider(private val rootDir: File) : ContentProvider() {
+        val entries = mutableListOf<FakeMediaEntry>()
+        var insertCount = 0
+        private var nextId = 1L
+
+        override fun onCreate(): Boolean = true
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?
+        ): Cursor {
+            val cursor = MatrixCursor(arrayOf(MediaStore.MediaColumns._ID))
+            val exactName = selectionArgs?.getOrNull(0)
+            val likePrefix = selectionArgs?.getOrNull(1)?.substringBefore("%")
+            val relPathSlash = selectionArgs?.getOrNull(2)
+            entries.reversed().forEach { entry ->
+                val pathMatches = entry.relativePath == relPathSlash
+                val nameMatches = entry.displayName == exactName ||
+                    (likePrefix != null && entry.displayName.startsWith(likePrefix) && entry.displayName.endsWith(".json"))
+                if (pathMatches && nameMatches) {
+                    cursor.addRow(arrayOf(entry.id))
+                }
+            }
+            return cursor
+        }
+
+        override fun insert(uri: Uri, values: ContentValues?): Uri {
+            insertCount++
+            val requested = values?.getAsString(MediaStore.MediaColumns.DISPLAY_NAME) ?: "backup.json"
+            val dedupedName = requested.removeSuffix(".json") + " ($insertCount).json"
+            val relPath = values?.getAsString(MediaStore.MediaColumns.RELATIVE_PATH) ?: ""
+            val id = nextId++
+            val file = File(rootDir, dedupedName).apply { createNewFile() }
+            entries.add(FakeMediaEntry(id, dedupedName, relPath, file))
+            return ContentUris.withAppendedId(uri, id)
+        }
+
+        override fun openAssetFile(uri: Uri, mode: String): AssetFileDescriptor {
+            val pfd = openFile(uri, mode)
+            return AssetFileDescriptor(pfd, 0, AssetFileDescriptor.UNKNOWN_LENGTH)
+        }
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            val id = ContentUris.parseId(uri)
+            val entry = entries.first { it.id == id }
+            return ParcelFileDescriptor.open(
+                entry.file,
+                ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE
+            )
+        }
+
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 1
+
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 1
+
+        override fun getType(uri: Uri): String = "application/json"
     }
 }

@@ -1,10 +1,11 @@
 package com.nnoidea.fitnez2.ui.components.dialog
 
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -50,16 +51,14 @@ class PredictiveDialogTest {
                     onDismissRequest = { dismissed = true },
                     title = "Test Alert",
                     text = "Alert body message",
-                    confirmButton = {
-                        Button(onClick = { confirmed = true }) {
-                            Text("Confirm")
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { dismissed = true }) {
-                            Text("Dismiss")
-                        }
-                    }
+                    confirmAction = DialogAction(
+                        label = "Confirm",
+                        onClick = { confirmed = true }
+                    ),
+                    dismissAction = DialogAction(
+                        label = "Dismiss",
+                        onClick = { dismissed = true }
+                    )
                 )
             }
         }
@@ -89,21 +88,19 @@ class PredictiveDialogTest {
                     onDismissRequest = { dismissed = true },
                     title = "3-Button Dialog",
                     text = "Supports discard, cancel, save",
-                    neutralButton = {
-                        TextButton(onClick = { neutralClicked = true }) {
-                            Text("Discard")
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { dismissed = true }) {
-                            Text("Cancel")
-                        }
-                    },
-                    confirmButton = {
-                        Button(onClick = { confirmed = true }) {
-                            Text("Save")
-                        }
-                    }
+                    neutralAction = DialogAction(
+                        label = "Discard",
+                        destructive = true,
+                        onClick = { neutralClicked = true }
+                    ),
+                    dismissAction = DialogAction(
+                        label = "Cancel",
+                        onClick = { dismissed = true }
+                    ),
+                    confirmAction = DialogAction(
+                        label = "Save",
+                        onClick = { confirmed = true }
+                    )
                 )
             }
         }
@@ -169,6 +166,42 @@ class PredictiveDialogTest {
 
         composeTestRule.onNodeWithText("Option B").performClick()
         assertEquals("Option B", selectedValue)
+    }
+
+    @Test
+    fun testPredictiveContentDialog_rendersDialogActionsWithModifier() {
+        var confirmed = false
+        var dismissed = false
+
+        composeTestRule.setContent {
+            Fitnez2Theme {
+                PredictiveContentDialog(
+                    show = true,
+                    onDismissRequest = { dismissed = true },
+                    title = "Content Dialog",
+                    bodyText = "Details here",
+                    confirmAction = DialogAction(
+                        label = "Got it",
+                        modifier = Modifier.testTag("content_confirm"),
+                        onClick = { confirmed = true }
+                    ),
+                    dismissAction = DialogAction(
+                        label = "Close",
+                        onClick = { dismissed = true }
+                    )
+                ) {
+                    Text("Body Item")
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText("Content Dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Body Item").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("content_confirm").performClick()
+        assertTrue(confirmed)
+
+        composeTestRule.onNodeWithText("Close").performClick()
+        assertTrue(dismissed)
     }
 
     @Test

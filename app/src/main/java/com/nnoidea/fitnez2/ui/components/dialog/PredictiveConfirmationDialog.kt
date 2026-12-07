@@ -31,11 +31,14 @@ fun PredictiveConfirmationDialog(
         modifier = modifier,
         dismissOnClickOutside = dismissOnClickOutside,
         dismissOnBackPress = dismissOnBackPress,
-        confirmButton = {
-            DialogConfirmButton(label = confirmLabel, destructive = isDestructive, onConfirm = onConfirm)
-        },
-        dismissButton = {
-            DialogDismissButton(label = cancelLabel, onDismiss = onDismissRequest)
-        }
+        confirmAction = DialogAction(
+            label = confirmLabel,
+            destructive = isDestructive,
+            onClick = onConfirm
+        ),
+        dismissAction = DialogAction(
+            label = cancelLabel,
+            onClick = onDismissRequest
+        )
     )
 }

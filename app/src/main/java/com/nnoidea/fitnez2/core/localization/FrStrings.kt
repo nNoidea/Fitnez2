@@ -81,7 +81,9 @@ object FrStrings : EnStrings(
     override val labelImportFailed = "Échec De L'Importation"
     
     override val titleImportWarning = "Remplacer Les Données ?"
-    override val msgImportWarning = "Cela supprimera définitivement votre base de données actuelle et la remplacera par les données importées. Cette action ne peut pas être annulée."
+    override val msgImportWarning = 
+        "Cela supprimera définitivement votre base de données actuelle et la remplacera par les " +
+        "données importées. Cette action ne peut pas être annulée."
     override val labelConfirm = "Confirmer"
     override val labelDeveloperOptions = "Options de développement"
     override val unitKg = "kg"
@@ -95,7 +97,9 @@ object FrStrings : EnStrings(
     override val devRunStressTest = "Exécuter Le Test De Stress"
     override val devStressTestDescription = "Effacer la BD et insérer 1M d'enregistrements"
     override val devStressTestConfirmTitle = "Exécuter le test de stress ?"
-    override val devStressTestConfirmMessage = "⚠️ AVERTISSEMENT : Cela supprimera définitivement TOUTES les données existantes et les remplacera par ~1 million d'enregistrements générés.\n\nCe processus peut prendre une minute."
+    override val devStressTestConfirmMessage = 
+        "⚠️ AVERTISSEMENT : Cela supprimera définitivement TOUTES les données existantes et les remplacera par ~1 " +
+        "million d'enregistrements générés.\n\nCe processus peut prendre une minute."
     override val devWipeAndGenerate = "Effacer et générer"
     override val devGeneratingData = "Génération des données..."
     override val devHapticsTest = "Test de retour haptique"
@@ -132,4 +136,41 @@ object FrStrings : EnStrings(
     override val labelInAppFont = "Police de l'application"
     override val labelFontSystemDefault = "Par défaut du système"
     override val labelFontGoogleSansFlexRounded = "Google Sans Flex Arrondi"
+
+    // Auto-Backup
+    override val labelAutoBackup = "Sauvegarde automatique"
+    override val labelAutoBackupOff = "Désactivée"
+    override val labelAutoBackupEnabled = "Sauvegarde automatique activée"
+    override val labelAutoBackupDisabled = "Sauvegarde automatique désactivée"
+    override val labelAutoBackupFailed = "Échec de la sauvegarde automatique"
+    override val labelAutoBackupFolderError = "Accès au dossier perdu — appuyez pour resélectionner"
+    override val labelChangeFolder = "Changer"
+    override val labelTurnOff = "Désactiver"
+    override val msgAutoBackupDescription =
+        "Les modifications sont appliquées directement après chaque changement de base de données, ne vous inquiétez pas."
+    override fun labelAutoBackupFolder(folderName: String): String = "Emplacement actuel : $folderName"
+    override fun labelAutoBackupLastSaved(time: String): String = "Dernier enregistrement : $time"
+
+    override val labelTutorialHelp = "Aide"
+    override val labelGotIt = "Compris"
+    override val labelResetTutorials = "Réinitialiser les tutoriels"
+    override val labelTutorialsReset = "Tutoriels réinitialisés"
+    override val titleTimelineTutorial = "Astuces rapides"
+    override val tutorialTimelineTapHint = "Appuyez sur une carte pour déplier les séries et voir l'heure"
+    override val tutorialTimelineSwipeHint = "Glissez une carte vers la gauche pour supprimer"
+    override val titleExercisePickerTutorial = "Gérer les exercices"
+    override val tutorialExerciseHoldHint =
+        "Maintenez appuyé un exercice ou une séance pour modifier ou supprimer"
+    override val devHideDeveloperOptions = "Masquer les options de développement"
+    override fun labelDeveloperOptionsStepsAway(steps: Int) = "Plus que $steps appuis pour les options de développement"
+    override val labelDeveloperOptionsEnabled = "Options de développement activées"
+    override val labelDeveloperOptionsAlreadyEnabled = "Les options de développement sont déjà activées"
+    override val labelDeveloperOptionsHidden = "Options de développement masquées"
+    override val titleWorkoutTutorial = "Créer une séance"
+    override val tutorialWorkoutIntro =
+        "Une séance est une routine d'exercices réutilisable que vous pouvez enregistrer en une seule fois depuis l'accueil."
+    override val tutorialWorkoutReorderHint = "Maintenez appuyée une carte puis faites glisser pour réorganiser"
+    override val tutorialSampleSquat = "Squat"
+    override val tutorialSampleBenchPress = "Développé couché"
+    override val tutorialSamplePullUp = "Traction"
 }

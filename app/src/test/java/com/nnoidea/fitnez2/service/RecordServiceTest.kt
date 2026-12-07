@@ -112,7 +112,7 @@ class RecordServiceTest {
     }
 
     @Test
-    fun recordCounts_singleAndMultipleExercises() = runBlocking {
+    fun totalRecordCount_countsAllExercises() = runBlocking {
         val ex2 = exerciseService.createExercise("Deadlift")
         val now = System.currentTimeMillis()
 
@@ -121,10 +121,6 @@ class RecordServiceTest {
         recordService.createRecord(ex2.id, 1, 5, 140.0, now + 200)
 
         assertEquals(3, recordService.getTotalRecordCount())
-        assertEquals(2, recordService.getRecordCountByExerciseId(testExerciseId))
-        assertEquals(1, recordService.getRecordCountByExerciseId(ex2.id))
-        assertEquals(3, recordService.getRecordCountByExerciseIds(listOf(testExerciseId, ex2.id)))
-        assertEquals(3, recordService.getRecordCountFlow().first())
     }
 
     @Test
@@ -139,9 +135,6 @@ class RecordServiceTest {
 
         val rangeList = recordService.getRecordsByDateRangeFlow(15000L, 35000L).first()
         assertEquals(2, rangeList.size)
-
-        val aroundList = recordService.getRecordsAroundDate(15000L, 35000L)
-        assertEquals(2, aroundList.size)
     }
 
     @Test
@@ -195,14 +188,11 @@ class RecordServiceTest {
     }
 
     @Test
-    fun pagination_getOlderRecordsAndNewerRecords() = runBlocking {
+    fun pagination_getOlderRecordsAfterAndNewerRecordsBefore() = runBlocking {
         val date = 1000L
         val r1 = recordService.createRecord(testExerciseId, 1, 5, 50.0, date)
-        val r2 = recordService.createRecord(testExerciseId, 1, 5, 60.0, date)
+        recordService.createRecord(testExerciseId, 1, 5, 60.0, date)
         val r3 = recordService.createRecord(testExerciseId, 1, 5, 70.0, date)
-
-        val older = recordService.getOlderRecords(offset = 0, limit = 2)
-        assertEquals(2, older.size)
 
         val olderAfter = recordService.getOlderRecordsAfter(date = r3.date, orderNumber = r3.orderNumber, id = r3.id, limit = 10)
         assertEquals(2, olderAfter.size)

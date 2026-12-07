@@ -96,8 +96,16 @@ fun CalendarDayCell(
             if (hasExercises) {
                 Spacer(modifier = Modifier.height(2.dp))
 
-                val pillContainerColor = if (isCurrentMonth) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                val pillContentColor = if (isCurrentMonth) MaterialTheme.colorScheme.onPrimary else lerp(MaterialTheme.colorScheme.onPrimary, Color.Black, 0.4f)
+                val pillContainerColor = if (isCurrentMonth) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                }
+                val pillContentColor = if (isCurrentMonth) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    lerp(MaterialTheme.colorScheme.onPrimary, Color.Black, 0.4f)
+                }
 
                 val displayNames = if (exerciseDisplayNames.size > computedMaxPills) {
                     exerciseDisplayNames.take(computedMaxPills - 1) + "..."

@@ -1,13 +1,12 @@
 package com.nnoidea.fitnez2.ui.screens.workout
 
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import com.nnoidea.fitnez2.core.localization.globalLocalization
+import com.nnoidea.fitnez2.ui.components.dialog.DialogAction
 import com.nnoidea.fitnez2.ui.components.dialog.PredictiveAlertDialog
+import com.nnoidea.fitnez2.ui.components.dialog.PredictiveConfirmationDialog
 
 @Composable
 fun NoNameDialog(
@@ -20,16 +19,15 @@ fun NoNameDialog(
         onDismissRequest = onDismiss,
         title = globalLocalization.titleNoName,
         text = globalLocalization.msgNoName,
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(globalLocalization.labelEditAction)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDiscard) {
-                Text(globalLocalization.labelDiscard, color = MaterialTheme.colorScheme.error)
-            }
-        }
+        confirmAction = DialogAction(
+            label = globalLocalization.labelEditAction,
+            onClick = onDismiss
+        ),
+        dismissAction = DialogAction(
+            label = globalLocalization.labelDiscard,
+            destructive = true,
+            onClick = onDiscard
+        )
     )
 }
 
@@ -45,26 +43,40 @@ fun UnsavedWorkDialog(
         onDismissRequest = onDismiss,
         title = globalLocalization.titleUnsavedWork,
         text = globalLocalization.msgUnsavedWork,
-        neutralButton = {
-            TextButton(onClick = onDiscard) {
-                Text(globalLocalization.labelDiscard, color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(globalLocalization.labelEditAction)
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onSave,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.tertiary,
-                    contentColor = MaterialTheme.colorScheme.onTertiary,
-                )
-            ) {
-                Text(globalLocalization.labelSave)
-            }
-        }
+        neutralAction = DialogAction(
+            label = globalLocalization.labelDiscard,
+            destructive = true,
+            onClick = onDiscard
+        ),
+        dismissAction = DialogAction(
+            label = globalLocalization.labelEditAction,
+            onClick = onDismiss
+        ),
+        confirmAction = DialogAction(
+            label = globalLocalization.labelSave,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.tertiary,
+                contentColor = MaterialTheme.colorScheme.onTertiary,
+            ),
+            onClick = onSave
+        )
+    )
+}
+
+@Composable
+fun DeleteWorkoutDialog(
+    show: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    PredictiveConfirmationDialog(
+        show = show,
+        onDismissRequest = onDismiss,
+        title = globalLocalization.labelDelete,
+        message = globalLocalization.labelDeleteWorkoutWarning,
+        confirmLabel = globalLocalization.labelDelete,
+        cancelLabel = globalLocalization.labelCancel,
+        isDestructive = true,
+        onConfirm = onConfirm
     )
 }

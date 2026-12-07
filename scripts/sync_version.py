@@ -18,6 +18,10 @@ def compute_version_code(version_name: str) -> int:
     if len(parts) != 3:
         raise ValueError(f"Version '{version_name}' must follow semver format X.Y.Z (e.g. 0.4.7)")
     major, minor, patch = (int(p) for p in parts)
+    if major < 0 or not (0 <= minor < 1000) or not (0 <= patch < 100):
+        raise ValueError(
+            f"Version '{version_name}' out of versionCode bounds (major >= 0, 0 <= minor < 1000, 0 <= patch < 100)"
+        )
     return major * 100_000 + minor * 100 + patch
 
 def sync_build_gradle(repo_root: Path, version_name: str, version_code: int) -> bool:
@@ -73,6 +77,7 @@ def main():
 
     is_hook = "--hook" in sys.argv
     is_check = "--check" in sys.argv
+    is_print_code = "--print-code" in sys.argv
 
     # Check for explicit version argument
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -83,6 +88,10 @@ def main():
 
     version_name = version_file.read_text(encoding="utf-8").strip()
     version_code = compute_version_code(version_name)
+
+    if is_print_code:
+        print(version_code)
+        sys.exit(0)
 
     if is_check:
         gradle_file = repo_root / "app" / "build.gradle.kts"

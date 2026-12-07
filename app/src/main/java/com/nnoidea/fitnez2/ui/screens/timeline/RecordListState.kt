@@ -112,8 +112,8 @@ class RecordListStateImpl(
                 val cursor = olderCursor
                 val more = if (cursor != null && filterExerciseIds.isNullOrEmpty()) {
                     recordService.getOlderRecordsAfter(cursor.first, cursor.second, cursor.third, PAGE_SIZE)
-                } else if (cursor != null) {
-                    recordService.getOlderRecordsByExerciseIds(filterExerciseIds!!, loadedRecords.size, PAGE_SIZE)
+                } else if (cursor != null && !filterExerciseIds.isNullOrEmpty()) {
+                    recordService.getOlderRecordsByExerciseIds(filterExerciseIds, loadedRecords.size, PAGE_SIZE)
                 } else {
                     recordService.getLatestRecords(PAGE_SIZE)
                 }
@@ -188,7 +188,8 @@ class RecordListStateImpl(
         initialLoadDone = true
 
         val targetIndex = uiItems.indexOfFirst {
-            it is RecordDisplayItem.DateHeader && com.nnoidea.fitnez2.core.TimeUtils.isSameDay(it.date, targetDate, globalUiState.nightModeHour)
+            it is RecordDisplayItem.DateHeader &&
+                com.nnoidea.fitnez2.core.TimeUtils.isSameDay(it.date, targetDate, globalUiState.nightModeHour)
         }.takeIf { it >= 0 } ?: uiItems.indexOfFirst {
             it is RecordDisplayItem.DateHeader && it.date < targetDate
         }.takeIf { it >= 0 }
@@ -205,7 +206,12 @@ class RecordListStateImpl(
             exerciseMap.containsKey(it.exerciseId) &&
             (filterExerciseIds == null || it.exerciseId in filterExerciseIds)
         }
-        val items = prepareRecordDisplayItems(eligibleRecords, exerciseMap, useAlternatingColors, rolloverHour = globalUiState.nightModeHour)
+        val items = prepareRecordDisplayItems(
+            eligibleRecords,
+            exerciseMap,
+            useAlternatingColors,
+            rolloverHour = globalUiState.nightModeHour
+        )
         uiItems = if (isLoading) {
             items + RecordDisplayItem.LoadingMore
         } else {
@@ -218,7 +224,7 @@ class RecordListStateImpl(
             try {
                 recordService.updateRecord(record.id, record.sets, record.reps, record.weight)
                 updateRecordInList(record)
-                GlobalUiState.emitToAll(UiSignal.RecordUpdated(record))
+                globalUiState.emitSignal(UiSignal.RecordUpdated(record))
             } catch (e: CancellationException) { throw e } catch (_: Exception) {}
         }
     }
@@ -228,7 +234,7 @@ class RecordListStateImpl(
             val recordSnapshot = recordService.getRecordById(record.id) ?: return@launch
             recordService.deleteRecord(record.id)
             removeRecordFromList(record.id)
-            GlobalUiState.emitToAll(UiSignal.RecordDeleted(record.id))
+            globalUiState.emitSignal(UiSignal.RecordDeleted(record.id))
             globalUiState.showSnackbar(
                 message = globalLocalization.labelRecordDeleted,
                 actionLabel = globalLocalization.labelUndo,
@@ -236,7 +242,7 @@ class RecordListStateImpl(
                     onHapticFeedback(HapticFeedbackConstants.GESTURE_START)
                     scope.launch {
                         val restoredRecord = recordService.restoreRecord(recordSnapshot)
-                        GlobalUiState.emitToAll(UiSignal.RecordInserted(restoredRecord.id))
+                        globalUiState.emitSignal(UiSignal.RecordInserted(restoredRecord.id))
                     }
                 }
             )
@@ -248,7 +254,7 @@ class RecordListStateImpl(
         scope.launch {
             val snapshotRecords = records.toList()
             snapshotRecords.forEach { recordService.deleteRecord(it.id); removeRecordFromList(it.id) }
-            GlobalUiState.emitToAll(UiSignal.RecordDeleted(snapshotRecords.last().id))
+            globalUiState.emitSignal(UiSignal.RecordDeleted(snapshotRecords.last().id))
             globalUiState.showSnackbar(
                 message = globalLocalization.labelRecordsDeleted,
                 actionLabel = globalLocalization.labelUndo,
@@ -257,7 +263,7 @@ class RecordListStateImpl(
                     scope.launch {
                         snapshotRecords.forEach {
                             val r = recordService.restoreRecord(it)
-                            GlobalUiState.emitToAll(UiSignal.RecordInserted(r.id))
+                            globalUiState.emitSignal(UiSignal.RecordInserted(r.id))
                         }
                     }
                 }

@@ -1,4 +1,4 @@
-.PHONY: build install clean stop prod prod-install emulator test test-unit coverage coverage-report detekt check screenshots icon icons version
+.PHONY: build install clean stop prod prod-install emulator test coverage coverage-report detekt screenshots icon icons version
 
 # Default task: Builds the debug APK
 build:
@@ -45,10 +45,10 @@ stop:
 	@echo "Stopping gradle daemon..."
 	./gradlew --stop
 
-# Runs fast local unit, integration & UI tests on JVM
-test-unit:
-	@echo "Running local unit & integration tests..."
-	./gradlew testDebugUnitTest
+# Full verification suite: detekt + compose-rules + strict lint + unit/UI tests + coverage floor
+test:
+	@echo "Running full check (detekt, lint, unit/UI tests, coverage)..."
+	./gradlew detekt lintDebug testDebugUnitTest koverVerifyDebug koverLogDebug
 
 # Runs tests and prints coverage summary to terminal
 coverage:
@@ -61,26 +61,16 @@ coverage-report:
 	./gradlew koverHtmlReportDebug koverXmlReportDebug
 	@echo "HTML report generated at: app/build/reports/kover/htmlDebug/index.html"
 
-# Runs instrumented tests on connected device/emulator
-test:
-	@echo "Testing..."
-	./gradlew connectedAndroidTest --rerun-tasks
-
-# Static analysis: complexity, naming, dead code. Baseline-ratcheted,
-# so only NEW violations fail the build. See config/detekt.yml
+# Static analysis: complexity, naming, dead code. Zero-baseline enforced.
+# See config/detekt.yml
 detekt:
 	@echo "Running detekt..."
 	./gradlew detekt
 
-# Full pre-commit gate: static analysis + lint + unit tests
-check:
-	@echo "Running detekt, lint and unit tests..."
-	./gradlew detekt lintDebug testDebugUnitTest
-
-# Captures README screenshots (timeline, monthly, graph, settings) at 1080x2400
-# in dark mode with Material You colors. Needs one running Android 12+ emulator;
-# set ANDROID_SERIAL when several devices are attached. Uses a temporary
-# emulator user so existing app data stays untouched.
+# Captures Fastlane/README screenshots (1=timeline, 2=monthly, 3=graph, 4=settings)
+# into fastlane/metadata/android/en-US/images/phoneScreenshots/ at 1080x2400 in dark mode
+# with Material You colors. Needs one running Android 12+ emulator; set ANDROID_SERIAL
+# when several devices are attached. Uses a temporary emulator user so app data stays untouched.
 screenshots:
 	@echo "Capturing screenshots..."
 	./scripts/screenshots.sh

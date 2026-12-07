@@ -115,6 +115,42 @@ object HapticEngine {
     }
 
     /**
+     * Standard view-based gesture start feedback.
+     */
+    fun performGestureStart(view: View?) {
+        view?.let {
+            performViewHaptic(it, HapticFeedbackConstants.GESTURE_START, 0)
+        }
+    }
+
+    /**
+     * Standard view-based clock tick feedback for sliders, charts, and step toggles.
+     */
+    fun performClockTick(view: View?) {
+        view?.let {
+            performViewHaptic(it, HapticFeedbackConstants.CLOCK_TICK, 0)
+        }
+    }
+
+    /**
+     * Standard view-based keyboard tap feedback.
+     */
+    fun performKeyboardTap(view: View?) {
+        view?.let {
+            performViewHaptic(it, HapticFeedbackConstants.KEYBOARD_TAP, 0)
+        }
+    }
+
+    /**
+     * Plays a raw Android [HapticFeedbackConstants] value through the unified [HapticEngine].
+     */
+    fun performViewFeedback(view: View?, feedbackConstant: Int) {
+        view?.let {
+            performViewHaptic(it, feedbackConstant, 0)
+        }
+    }
+
+    /**
      * Full execution dispatcher for configured [PopHapticMode] threshold POPs.
      */
     fun executePopMode(
@@ -132,6 +168,29 @@ object HapticEngine {
         when (mode) {
             PopHapticMode.SPRING_SNAP -> performSpringSnap(context, clampedScale)
             PopHapticMode.PRIMITIVE_THUD -> playPrimitive(context, VibrationEffect.Composition.PRIMITIVE_THUD, clampedScale)
+            PopHapticMode.LINEAGE_COMPOUND,
+            PopHapticMode.PRIMITIVE_CLICK,
+            PopHapticMode.DOUBLE_PRIMITIVE_CLICK,
+            PopHapticMode.EFFECT_HEAVY_CLICK,
+            PopHapticMode.EFFECT_POP,
+            PopHapticMode.STRONG_POP,
+            PopHapticMode.DOUBLE_PULSE -> executePrimitivePop(context, mode, clampedScale, durationMs, amplitude)
+            PopHapticMode.GESTURE_THRESHOLD,
+            PopHapticMode.CONFIRM,
+            PopHapticMode.REJECT,
+            PopHapticMode.LONG_PRESS -> executeViewPop(view, mode, flags)
+            PopHapticMode.NONE -> { /* Silent */ }
+        }
+    }
+
+    private fun executePrimitivePop(
+        context: Context,
+        mode: PopHapticMode,
+        clampedScale: Float,
+        durationMs: Long,
+        amplitude: Int
+    ) {
+        when (mode) {
             PopHapticMode.LINEAGE_COMPOUND -> {
                 val effect = VibrationEffect.startComposition()
                     .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, clampedScale)
@@ -147,42 +206,36 @@ object HapticEngine {
                     .compose()
                 vibrateEffect(context, effect)
             }
-            PopHapticMode.EFFECT_HEAVY_CLICK -> {
-                vibratePredefined(context, PopHapticMode.EFFECT_HEAVY_CLICK)
-            }
-            PopHapticMode.EFFECT_POP -> {
-                vibratePredefined(context, PopHapticMode.EFFECT_POP)
-            }
+            PopHapticMode.EFFECT_HEAVY_CLICK -> vibratePredefined(context, PopHapticMode.EFFECT_HEAVY_CLICK)
+            PopHapticMode.EFFECT_POP -> vibratePredefined(context, PopHapticMode.EFFECT_POP)
             PopHapticMode.STRONG_POP -> {
                 val amp = (amplitude * clampedScale).toInt().coerceIn(1, 255)
-                val effect = VibrationEffect.createOneShot(durationMs, amp)
-                vibrateEffect(context, effect)
+                vibrateEffect(context, VibrationEffect.createOneShot(durationMs, amp))
             }
             PopHapticMode.DOUBLE_PULSE -> {
                 val amp = (amplitude * clampedScale).toInt().coerceIn(1, 255)
-                val timings = longArrayOf(0, 20, 25, 25)
-                val amplitudes = intArrayOf(0, amp, 0, amp)
-                val effect = VibrationEffect.createWaveform(timings, amplitudes, -1)
+                val effect = VibrationEffect.createWaveform(longArrayOf(0, 20, 25, 25), intArrayOf(0, amp, 0, amp), -1)
                 vibrateEffect(context, effect)
             }
-            PopHapticMode.GESTURE_THRESHOLD -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && view != null) {
-                    performViewHaptic(view, HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE, flags)
-                } else if (view != null) {
-                    performViewHaptic(view, 23, flags)
-                }
-            }
-            PopHapticMode.CONFIRM -> {
-                if (view != null) performViewHaptic(view, HapticFeedbackConstants.CONFIRM, flags)
-            }
-            PopHapticMode.REJECT -> {
-                if (view != null) performViewHaptic(view, HapticFeedbackConstants.REJECT, flags)
-            }
-            PopHapticMode.LONG_PRESS -> {
-                if (view != null) performViewHaptic(view, HapticFeedbackConstants.LONG_PRESS, flags)
-            }
-            PopHapticMode.NONE -> { /* Silent */ }
+            else -> Unit
         }
+    }
+
+    private fun executeViewPop(view: View?, mode: PopHapticMode, flags: Int) {
+        val targetView = view ?: return
+        val constant = when (mode) {
+            PopHapticMode.GESTURE_THRESHOLD ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
+                } else {
+                    23
+                }
+            PopHapticMode.CONFIRM -> HapticFeedbackConstants.CONFIRM
+            PopHapticMode.REJECT -> HapticFeedbackConstants.REJECT
+            PopHapticMode.LONG_PRESS -> HapticFeedbackConstants.LONG_PRESS
+            else -> return
+        }
+        performViewHaptic(targetView, constant, flags)
     }
 
     /**
@@ -201,37 +254,40 @@ object HapticEngine {
         when (mode) {
             SliderTickMode.PRIMITIVE_LOW_TICK -> playPrimitive(context, VibrationEffect.Composition.PRIMITIVE_LOW_TICK, clampedScale)
             SliderTickMode.PRIMITIVE_TICK -> playPrimitive(context, VibrationEffect.Composition.PRIMITIVE_TICK, clampedScale)
-            SliderTickMode.LINEAGE_SLIDER_TICK -> {
-                if (view != null) performViewHaptic(view, 23, flags)
-            }
             SliderTickMode.PRIMITIVE_SPIN -> playPrimitive(context, VibrationEffect.Composition.PRIMITIVE_SPIN, clampedScale)
-            SliderTickMode.SEGMENT_TICK -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && view != null) {
-                    performViewHaptic(view, HapticFeedbackConstants.SEGMENT_TICK, flags)
-                } else if (view != null) {
-                    performViewHaptic(view, HapticFeedbackConstants.CLOCK_TICK, flags)
-                }
-            }
-            SliderTickMode.SEGMENT_FREQUENT_TICK -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && view != null) {
-                    performViewHaptic(view, HapticFeedbackConstants.SEGMENT_FREQUENT_TICK, flags)
-                } else if (view != null) {
-                    performViewHaptic(view, HapticFeedbackConstants.CLOCK_TICK, flags)
-                }
-            }
-            SliderTickMode.EFFECT_TICK -> {
-                vibratePredefined(context, SliderTickMode.EFFECT_TICK)
-            }
+            SliderTickMode.EFFECT_TICK -> vibratePredefined(context, SliderTickMode.EFFECT_TICK)
             SliderTickMode.MICRO_PULSE -> {
                 val amp = (120 * clampedScale).toInt().coerceIn(10, 255)
-                val effect = VibrationEffect.createOneShot(10L, amp)
-                vibrateEffect(context, effect)
+                vibrateEffect(context, VibrationEffect.createOneShot(10L, amp))
             }
-            SliderTickMode.CLOCK_TICK -> {
-                if (view != null) performViewHaptic(view, HapticFeedbackConstants.CLOCK_TICK, flags)
-            }
+            SliderTickMode.LINEAGE_SLIDER_TICK,
+            SliderTickMode.SEGMENT_TICK,
+            SliderTickMode.SEGMENT_FREQUENT_TICK,
+            SliderTickMode.CLOCK_TICK -> executeViewSliderTick(view, mode, flags)
             SliderTickMode.NONE -> { /* Silent */ }
         }
+    }
+
+    private fun executeViewSliderTick(view: View?, mode: SliderTickMode, flags: Int) {
+        val targetView = view ?: return
+        val constant = when (mode) {
+            SliderTickMode.LINEAGE_SLIDER_TICK -> 23
+            SliderTickMode.SEGMENT_TICK ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    HapticFeedbackConstants.SEGMENT_TICK
+                } else {
+                    HapticFeedbackConstants.CLOCK_TICK
+                }
+            SliderTickMode.SEGMENT_FREQUENT_TICK ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+                } else {
+                    HapticFeedbackConstants.CLOCK_TICK
+                }
+            SliderTickMode.CLOCK_TICK -> HapticFeedbackConstants.CLOCK_TICK
+            else -> return
+        }
+        performViewHaptic(targetView, constant, flags)
     }
 
     /**

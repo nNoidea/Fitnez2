@@ -29,45 +29,25 @@ class RecordService(private val database: AppDatabase) {
     suspend fun getLatestRecordByExerciseId(exerciseId: String): RecordWithExercise? =
         dao.getLatestRecordByExerciseId(exerciseId)
 
-    suspend fun getOlderRecords(offset: Int, limit: Int = 50): List<Record> =
-        dao.getOlderRecords(offset, limit)
-
     suspend fun getOlderRecordsAfter(date: Long, orderNumber: Int, id: String, limit: Int = 50): List<Record> =
         dao.getOlderRecordsAfter(date, orderNumber, id, limit)
 
     suspend fun getNewerRecordsBefore(date: Long, orderNumber: Int, id: String, limit: Int = 50): List<Record> =
         dao.getNewerRecordsBefore(date, orderNumber, id, limit)
 
-    suspend fun getOlderRecordsByExerciseId(exerciseId: String, offset: Int, limit: Int = 50): List<Record> =
-        dao.getOlderRecordsByExerciseId(exerciseId, offset, limit)
-
-    suspend fun getOlderRecordsByExerciseIdAfter(exerciseId: String, date: Long, orderNumber: Int, id: String, limit: Int = 50): List<Record> =
-        dao.getOlderRecordsByExerciseIdAfter(exerciseId, date, orderNumber, id, limit)
-
     suspend fun getOlderRecordsByExerciseIds(exerciseIds: List<String>, offset: Int, limit: Int = 50): List<Record> =
         dao.getOlderRecordsByExerciseIds(exerciseIds, offset, limit)
 
     suspend fun getTotalRecordCount(): Int = dao.getTotalRecordCount()
 
-    suspend fun getRecordCountByExerciseId(exerciseId: String): Int =
-        dao.getRecordCountByExerciseId(exerciseId)
-
-    suspend fun getRecordCountByExerciseIds(exerciseIds: List<String>): Int =
-        dao.getRecordCountByExerciseIds(exerciseIds)
-
     fun getRecordsByDateRangeFlow(startDate: Long, endDate: Long): Flow<List<Record>> =
         dao.getRecordsByDateRangeFlow(startDate, endDate)
-
-    suspend fun getRecordsAroundDate(fromDate: Long, toDate: Long): List<Record> =
-        dao.getRecordsAroundDate(fromDate, toDate)
 
     suspend fun getRecordsOnOrBeforeDate(date: Long, limit: Int = 100): List<Record> =
         dao.getRecordsOnOrBeforeDate(date, limit)
 
     suspend fun getRecordsAfterDate(date: Long, limit: Int = 50): List<Record> =
         dao.getRecordsAfterDate(date, limit)
-
-    fun getRecordCountFlow(): Flow<Int> = dao.getRecordCountFlow()
 
     suspend fun createRecord(exerciseId: String, sets: Int, reps: Int, weight: Double, date: Long): Record {
         RecordVerifier.validateRecord(sets, reps, weight)

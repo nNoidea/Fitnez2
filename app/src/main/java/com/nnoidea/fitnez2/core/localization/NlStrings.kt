@@ -81,7 +81,9 @@ object NlStrings : EnStrings(
     override val labelImportFailed = "Importeren Mislukt"
     
     override val titleImportWarning = "Gegevens Overschrijven?"
-    override val msgImportWarning = "Dit zal je huidige database permanent verwijderen en vervangen door de geïmporteerde gegevens. Deze actie kan niet ongedaan worden gemaakt."
+    override val msgImportWarning = 
+        "Dit zal je huidige database permanent verwijderen en vervangen door de geïmporteerde " +
+        "gegevens. Deze actie kan niet ongedaan worden gemaakt."
     override val labelConfirm = "Bevestigen"
     override val labelDeveloperOptions = "Ontwikkelaarsopties"
     override val unitKg = "kg"
@@ -95,7 +97,9 @@ object NlStrings : EnStrings(
     override val devRunStressTest = "Gegevensstresstest Uitvoeren"
     override val devStressTestDescription = "DB wissen & 1M records invoegen"
     override val devStressTestConfirmTitle = "Stresstest uitvoeren?"
-    override val devStressTestConfirmMessage = "⚠️ WAARSCHUWING: Dit zal permanent ALLE bestaande gegevens verwijderen en vervangen door ~1 miljoen gegenereerde records.\n\nDit proces kan een minuut duren."
+    override val devStressTestConfirmMessage = 
+        "⚠️ WAARSCHUWING: Dit zal permanent ALLE bestaande gegevens verwijderen en vervangen door ~1 " +
+        "miljoen gegenereerde records.\n\nDit proces kan een minuut duren."
     override val devWipeAndGenerate = "Wissen & genereren"
     override val devGeneratingData = "Gegevens genereren..."
     override val devHapticsTest = "Haptics-test"
@@ -132,4 +136,41 @@ object NlStrings : EnStrings(
     override val labelInAppFont = "Lettertype in-app"
     override val labelFontSystemDefault = "Systeemstandaard"
     override val labelFontGoogleSansFlexRounded = "Google Sans Flex Afgerond"
+
+    // Auto-Backup
+    override val labelAutoBackup = "Automatische back-up"
+    override val labelAutoBackupOff = "Uit"
+    override val labelAutoBackupEnabled = "Automatische back-up ingeschakeld"
+    override val labelAutoBackupDisabled = "Automatische back-up uitgeschakeld"
+    override val labelAutoBackupFailed = "Automatische back-up mislukt"
+    override val labelAutoBackupFolderError = "Maptoegang verloren — tik om opnieuw te kiezen"
+    override val labelChangeFolder = "Wijzigen"
+    override val labelTurnOff = "Uitschakelen"
+    override val msgAutoBackupDescription =
+        "Wijzigingen worden na elke databasewijziging direct toegepast, maak je geen zorgen."
+    override fun labelAutoBackupFolder(folderName: String): String = "Huidige locatie: $folderName"
+    override fun labelAutoBackupLastSaved(time: String): String = "Laatst opgeslagen: $time"
+
+    override val labelTutorialHelp = "Help"
+    override val labelGotIt = "Begrepen"
+    override val labelResetTutorials = "Handleidingen resetten"
+    override val labelTutorialsReset = "Handleidingen gereset"
+    override val titleTimelineTutorial = "Snelle tips"
+    override val tutorialTimelineTapHint = "Tik op een kaart om sets uit te klappen en tijden te zien"
+    override val tutorialTimelineSwipeHint = "Veeg een kaart naar links om te verwijderen"
+    override val titleExercisePickerTutorial = "Oefeningen beheren"
+    override val tutorialExerciseHoldHint =
+        "Houd een oefening of workout ingedrukt om te bewerken of te verwijderen"
+    override val devHideDeveloperOptions = "Ontwikkelaarsopties verbergen"
+    override fun labelDeveloperOptionsStepsAway(steps: Int) = "Nog $steps× tikken voor ontwikkelaarsopties"
+    override val labelDeveloperOptionsEnabled = "Ontwikkelaarsopties ingeschakeld"
+    override val labelDeveloperOptionsAlreadyEnabled = "Ontwikkelaarsopties zijn al ingeschakeld"
+    override val labelDeveloperOptionsHidden = "Ontwikkelaarsopties verborgen"
+    override val titleWorkoutTutorial = "Een workout samenstellen"
+    override val tutorialWorkoutIntro =
+        "Een workout is een herbruikbare routine van oefeningen die je in één keer vanaf het startscherm kunt loggen."
+    override val tutorialWorkoutReorderHint = "Houd een kaart ingedrukt en sleep om de volgorde te wijzigen"
+    override val tutorialSampleSquat = "Squat"
+    override val tutorialSampleBenchPress = "Bankdrukken"
+    override val tutorialSamplePullUp = "Optrekken"
 }

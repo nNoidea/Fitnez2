@@ -20,13 +20,13 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.nnoidea.fitnez2.core.localization.globalLocalization
+import com.nnoidea.fitnez2.ui.components.dialog.DialogAction
 import com.nnoidea.fitnez2.ui.components.dialog.PredictiveContentDialog
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -50,13 +50,16 @@ fun LoadingShowcaseDialog(
         show = show,
         onDismissRequest = onDismiss,
         title = globalLocalization.devLoadingIndicatorsTitle,
-        buttons = {
-            TextButton(onClick = onDismiss) {
-                Text(globalLocalization.labelClose)
-            }
-        }
+        dismissAction = DialogAction(
+            label = globalLocalization.labelClose,
+            onClick = onDismiss
+        )
     ) {
-        Text("--- ${globalLocalization.devExpressiveWavySection} ---", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text(
+            text = "--- ${globalLocalization.devExpressiveWavySection} ---",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
         Spacer(Modifier.height(16.dp))
 
             // 1. LinearWavyProgressIndicator (indeterminate)
@@ -120,7 +123,11 @@ fun LoadingShowcaseDialog(
             )
             Spacer(Modifier.height(24.dp))
 
-            Text("--- ${com.nnoidea.fitnez2.core.localization.globalLocalization.devClassicM3Section} ---", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+            Text(
+                text = "--- ${globalLocalization.devClassicM3Section} ---",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.secondary
+            )
             Spacer(Modifier.height(16.dp))
 
             // 7. Linear indefinite

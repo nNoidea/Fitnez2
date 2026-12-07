@@ -10,7 +10,8 @@ sealed class EnStrings(
     open val appLocale: Locale,
     open val languageName: String,
 ) {
-    open val labelSystemLanguage: String = "System Language" // I would've prefered to always display this system language button in the system's language, but we might not support some languages and that migh cause problems.
+    // I would've prefered to always display this system language button in the system's language, but we might not support some languages and that migh cause problems.
+    open val labelSystemLanguage: String = "System Language"
     open val labelLanguage: String = "Language"
 
     open val errorExerciseNameBlank: String = "Exercise name cannot be empty or blank"
@@ -105,7 +106,9 @@ sealed class EnStrings(
     open val labelImportFailed: String = "Import Failed"
     
     open val titleImportWarning: String = "Overwrite Data?"
-    open val msgImportWarning: String = "This will permanently delete your current database and replace it with the imported data. This action cannot be undone."
+    open val msgImportWarning: String = 
+        "This will permanently delete your current database and replace it with the " +
+        "imported data. This action cannot be undone."
     open val labelConfirm: String = "Confirm"
     open val labelDeveloperOptions: String = "Developer Options"
     open val unitKg: String = "kg"
@@ -119,11 +122,25 @@ sealed class EnStrings(
     open val devRunStressTest: String = "Run Data Stress Test"
     open val devStressTestDescription: String = "Wipe DB & Insert 1M Records"
     open val devStressTestConfirmTitle: String = "Run Stress Test?"
-    open val devStressTestConfirmMessage: String = "⚠️ WARNING: This will permanently DELETE ALL existing data (exercises & records) and replace it with ~1 million generated records (2000-2025).\n\nThis process may take a minute."
+    open val devStressTestConfirmMessage: String = 
+        "⚠️ WARNING: This will permanently DELETE ALL existing data (exercises & records) and replace it with ~1 " +
+        "million generated records (2000-2025).\n\nThis process may take a minute."
     open val devWipeAndGenerate: String = "Wipe & Generate"
     open val devGeneratingData: String = "Generating Data..."
     open val labelClearingDatabase: String = "Clearing database..."
     open val labelExportingData: String = "Exporting data..."
+    open val labelAutoBackup: String = "Auto-backup"
+    open val labelAutoBackupOff: String = "Off"
+    open val labelAutoBackupEnabled: String = "Auto-backup enabled"
+    open val labelAutoBackupDisabled: String = "Auto-backup turned off"
+    open val labelAutoBackupFailed: String = "Auto-backup failed"
+    open val labelAutoBackupFolderError: String = "Folder access lost — tap to re-select"
+    open val labelChangeFolder: String = "Change"
+    open val labelTurnOff: String = "Turn off"
+    open val msgAutoBackupDescription: String =
+        "Changes are directly applied after every database change, don't worry."
+    open fun labelAutoBackupFolder(folderName: String): String = "Current location: $folderName"
+    open fun labelAutoBackupLastSaved(time: String): String = "Last saved: $time"
     open val devHapticsTest: String = "Haptics Test"
     open val devMoveSlider: String = "Move slider to feel different vibrations"
 
@@ -166,6 +183,32 @@ sealed class EnStrings(
     open val devLoadingIndicatorsTitle: String = "Material 3 Loading Indicators"
     open val devExpressiveWavySection: String = "M3 Expressive (Wavy)"
     open val devClassicM3Section: String = "Classic M3"
+
+    // Contextual Tutorials
+    open val labelTutorialHelp: String = "Help"
+    open val labelGotIt: String = "Got it"
+    open val labelResetTutorials: String = "Reset tutorials"
+    open val labelTutorialsReset: String = "Tutorials reset"
+    open val titleTimelineTutorial: String = "Quick tips"
+    open val tutorialTimelineTapHint: String = "Tap a card to unfold sets and see exact times"
+    open val tutorialTimelineSwipeHint: String = "Swipe left on any card to delete"
+    open val titleExercisePickerTutorial: String = "Managing exercises"
+    open val tutorialExerciseHoldHint: String =
+        "Press and hold any exercise or workout to edit or delete"
+    open val titleWorkoutTutorial: String = "Building a workout"
+    open val tutorialWorkoutIntro: String =
+        "A workout is a reusable routine of exercises you can log all at once from the home screen."
+    open val tutorialWorkoutReorderHint: String = "Press and hold any card, then drag to reorder"
+    open val tutorialSampleSquat: String = "Squat"
+    open val tutorialSampleBenchPress: String = "Bench Press"
+    open val tutorialSamplePullUp: String = "Pull Up"
+
+    // Developer Options Visibility
+    open val devHideDeveloperOptions: String = "Hide Developer Options"
+    open fun labelDeveloperOptionsStepsAway(steps: Int): String = "$steps taps away from Developer Options"
+    open val labelDeveloperOptionsEnabled: String = "Developer options enabled"
+    open val labelDeveloperOptionsAlreadyEnabled: String = "Developer options are already enabled"
+    open val labelDeveloperOptionsHidden: String = "Developer options hidden"
 }
 
 /**

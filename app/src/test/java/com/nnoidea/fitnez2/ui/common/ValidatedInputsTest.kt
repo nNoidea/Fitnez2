@@ -2,8 +2,10 @@ package com.nnoidea.fitnez2.ui.common
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -27,25 +29,23 @@ class ValidatedInputsTest {
 
     @Test
     fun setsInput_validNumber_triggersOnValidChange() {
-        var committedSets by mutableStateOf(3)
-        var dummyText by mutableStateOf("")
+        var committedSets by mutableIntStateOf(3)
 
         composeRule.setContent {
             Column {
                 SetsInput(
                     value = committedSets.toString(),
                     onValidChange = { committedSets = it }
-                ) { displayValue, _, interactionSource, onValueChange, _ ->
+                ) { state, inputTransformation, _, interactionSource, _ ->
                     BasicTextField(
-                        value = displayValue,
-                        onValueChange = onValueChange,
+                        state = state,
+                        inputTransformation = inputTransformation,
                         interactionSource = interactionSource,
                         modifier = Modifier.testTag("sets_field")
                     )
                 }
                 BasicTextField(
-                    value = dummyText,
-                    onValueChange = { dummyText = it },
+                    state = rememberTextFieldState(),
                     modifier = Modifier.testTag("other_field")
                 )
             }
@@ -65,25 +65,23 @@ class ValidatedInputsTest {
 
     @Test
     fun repsInput_validNumber_triggersOnValidChange() {
-        var committedReps by mutableStateOf(10)
-        var dummyText by mutableStateOf("")
+        var committedReps by mutableIntStateOf(10)
 
         composeRule.setContent {
             Column {
                 RepsInput(
                     value = committedReps.toString(),
                     onValidChange = { committedReps = it }
-                ) { displayValue, _, interactionSource, onValueChange, _ ->
+                ) { state, inputTransformation, _, interactionSource, _ ->
                     BasicTextField(
-                        value = displayValue,
-                        onValueChange = onValueChange,
+                        state = state,
+                        inputTransformation = inputTransformation,
                         interactionSource = interactionSource,
                         modifier = Modifier.testTag("reps_field")
                     )
                 }
                 BasicTextField(
-                    value = dummyText,
-                    onValueChange = { dummyText = it },
+                    state = rememberTextFieldState(),
                     modifier = Modifier.testTag("other_field")
                 )
             }
@@ -101,25 +99,23 @@ class ValidatedInputsTest {
 
     @Test
     fun weightInput_validDecimal_triggersOnValidChange() {
-        var committedWeight by mutableStateOf(75.0)
-        var dummyText by mutableStateOf("")
+        var committedWeight by mutableDoubleStateOf(75.0)
 
         composeRule.setContent {
             Column {
                 WeightInput(
                     value = committedWeight,
                     onValidChange = { committedWeight = it }
-                ) { displayValue, _, interactionSource, onValueChange, _ ->
+                ) { state, inputTransformation, _, interactionSource, _ ->
                     BasicTextField(
-                        value = displayValue,
-                        onValueChange = onValueChange,
+                        state = state,
+                        inputTransformation = inputTransformation,
                         interactionSource = interactionSource,
                         modifier = Modifier.testTag("weight_field")
                     )
                 }
                 BasicTextField(
-                    value = dummyText,
-                    onValueChange = { dummyText = it },
+                    state = rememberTextFieldState(),
                     modifier = Modifier.testTag("other_field")
                 )
             }
@@ -137,7 +133,7 @@ class ValidatedInputsTest {
 
     @Test
     fun setsInput_singleKeystroke_reportsRawValueExactlyOnce() {
-        var committedSets by mutableStateOf(3)
+        var committedSets by mutableIntStateOf(3)
         val rawValues = mutableListOf<String>()
 
         composeRule.setContent {
@@ -145,10 +141,10 @@ class ValidatedInputsTest {
                 value = committedSets.toString(),
                 onValidChange = { committedSets = it },
                 onRawValueChange = { rawValues += it }
-            ) { displayValue, _, interactionSource, onValueChange, _ ->
+            ) { state, inputTransformation, _, interactionSource, _ ->
                 BasicTextField(
-                    value = displayValue,
-                    onValueChange = onValueChange,
+                    state = state,
+                    inputTransformation = inputTransformation,
                     interactionSource = interactionSource,
                     modifier = Modifier.testTag("sets_field")
                 )
@@ -167,9 +163,8 @@ class ValidatedInputsTest {
 
     @Test
     fun setsInput_typedDecimalPoint_isAcceptedAndCanonicalizedOnBlur() {
-        var committedSets by mutableStateOf(3)
+        var committedSets by mutableIntStateOf(3)
         val rawValues = mutableListOf<String>()
-        var dummyText by mutableStateOf("")
 
         composeRule.setContent {
             Column {
@@ -177,17 +172,16 @@ class ValidatedInputsTest {
                     value = committedSets.toString(),
                     onValidChange = { committedSets = it },
                     onRawValueChange = { rawValues += it }
-                ) { displayValue, _, interactionSource, onValueChange, _ ->
+                ) { state, inputTransformation, _, interactionSource, _ ->
                     BasicTextField(
-                        value = displayValue,
-                        onValueChange = onValueChange,
+                        state = state,
+                        inputTransformation = inputTransformation,
                         interactionSource = interactionSource,
                         modifier = Modifier.testTag("sets_field")
                     )
                 }
                 BasicTextField(
-                    value = dummyText,
-                    onValueChange = { dummyText = it },
+                    state = rememberTextFieldState(),
                     modifier = Modifier.testTag("other_field")
                 )
             }
@@ -211,7 +205,7 @@ class ValidatedInputsTest {
 
     @Test
     fun setsInput_letters_stillRejected() {
-        var committedSets by mutableStateOf(3)
+        var committedSets by mutableIntStateOf(3)
         val rawValues = mutableListOf<String>()
 
         composeRule.setContent {
@@ -219,10 +213,10 @@ class ValidatedInputsTest {
                 value = committedSets.toString(),
                 onValidChange = { committedSets = it },
                 onRawValueChange = { rawValues += it }
-            ) { displayValue, _, interactionSource, onValueChange, _ ->
+            ) { state, inputTransformation, _, interactionSource, _ ->
                 BasicTextField(
-                    value = displayValue,
-                    onValueChange = onValueChange,
+                    state = state,
+                    inputTransformation = inputTransformation,
                     interactionSource = interactionSource,
                     modifier = Modifier.testTag("sets_field")
                 )

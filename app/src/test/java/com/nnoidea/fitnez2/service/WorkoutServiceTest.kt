@@ -4,11 +4,11 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nnoidea.fitnez2.data.AppDatabase
-import com.nnoidea.fitnez2.data.entities.Workout
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -81,26 +81,6 @@ class WorkoutServiceTest {
         val recordsList = workoutService.getRecordsForWorkout(workout.id)
         assertEquals(1, recordsList.size)
         assertEquals("Bench Press", recordsList[0].exerciseName)
-
-        val flowRecords = workoutService.getRecordsForWorkoutFlow(workout.id).first()
-        assertEquals(1, flowRecords.size)
-    }
-
-    @Test
-    fun updateWorkoutRecord_andDeleteWorkoutRecord() = runBlocking {
-        val workout = workoutService.createWorkout("Chest Focus")
-        val wr = workoutService.addRecordToWorkout(workout.id, exerciseId, sets = 3, reps = 10, weight = 70.0)
-
-        val modified = wr.copy(weight = 75.0, reps = 12)
-        workoutService.updateWorkoutRecord(modified)
-
-        val updatedList = workoutService.getRecordsForWorkout(workout.id)
-        assertEquals(75.0, updatedList[0].workoutRecord.weight, 0.001)
-        assertEquals(12, updatedList[0].workoutRecord.reps)
-
-        workoutService.deleteWorkoutRecord(modified)
-        val afterDelete = workoutService.getRecordsForWorkout(workout.id)
-        assertEquals(0, afterDelete.size)
     }
 
     @Test
@@ -143,5 +123,33 @@ class WorkoutServiceTest {
 
         workoutService.deleteAllWorkouts()
         assertEquals(0, workoutService.getAllWorkouts().size)
+    }
+
+    @Test
+    fun emptyWorkoutIdsFlow_tracksWorkoutsBecomingEmptyAfterExerciseDeletion() = runBlocking {
+        val dips = exerciseService.createExercise("Dips")
+        val workout = workoutService.createWorkout("Upper")
+        workoutService.addRecordToWorkout(workout.id, dips.id, sets = 3, reps = 10, weight = 20.0)
+
+        assertFalse(workout.id in workoutService.getEmptyWorkoutIdsFlow().first())
+
+        exerciseService.deleteExercise(dips.id)
+
+        assertTrue(workout.id in workoutService.getEmptyWorkoutIdsFlow().first())
+    }
+
+    @Test
+    fun getRecordsForWorkout_ordersByOrderNumberAscending() = runBlocking {
+        val squat = exerciseService.createExercise("Squat")
+        val dips = exerciseService.createExercise("Dips")
+        val workout = workoutService.createWorkout("Ordered Plan")
+
+        workoutService.addRecordToWorkout(workout.id, squat.id, sets = 3, reps = 8, weight = 100.0, orderNumber = 2)
+        workoutService.addRecordToWorkout(workout.id, exerciseId, sets = 3, reps = 10, weight = 80.0, orderNumber = 0)
+        workoutService.addRecordToWorkout(workout.id, dips.id, sets = 3, reps = 12, weight = 20.0, orderNumber = 1)
+
+        val records = workoutService.getRecordsForWorkout(workout.id)
+        assertEquals(listOf("Bench Press", "Dips", "Squat"), records.map { it.exerciseName })
+        assertEquals(listOf(0, 1, 2), records.map { it.workoutRecord.orderNumber })
     }
 }

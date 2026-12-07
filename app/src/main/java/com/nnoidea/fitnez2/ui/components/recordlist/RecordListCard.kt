@@ -1,8 +1,14 @@
 package com.nnoidea.fitnez2.ui.components.recordlist
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,17 +18,24 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nnoidea.fitnez2.ui.components.input.SetsRepsWeightGroup
@@ -34,24 +47,61 @@ import com.nnoidea.fitnez2.ui.theme.ColorRecordColoredContent
 import com.nnoidea.fitnez2.ui.theme.ColorRecordNeutralContainer
 import com.nnoidea.fitnez2.ui.theme.ColorRecordNeutralContent
 
+internal val RecordCardIsLightKey = SemanticsPropertyKey<Boolean>("RecordCardIsLight")
+
+@Composable
+fun rememberAnimatedRecordCardShape(
+    prevSame: Boolean,
+    nextSame: Boolean,
+    isLifted: Boolean
+): androidx.compose.ui.graphics.Shape {
+    val shapeSpec = spring<androidx.compose.ui.unit.Dp>(stiffness = Spring.StiffnessMediumLow)
+    val topRadius by animateDpAsState(
+        targetValue = if (isLifted || !prevSame) 28.dp else 4.dp,
+        animationSpec = shapeSpec,
+        label = "RecordCardTopCorner"
+    )
+    val bottomRadius by animateDpAsState(
+        targetValue = if (isLifted || !nextSame) 28.dp else 4.dp,
+        animationSpec = shapeSpec,
+        label = "RecordCardBottomCorner"
+    )
+    return RoundedCornerShape(
+        topStart = topRadius,
+        topEnd = topRadius,
+        bottomStart = bottomRadius,
+        bottomEnd = bottomRadius
+    )
+}
+
 @Composable
 fun RecordCard(
     recordItem: RecordWithExercise,
     timestamp: String?,
-    showTimestamp: Boolean = false,
     isLight: Boolean,
     showTitle: Boolean,
     weightUnit: String,
     shape: androidx.compose.ui.graphics.Shape,
     modifier: Modifier = Modifier,
+    showTimestamp: Boolean = false,
+    isNightOwlTimestamp: Boolean = false,
     showLabels: Boolean = false,
+    inputsEnabled: Boolean = true,
     onCardClick: (() -> Unit)? = null,
     onUpdateRequest: ((Record) -> Unit)? = null
 ) {
     val record = recordItem.record
     val exerciseName = recordItem.exerciseName
-    val containerColor = if (isLight) ColorRecordNeutralContainer else ColorRecordColoredContainer
-    val contentColor = if (isLight) ColorRecordNeutralContent else ColorRecordColoredContent
+    val containerColor by animateColorAsState(
+        targetValue = if (isLight) ColorRecordNeutralContainer else ColorRecordColoredContainer,
+        animationSpec = tween(durationMillis = 260),
+        label = "RecordCardContainerColor"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (isLight) ColorRecordNeutralContent else ColorRecordColoredContent,
+        animationSpec = tween(durationMillis = 260),
+        label = "RecordCardContentColor"
+    )
 
     val view = LocalView.current
 
@@ -59,6 +109,7 @@ fun RecordCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("record_card_$exerciseName")
+            .semantics { this[RecordCardIsLightKey] = isLight }
             .clip(shape)
             .clickable(enabled = onCardClick != null) { 
                 com.nnoidea.fitnez2.ui.components.haptics.HapticEngine.performClick(view.context, scale = 0.4f)
@@ -90,53 +141,11 @@ fun RecordCard(
             }
 
             if (showLabels) {
-                Row(
-                    modifier = Modifier
-                        .padding(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = if (showTitle) 2.dp else 6.dp,
-                            bottom = 0.dp
-                        )
-                        .fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Spacer(modifier = Modifier.weight(1f))
-                    
-                    Row(
-                        modifier = Modifier.weight(3f),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = globalLocalization.labelSets,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = contentColor.copy(alpha = 0.85f)
-                            )
-                        }
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = globalLocalization.labelReps,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = contentColor.copy(alpha = 0.85f)
-                            )
-                        }
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = weightUnit,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = contentColor.copy(alpha = 0.85f)
-                            )
-                        }
-                    }
-                }
+                RecordCardHeaderLabels(
+                    showTitle = showTitle,
+                    weightUnit = weightUnit,
+                    contentColor = contentColor
+                )
             }
 
             Row(
@@ -149,24 +158,13 @@ fun RecordCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = showTimestamp && timestamp != null,
-                        enter = fadeIn(),
-                        exit = fadeOut()
-                    ) {
-                        Text(
-                            text = timestamp ?: "",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = contentColor.copy(alpha = 0.7f)
-                        )
-                    }
-                }
+                RecordCardTimestamp(
+                    timestamp = timestamp,
+                    visible = showTimestamp && timestamp != null,
+                    isNightOwlTimestamp = isNightOwlTimestamp,
+                    contentColor = contentColor,
+                    modifier = Modifier.weight(1f)
+                )
                 
                 SetsRepsWeightGroup(
                     sets = record.sets.toString(),
@@ -174,6 +172,7 @@ fun RecordCard(
                     weight = record.weight.toString(),
                     weightUnit = weightUnit,
                     showLabels = false,
+                    enabled = inputsEnabled,
                     unfocusedContainerColor = contentColor.copy(alpha = 0.12f),
                     unfocusedContentColor = contentColor,
                     focusedContainerColor = contentColor,
@@ -185,6 +184,87 @@ fun RecordCard(
                 )
             }
             
+        }
+    }
+}
+
+@Composable
+private fun RecordCardTimestamp(
+    timestamp: String?,
+    visible: Boolean,
+    isNightOwlTimestamp: Boolean,
+    contentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.CenterStart
+    ) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                if (isNightOwlTimestamp) {
+                    Icon(
+                        imageVector = Icons.Default.Bedtime,
+                        contentDescription = globalLocalization.labelNightMode,
+                        tint = contentColor.copy(alpha = 0.7f),
+                        modifier = Modifier
+                            .size(12.dp)
+                            .testTag("night_owl_timestamp_icon")
+                    )
+                }
+                Text(
+                    text = timestamp ?: "",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = contentColor.copy(alpha = 0.7f),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecordCardHeaderLabels(
+    showTitle: Boolean,
+    weightUnit: String,
+    contentColor: Color
+) {
+    Row(
+        modifier = Modifier
+            .padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = if (showTitle) 2.dp else 6.dp,
+                bottom = 0.dp
+            )
+            .fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Spacer(modifier = Modifier.weight(1f))
+        Row(
+            modifier = Modifier.weight(3f),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            listOf(globalLocalization.labelSets, globalLocalization.labelReps, weightUnit).forEach { label ->
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = contentColor.copy(alpha = 0.85f)
+                    )
+                }
+            }
         }
     }
 }

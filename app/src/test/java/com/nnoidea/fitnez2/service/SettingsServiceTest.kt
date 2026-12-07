@@ -88,4 +88,26 @@ class SettingsServiceTest {
         settingsService.setNightModeHour(12)
         assertEquals(12, settingsService.nightModeHourFlow.first())
     }
+
+    @Test
+    fun setAndGetDeveloperOptionsEnabled() = runBlocking {
+        assertEquals(false, settingsService.developerOptionsEnabledFlow.first())
+
+        settingsService.setDeveloperOptionsEnabled(true)
+        assertEquals(true, settingsService.developerOptionsEnabledFlow.first())
+
+        settingsService.setDeveloperOptionsEnabled(false)
+        assertEquals(false, settingsService.developerOptionsEnabledFlow.first())
+    }
+
+    @Test
+    fun autoBackupUri_defaultsToDocumentsFolderAndPersistsOffState() = runBlocking {
+        assertEquals(AutoBackupService.DEFAULT_DOCUMENTS_LOCATION, settingsService.autoBackupUriFlow.first())
+
+        settingsService.setAutoBackupUri(null)
+        assertEquals(null, settingsService.autoBackupUriFlow.first())
+
+        settingsService.setAutoBackupUri(AutoBackupService.DEFAULT_DOCUMENTS_LOCATION)
+        assertEquals(AutoBackupService.DEFAULT_DOCUMENTS_LOCATION, settingsService.autoBackupUriFlow.first())
+    }
 }

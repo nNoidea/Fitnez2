@@ -81,7 +81,9 @@ object TrStrings : EnStrings(
     override val labelImportFailed = "İçe Aktarma Başarısız"
 
     override val titleImportWarning = "Verilerin Üzerine Yazılsın Mı?"
-    override val msgImportWarning = "Bu işlem mevcut veritabanınızı kalıcı olarak silip yerine içe aktarılan verileri koyacaktır. Bu işlem geri alınamaz."
+    override val msgImportWarning = 
+        "Bu işlem mevcut veritabanınızı kalıcı olarak silip yerine içe aktarılan " +
+        "verileri koyacaktır. Bu işlem geri alınamaz."
     override val labelConfirm = "Onayla"
     override val labelDeveloperOptions = "Geliştirici Seçenekleri"
     override val unitKg = "kg"
@@ -95,7 +97,9 @@ object TrStrings : EnStrings(
     override val devRunStressTest = "Stres Testi Çalıştır"
     override val devStressTestDescription = "DB'yi Sil & 1M Kayıt Ekle"
     override val devStressTestConfirmTitle = "Stres Testi Çalıştırılsın Mı?"
-    override val devStressTestConfirmMessage = "⚠️ UYARI: Bu işlem mevcut tüm verileri (egzersizler ve kayıtlar) kalıcı olarak SİLECEK ve yerine ~1 milyon rastgele kayıt (2000-2025) ekleyecektir.\n\nBu işlem bir dakika sürebilir."
+    override val devStressTestConfirmMessage = 
+        "⚠️ UYARI: Bu işlem mevcut tüm verileri (egzersizler ve kayıtlar) kalıcı olarak SİLECEK ve yerine ~1 milyon " +
+        "rastgele kayıt (2000-2025) ekleyecektir.\n\nBu işlem bir dakika sürebilir."
     override val devWipeAndGenerate = "Sil ve Oluştur"
     override val devGeneratingData = "Veri Oluşturuluyor..."
     override val devHapticsTest = "Dokunsal Test"
@@ -132,4 +136,41 @@ object TrStrings : EnStrings(
     override val labelInAppFont = "Uygulama İçi Yazı Tipi"
     override val labelFontSystemDefault = "Sistem Varsayılanı"
     override val labelFontGoogleSansFlexRounded = "Google Sans Flex Oval"
+
+    // Auto-Backup
+    override val labelAutoBackup = "Otomatik yedekleme"
+    override val labelAutoBackupOff = "Kapalı"
+    override val labelAutoBackupEnabled = "Otomatik yedekleme etkinleştirildi"
+    override val labelAutoBackupDisabled = "Otomatik yedekleme kapatıldı"
+    override val labelAutoBackupFailed = "Otomatik yedekleme başarısız"
+    override val labelAutoBackupFolderError = "Klasör erişimi kaybedildi — yeniden seçmek için dokunun"
+    override val labelChangeFolder = "Değiştir"
+    override val labelTurnOff = "Kapat"
+    override val msgAutoBackupDescription =
+        "Veritabanındaki her değişiklikten sonra veriler doğrudan güncellenir, merak etmeyin."
+    override fun labelAutoBackupFolder(folderName: String): String = "Mevcut konum: $folderName"
+    override fun labelAutoBackupLastSaved(time: String): String = "Son kayıt: $time"
+
+    override val labelTutorialHelp = "Yardım"
+    override val labelGotIt = "Anladım"
+    override val labelResetTutorials = "İpuçlarını sıfırla"
+    override val labelTutorialsReset = "İpuçları sıfırlandı"
+    override val titleTimelineTutorial = "Hızlı ipuçları"
+    override val tutorialTimelineTapHint = "Setleri açmak ve saatleri görmek için bir karta dokunun"
+    override val tutorialTimelineSwipeHint = "Silmek için herhangi bir kartı sola kaydırın"
+    override val titleExercisePickerTutorial = "Egzersiz yönetimi"
+    override val tutorialExerciseHoldHint =
+        "Düzenlemek veya silmek için egzersiz ya da antrenmana basılı tutun"
+    override val devHideDeveloperOptions = "Geliştirici Seçeneklerini Gizle"
+    override fun labelDeveloperOptionsStepsAway(steps: Int) = "Geliştirici Seçenekleri için $steps dokunuş kaldı"
+    override val labelDeveloperOptionsEnabled = "Geliştirici seçenekleri etkinleştirildi"
+    override val labelDeveloperOptionsAlreadyEnabled = "Geliştirici seçenekleri zaten etkin"
+    override val labelDeveloperOptionsHidden = "Geliştirici seçenekleri gizlendi"
+    override val titleWorkoutTutorial = "Antrenman oluşturma"
+    override val tutorialWorkoutIntro =
+        "Antrenman, ana ekrandan tek seferde kaydedebileceğin yeniden kullanılabilir bir egzersiz rutinidir."
+    override val tutorialWorkoutReorderHint = "Herhangi bir karta basılı tutup sürükleyerek sırasını değiştirin"
+    override val tutorialSampleSquat = "Squat"
+    override val tutorialSampleBenchPress = "Bench Press"
+    override val tutorialSamplePullUp = "Barfiks"
 }

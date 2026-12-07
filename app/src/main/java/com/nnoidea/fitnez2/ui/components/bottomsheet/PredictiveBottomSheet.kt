@@ -1,6 +1,7 @@
 package com.nnoidea.fitnez2.ui.components.bottomsheet
 
 import androidx.activity.compose.PredictiveBackHandler
+import kotlinx.coroutines.CancellationException
 import com.nnoidea.fitnez2.ui.components.dialog.DialogDefaults
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,8 +32,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.nnoidea.fitnez2.ui.common.GlobalUiState
 import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -46,6 +49,8 @@ import androidx.compose.ui.geometry.Offset
 
 const val BUTTONHEIGHT = 45
 const val PREDICTIVE_BOTTOM_SHEET_PEEK_HEIGHT_DP = 2 * BUTTONHEIGHT + 70 - 15
+const val PREDICTIVE_BOTTOM_SHEET_COMPACT_PEEK_HEIGHT_DP =
+    PREDICTIVE_BOTTOM_SHEET_PEEK_HEIGHT_DP - (BUTTONHEIGHT + 12)
 
 /**
  * Generic, reusable Predictive Bottom Sheet animation shell.
@@ -68,7 +73,6 @@ const val PREDICTIVE_BOTTOM_SHEET_PEEK_HEIGHT_DP = 2 * BUTTONHEIGHT + 70 - 15
  * }
  * ```
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PredictiveBottomSheet(
     state: PredictiveBottomSheetState,
@@ -86,29 +90,10 @@ fun PredictiveBottomSheet(
         val expandedHeight = with(density) { constraints.maxHeight.toDp() } - topPadding
 
         val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-        // Sync global UI state for snackbar positioning
-        LaunchedEffect(state.isExpanded, globalUiState.isBottomSheetHidden, globalUiState.isScrollToTopButtonVisible, navBarPadding) {
-            val buttonOffset = if (globalUiState.isScrollToTopButtonVisible) 80.dp else 0.dp
-            
-            globalUiState.snackbarBottomInset = if (globalUiState.isBottomSheetHidden) {
-                navBarPadding + 80.dp // 24.dp padding + 56.dp button height
-            } else if (state.isExpanded) {
-                navBarPadding + buttonOffset
-            } else {
-                PREDICTIVE_BOTTOM_SHEET_PEEK_HEIGHT_DP.dp + navBarPadding + buttonOffset
-            }
-            
-            if (state.isExpanded && globalUiState.isBottomSheetHidden) {
-                globalUiState.isBottomSheetHidden = false
-            }
-        }
-        val hideOffsetPx by androidx.compose.animation.core.animateFloatAsState(
-            targetValue = if (globalUiState.isBottomSheetHidden && !state.isExpanded) {
-                with(density) { (PREDICTIVE_BOTTOM_SHEET_PEEK_HEIGHT_DP.dp + navBarPadding).toPx() }
-            } else 0f,
-            animationSpec = androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-            label = "hideOffsetAnim"
+        val extraVerticalShiftPx = rememberBottomSheetVerticalShiftPx(
+            state = state,
+            globalUiState = globalUiState,
+            navBarPadding = navBarPadding
         )
 
         // Predictive Back Handler
@@ -116,7 +101,7 @@ fun PredictiveBottomSheet(
             try {
                 progress.collect { state.onPredictiveBackProgress(it.progress) }
                 scope.launch { state.onPredictiveBackCommit() }
-            } catch (e: Exception) {
+            } catch (_: CancellationException) {
                 state.onPredictiveBackCancel()
             }
         }
@@ -139,7 +124,8 @@ fun PredictiveBottomSheet(
                 .align(Alignment.TopStart)
                 .height(sheetTotalHeight)
                 .fillMaxWidth()
-                .offset { IntOffset(0, (state.offsetY.value + topPaddingPx + hideOffsetPx).roundToInt()) }
+                .offset { IntOffset(0, (state.offsetY.value + topPaddingPx + extraVerticalShiftPx).roundToInt()) }
+                .testTag("predictive_bottom_sheet_surface")
                 .graphicsLayer {
                     if (state.predictiveProgress > 0f) {
                         val p = state.predictiveProgress
@@ -195,6 +181,61 @@ fun PredictiveBottomSheet(
     }
 }
 
+@Composable
+private fun rememberBottomSheetVerticalShiftPx(
+    state: PredictiveBottomSheetState,
+    globalUiState: GlobalUiState,
+    navBarPadding: Dp
+): Float {
+    val density = LocalDensity.current
+    val effectivePeekHeightDp = state.currentPeekHeightDp.dp
+
+    LaunchedEffect(
+        state.isExpanded,
+        globalUiState.isBottomSheetHidden,
+        globalUiState.isScrollToTopButtonVisible,
+        navBarPadding,
+        effectivePeekHeightDp
+    ) {
+        val buttonOffset = if (globalUiState.isScrollToTopButtonVisible) 80.dp else 0.dp
+        globalUiState.snackbarBottomInset = when {
+            globalUiState.isBottomSheetHidden -> navBarPadding + 80.dp
+            state.isExpanded -> navBarPadding + buttonOffset
+            else -> effectivePeekHeightDp + navBarPadding + buttonOffset
+        }
+        if (state.isExpanded && globalUiState.isBottomSheetHidden) {
+            globalUiState.isBottomSheetHidden = false
+        }
+    }
+
+    val compactShiftFraction by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (state.isCompactPeek) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.spring(
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+        ),
+        label = "compactPeekAnim"
+    )
+    val collapseProgress = ((state.offsetY.value - state.minOffset) /
+        (state.maxOffset - state.minOffset).coerceAtLeast(1f)).coerceIn(0f, 1f)
+    val compactPeekDeltaPx = with(density) {
+        (PREDICTIVE_BOTTOM_SHEET_PEEK_HEIGHT_DP - PREDICTIVE_BOTTOM_SHEET_COMPACT_PEEK_HEIGHT_DP).dp.toPx()
+    }
+    val compactShiftPx = compactPeekDeltaPx * compactShiftFraction * collapseProgress
+
+    val hideOffsetPx by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (globalUiState.isBottomSheetHidden && !state.isExpanded) {
+            with(density) { (effectivePeekHeightDp + navBarPadding).toPx() }
+        } else 0f,
+        animationSpec = androidx.compose.animation.core.spring(
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+        ),
+        label = "hideOffsetAnim"
+    )
+    return compactShiftPx + hideOffsetPx
+}
+
+// ponytail: uses composed to read FocusManager & GlobalUiState; upgrade path is a CompositionLocalConsumerModifierNode.
+@Suppress("ModifierComposed")
 fun Modifier.autoHideBottomSheet(enable: Boolean = true): Modifier = composed {
     val focusManager = LocalFocusManager.current
     val globalUiState = LocalGlobalUiState.current
@@ -205,14 +246,26 @@ fun Modifier.autoHideBottomSheet(enable: Boolean = true): Modifier = composed {
                 focusManager.clearFocus()
 
                 if (enable && source == NestedScrollSource.UserInput) {
-                    val delta = available.y
-                    if (delta < -2f && !globalUiState.isBottomSheetHidden) {
-                        globalUiState.isBottomSheetHidden = true
-                    } else if (delta > 2f && globalUiState.isBottomSheetHidden) {
+                    if (available.y > 2f && globalUiState.isBottomSheetHidden) {
                         globalUiState.isBottomSheetHidden = false
                     }
                 }
 
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (enable && source == NestedScrollSource.UserInput) {
+                    if (consumed.y < -2f && !globalUiState.isBottomSheetHidden) {
+                        globalUiState.isBottomSheetHidden = true
+                    } else if (consumed.y > 2f && globalUiState.isBottomSheetHidden) {
+                        globalUiState.isBottomSheetHidden = false
+                    }
+                }
                 return Offset.Zero
             }
         }

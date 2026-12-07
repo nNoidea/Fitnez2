@@ -3,9 +3,12 @@ package com.nnoidea.fitnez2.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -80,7 +83,7 @@ class SettingsRepository(private val context: Context) {
     private val FONT_MODE_KEY = stringPreferencesKey("in_app_font")
 
     val fontModeFlow: Flow<String> = context.dataStore.data
-        .map { preferences -> preferences[FONT_MODE_KEY] ?: "rounded" }
+        .map { preferences -> preferences[FONT_MODE_KEY] ?: com.nnoidea.fitnez2.core.FontMode.ROUNDED }
 
     suspend fun setFontMode(mode: String) {
         context.dataStore.edit { it[FONT_MODE_KEY] = mode }
@@ -111,5 +114,85 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setNightModeHour(hour: Int) {
         context.dataStore.edit { it[NIGHT_MODE_HOUR_KEY] = hour }
+    }
+
+    private val AUTO_BACKUP_URI_KEY = stringPreferencesKey("auto_backup_uri")
+    private val AUTO_BACKUP_LAST_TIME_KEY = longPreferencesKey("auto_backup_last_time")
+    private val AUTO_BACKUP_LAST_ERROR_KEY = stringPreferencesKey("auto_backup_last_error")
+
+    val autoBackupUriFlow: Flow<String?> = context.dataStore.data
+        .map { preferences ->
+            when (val stored = preferences[AUTO_BACKUP_URI_KEY]) {
+                null -> DEFAULT_AUTO_BACKUP_LOCATION
+                AUTO_BACKUP_DISABLED_SENTINEL -> null
+                else -> stored
+            }
+        }
+
+    val autoBackupLastTimeFlow: Flow<Long?> = context.dataStore.data
+        .map { preferences -> preferences[AUTO_BACKUP_LAST_TIME_KEY] }
+
+    val autoBackupLastErrorFlow: Flow<String?> = context.dataStore.data
+        .map { preferences -> preferences[AUTO_BACKUP_LAST_ERROR_KEY] }
+
+    suspend fun setAutoBackupUri(uri: String?) {
+        context.dataStore.edit { preferences ->
+            preferences[AUTO_BACKUP_URI_KEY] = uri ?: AUTO_BACKUP_DISABLED_SENTINEL
+        }
+    }
+
+    suspend fun setAutoBackupLastTime(epochMillis: Long?) {
+        context.dataStore.edit { preferences ->
+            if (epochMillis == null) {
+                preferences.remove(AUTO_BACKUP_LAST_TIME_KEY)
+            } else {
+                preferences[AUTO_BACKUP_LAST_TIME_KEY] = epochMillis
+            }
+        }
+    }
+
+    suspend fun setAutoBackupLastError(error: String?) {
+        context.dataStore.edit { preferences ->
+            if (error == null) {
+                preferences.remove(AUTO_BACKUP_LAST_ERROR_KEY)
+            } else {
+                preferences[AUTO_BACKUP_LAST_ERROR_KEY] = error
+            }
+        }
+    }
+
+    private val DISMISSED_TUTORIALS_KEY = stringSetPreferencesKey("dismissed_tutorials")
+
+    val dismissedTutorialsFlow: Flow<Set<String>> = context.dataStore.data
+        .map { preferences -> preferences[DISMISSED_TUTORIALS_KEY] ?: emptySet() }
+
+    suspend fun dismissTutorial(id: String) {
+        context.dataStore.edit { preferences ->
+            val current = preferences[DISMISSED_TUTORIALS_KEY] ?: emptySet()
+            preferences[DISMISSED_TUTORIALS_KEY] = current + id
+        }
+    }
+
+    suspend fun resetTutorials() {
+        context.dataStore.edit { preferences ->
+            preferences.remove(DISMISSED_TUTORIALS_KEY)
+        }
+    }
+
+    private val DEVELOPER_OPTIONS_ENABLED_KEY = booleanPreferencesKey("developer_options_enabled")
+
+    val developerOptionsEnabledFlow: Flow<Boolean> = context.dataStore.data
+        .map { preferences -> preferences[DEVELOPER_OPTIONS_ENABLED_KEY] ?: false }
+
+    suspend fun setDeveloperOptionsEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[DEVELOPER_OPTIONS_ENABLED_KEY] = enabled
+        }
+    }
+
+    companion object {
+        const val DEFAULT_AUTO_BACKUP_RELATIVE_DIR = "Documents/Fitnez2"
+        const val DEFAULT_AUTO_BACKUP_LOCATION = "mediastore:$DEFAULT_AUTO_BACKUP_RELATIVE_DIR"
+        const val AUTO_BACKUP_DISABLED_SENTINEL = "off"
     }
 }
