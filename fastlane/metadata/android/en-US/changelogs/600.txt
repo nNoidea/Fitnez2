@@ -1,4 +1,4 @@
-- Add and edit past workouts directly from the calendar or timeline.
+- Long-press a past date on the calendar to open that day in the timeline, where you can add or edit workouts.
 - Drag and reorder records between days, change timestamps and move entire workout days.
 - Enjoy smoother scrolling and more reliable workout history, even with thousands of records.
 - Improved haptic feedback using Android's native system.
