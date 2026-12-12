@@ -1,11 +1,8 @@
 package com.nnoidea.fitnez2.ui.components.recordlist
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import com.nnoidea.fitnez2.core.TimeUtils
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,8 +16,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,19 +26,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.nnoidea.fitnez2.core.localization.globalLocalization
+import com.nnoidea.fitnez2.core.TimeUtils
 import com.nnoidea.fitnez2.data.entities.Record
+import com.nnoidea.fitnez2.data.models.RecordWithExercise
 import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
 import com.nnoidea.fitnez2.ui.components.ReorderableItemBox
 import com.nnoidea.fitnez2.ui.components.ReorderableListState
 import com.nnoidea.fitnez2.ui.components.bottomsheet.autoHideBottomSheet
 import com.nnoidea.fitnez2.ui.components.rememberReorderableListState
 import com.nnoidea.fitnez2.ui.components.reorderableListContainer
+import java.time.LocalDate
 
 private const val REORDER_ROW_KEY_PREFIX = "reorder_row_"
 
@@ -63,33 +61,63 @@ fun RecordListContent(
     onUpdateRequest: ((Record) -> Unit)?,
     onDeleteRequest: ((Record) -> Unit)?,
     onDeleteGroupRequest: ((List<Record>) -> Unit)?,
-    onReorderRequest: ((fromIndex: Int, toIndex: Int) -> Unit)? = null
+    onReorderRequest: ((fromIndex: Int, toIndex: Int) -> Unit)? = null,
+    editingDay: LocalDate? = null,
+    onDateHeaderLongPress: ((LocalDate) -> Unit)? = null,
+    onTimestampLongPress: ((List<Record>) -> Unit)? = null,
+    onTimelineDrop: ((TimelineDropResult) -> Unit)? = null
 ) {
+    val rolloverHour = LocalGlobalUiState.current.nightModeHour
     val firstGroupIndex = remember(items) {
         items.indexOfFirst { it is RecordDisplayItem.RecordGroup }
+    }
+    val editingDayFirstGroupIndex = remember(items, editingDay, rolloverHour) {
+        findFirstGroupIndexForDay(items, editingDay, rolloverHour)
     }
     var frozenLightByRecordId by remember { mutableStateOf<Map<String, Boolean>?>(null) }
     val flattenedRows = remember(items, onReorderRequest != null) {
         if (onReorderRequest != null) flattenRecordGroups(items) else emptyList()
     }
-    val latestRows by rememberUpdatedState(flattenedRows)
     val reorderState = if (onReorderRequest != null) {
-        rememberReorderableListState(
-            lazyListState = listState,
-            headerItemCount = 1,
-            isDraggableKey = remember { { key -> key is String && key.startsWith(REORDER_ROW_KEY_PREFIX) } },
-            onMove = onReorderRequest,
-            onDragStart = { frozenLightByRecordId = snapshotRowLightFlags(latestRows) },
-            onDragEnd = { frozenLightByRecordId = null }
+        rememberWorkoutReorderState(
+            listState = listState,
+            flattenedRows = flattenedRows,
+            onReorderRequest = onReorderRequest,
+            onFrozenLightChanged = { frozenLightByRecordId = it }
         )
     } else {
         null
     }
 
+    val timelineController = if (onReorderRequest == null && onTimelineDrop != null) {
+        rememberTimelineDragController(
+            items = items,
+            listState = listState,
+            showHeaders = showHeaders,
+            showCollapse = showCollapse,
+            editingDay = editingDay,
+            expandedRecordIds = expandedRecordIds,
+            onTimelineDrop = onTimelineDrop
+        )
+    } else {
+        null
+    }
+
+    val longPressTimeoutMs = LocalViewConfiguration.current.longPressTimeoutMillis
+    val containerDragModifier = when {
+        reorderState != null -> Modifier.reorderableListContainer(reorderState)
+        timelineController != null -> Modifier.reorderableListContainer(
+            state = timelineController.reorderState,
+            longPressTimeoutMs = longPressTimeoutMs,
+            isGestureSuppressed = timelineController.isTimestampTouchActive
+        )
+        else -> Modifier
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .then(if (reorderState != null) Modifier.reorderableListContainer(reorderState) else Modifier)
+            .then(containerDragModifier)
             .autoHideBottomSheet(enableAutoHide),
         state = listState,
         contentPadding = PaddingValues(bottom = 80.dp + extraBottomPadding)
@@ -103,33 +131,94 @@ fun RecordListContent(
             )
         }
 
-        if (reorderState != null) {
-            reorderableRecordRows(
-                rows = flattenedRows,
-                frozenLightByRecordId = frozenLightByRecordId,
-                reorderState = reorderState,
-                weightUnit = weightUnit,
-                showSwipe = showSwipe,
-                onUpdateRequest = onUpdateRequest,
-                onDeleteRequest = onDeleteRequest
-            )
-        } else {
-            standardRecordItems(
-                items = items,
-                firstGroupIndex = firstGroupIndex,
-                showHeaders = showHeaders,
-                showCollapse = showCollapse,
-                showSwipe = showSwipe,
-                weightUnit = weightUnit,
-                expandedRecordIds = expandedRecordIds,
-                timestampTokens = timestampTokens,
-                onShowTimestamp = onShowTimestamp,
-                onUpdateRequest = onUpdateRequest,
-                onDeleteRequest = onDeleteRequest,
-                onDeleteGroupRequest = onDeleteGroupRequest
-            )
+        when {
+            reorderState != null -> {
+                reorderableRecordRows(
+                    rows = flattenedRows,
+                    frozenLightByRecordId = frozenLightByRecordId,
+                    reorderState = reorderState,
+                    weightUnit = weightUnit,
+                    showSwipe = showSwipe,
+                    onUpdateRequest = onUpdateRequest,
+                    onDeleteRequest = onDeleteRequest
+                )
+            }
+            timelineController != null -> {
+                timelineDraggableItems(
+                    controller = timelineController,
+                    weightUnit = weightUnit,
+                    showCollapse = showCollapse,
+                    showSwipe = showSwipe,
+                    editingDay = editingDay,
+                    expandedRecordIds = expandedRecordIds,
+                    timestampTokens = timestampTokens,
+                    onShowTimestamp = onShowTimestamp,
+                    onUpdateRequest = onUpdateRequest,
+                    onDeleteRequest = onDeleteRequest,
+                    onDeleteGroupRequest = onDeleteGroupRequest,
+                    onDateHeaderLongPress = onDateHeaderLongPress,
+                    onTimestampLongPress = onTimestampLongPress
+                )
+            }
+            else -> {
+                standardRecordItems(
+                    items = items,
+                    firstGroupIndex = firstGroupIndex,
+                    editingDayFirstGroupIndex = editingDayFirstGroupIndex,
+                    showHeaders = showHeaders,
+                    showCollapse = showCollapse,
+                    showSwipe = showSwipe,
+                    weightUnit = weightUnit,
+                    editingDay = editingDay,
+                    expandedRecordIds = expandedRecordIds,
+                    timestampTokens = timestampTokens,
+                    onShowTimestamp = onShowTimestamp,
+                    onUpdateRequest = onUpdateRequest,
+                    onDeleteRequest = onDeleteRequest,
+                    onDeleteGroupRequest = onDeleteGroupRequest,
+                    onDateHeaderLongPress = onDateHeaderLongPress,
+                    onTimestampLongPress = onTimestampLongPress
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun rememberWorkoutReorderState(
+    listState: LazyListState,
+    flattenedRows: List<FlattenedRecordRow>,
+    onReorderRequest: (fromIndex: Int, toIndex: Int) -> Unit,
+    onFrozenLightChanged: (Map<String, Boolean>?) -> Unit
+): ReorderableListState {
+    val globalUiState = LocalGlobalUiState.current
+    val latestRows by rememberUpdatedState(flattenedRows)
+    var bottomSheetHiddenBeforeReorder by remember { mutableStateOf<Boolean?>(null) }
+    DisposableEffect(globalUiState) {
+        onDispose {
+            bottomSheetHiddenBeforeReorder?.let { globalUiState.isBottomSheetHidden = it }
+            bottomSheetHiddenBeforeReorder = null
+            globalUiState.isDragReorderActive = false
+        }
+    }
+    return rememberReorderableListState(
+        lazyListState = listState,
+        headerItemCount = 1,
+        isDraggableKey = remember { { key -> key is String && key.startsWith(REORDER_ROW_KEY_PREFIX) } },
+        onMove = onReorderRequest,
+        onDragStart = {
+            bottomSheetHiddenBeforeReorder = globalUiState.isBottomSheetHidden
+            globalUiState.isBottomSheetHidden = true
+            globalUiState.isDragReorderActive = true
+            onFrozenLightChanged(snapshotRowLightFlags(latestRows))
+        },
+        onDragEnd = {
+            bottomSheetHiddenBeforeReorder?.let { globalUiState.isBottomSheetHidden = it }
+            bottomSheetHiddenBeforeReorder = null
+            globalUiState.isDragReorderActive = false
+            onFrozenLightChanged(null)
+        }
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -148,8 +237,10 @@ private fun LazyListScope.reorderableRecordRows(
         contentType = { "record_row" }
     ) { row ->
         ReorderableRecordRow(
-            row = row,
-            frozenLightByRecordId = frozenLightByRecordId,
+            recordItem = row.recordItem,
+            prevSame = row.groupIndex > 0,
+            nextSame = row.groupIndex < row.lastIndex,
+            isLight = resolveRowIsLight(row, frozenLightByRecordId),
             rowKey = "$REORDER_ROW_KEY_PREFIX${row.recordItem.record.id}",
             reorderState = reorderState,
             weightUnit = weightUnit,
@@ -162,30 +253,36 @@ private fun LazyListScope.reorderableRecordRows(
 }
 
 @Composable
-private fun ReorderableRecordRow(
-    row: FlattenedRecordRow,
-    frozenLightByRecordId: Map<String, Boolean>?,
+internal fun ReorderableRecordRow(
+    recordItem: RecordWithExercise,
+    prevSame: Boolean,
+    nextSame: Boolean,
+    isLight: Boolean,
     rowKey: String,
     reorderState: ReorderableListState,
     weightUnit: String,
     showSwipe: Boolean,
     onUpdateRequest: ((Record) -> Unit)?,
     onDeleteRequest: ((Record) -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showLabels: Boolean = false,
+    showTimestamp: Boolean = false,
+    onCardClick: (() -> Unit)? = null,
+    onTimestampLongPress: (() -> Unit)? = null,
+    onTimestampTouchActive: ((Boolean) -> Unit)? = null
 ) {
     val isDragging = reorderState.draggingKey == rowKey
-    val isFirstInGroup = row.groupIndex == 0
-    val isLastInGroup = row.groupIndex == row.lastIndex
-    val displayIsLight = resolveRowIsLight(row, frozenLightByRecordId)
+    val date = recordItem.record.date
+    val rolloverHour = LocalGlobalUiState.current.nightModeHour
     val cardPadding = PaddingValues(
         start = 16.dp,
         end = 16.dp,
-        top = if (row.groupIndex > 0) 1.dp else 2.dp,
-        bottom = if (row.groupIndex < row.lastIndex) 1.dp else 2.dp
+        top = if (prevSame) 1.dp else 2.dp,
+        bottom = if (nextSame) 1.dp else 2.dp
     )
     val shape = rememberAnimatedRecordCardShape(
-        prevSame = !isFirstInGroup,
-        nextSame = !isLastInGroup,
+        prevSame = prevSame,
+        nextSame = nextSame,
         isLifted = isDragging
     )
 
@@ -198,20 +295,23 @@ private fun ReorderableRecordRow(
     ) {
         MaybeSwipeContainer(
             enabled = showSwipe,
-            onDelete = { onDeleteRequest?.invoke(row.recordItem.record) },
+            onDelete = { onDeleteRequest?.invoke(recordItem.record) },
             modifier = Modifier.fillMaxWidth()
         ) {
             RecordCard(
-                recordItem = row.recordItem,
-                timestamp = null,
-                showTimestamp = false,
-                isLight = displayIsLight,
-                showTitle = isFirstInGroup,
+                recordItem = recordItem,
+                timestamp = remember(date) { TimeUtils.formatTime(date) },
+                showTimestamp = showTimestamp,
+                isNightOwlTimestamp = remember(date, rolloverHour) { TimeUtils.isNightOwlRollover(date, rolloverHour) },
+                isLight = isLight,
+                showTitle = !prevSame,
                 weightUnit = weightUnit,
                 shape = shape,
-                showLabels = false,
+                showLabels = showLabels,
                 inputsEnabled = !isDragging && reorderState.settlingKey != rowKey,
-                onCardClick = null,
+                onCardClick = onCardClick,
+                onTimestampLongPress = onTimestampLongPress,
+                onTimestampTouchActive = onTimestampTouchActive,
                 onUpdateRequest = onUpdateRequest
             )
         }
@@ -222,16 +322,20 @@ private fun ReorderableRecordRow(
 private fun LazyListScope.standardRecordItems(
     items: List<RecordDisplayItem>,
     firstGroupIndex: Int,
+    editingDayFirstGroupIndex: Int,
     showHeaders: Boolean,
     showCollapse: Boolean,
     showSwipe: Boolean,
     weightUnit: String,
+    editingDay: LocalDate?,
     expandedRecordIds: SnapshotStateMap<String, Boolean>,
     timestampTokens: SnapshotStateMap<String, Long>,
     onShowTimestamp: (String) -> Unit,
     onUpdateRequest: ((Record) -> Unit)?,
     onDeleteRequest: ((Record) -> Unit)?,
-    onDeleteGroupRequest: ((List<Record>) -> Unit)?
+    onDeleteGroupRequest: ((List<Record>) -> Unit)?,
+    onDateHeaderLongPress: ((LocalDate) -> Unit)?,
+    onTimestampLongPress: ((List<Record>) -> Unit)?
 ) {
     itemsIndexed(
         items = items,
@@ -255,6 +359,10 @@ private fun LazyListScope.standardRecordItems(
                 if (showHeaders) {
                     RecordDateHeader(
                         date = item.date,
+                        workoutDate = item.workoutDate,
+                        isPlaceholder = item.isPlaceholder,
+                        isEditing = editingDay == item.workoutDate,
+                        onLongPress = onDateHeaderLongPress?.let { cb -> { cb(item.workoutDate) } },
                         modifier = Modifier.animateItem()
                     )
                 }
@@ -263,7 +371,8 @@ private fun LazyListScope.standardRecordItems(
                 LoadingMoreIndicator(modifier = Modifier.animateItem())
             }
             is RecordDisplayItem.RecordGroup -> {
-                val isTopGroup = index == firstGroupIndex
+                val isTopGroup = index == firstGroupIndex ||
+                    (editingDayFirstGroupIndex >= 0 && index == editingDayFirstGroupIndex)
                 val prevRenderItem = if (index > 0) items[index - 1] else null
 
                 RecordListGroupCard(
@@ -281,6 +390,7 @@ private fun LazyListScope.standardRecordItems(
                     onDeleteRequest = onDeleteRequest,
                     onDeleteGroupRequest = onDeleteGroupRequest,
                     prevRenderItem = prevRenderItem,
+                    onTimestampLongPress = onTimestampLongPress,
                     modifier = Modifier.animateItem()
                 )
             }
@@ -289,7 +399,7 @@ private fun LazyListScope.standardRecordItems(
 }
 
 @Composable
-private fun LoadingMoreIndicator(modifier: Modifier = Modifier) {
+internal fun LoadingMoreIndicator(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -299,65 +409,6 @@ private fun LoadingMoreIndicator(modifier: Modifier = Modifier) {
         CircularWavyProgressIndicator(
             modifier = Modifier.size(32.dp),
             color = MaterialTheme.colorScheme.primary
-        )
-    }
-}
-
-@Composable
-private fun RecordDateHeader(
-    date: Long,
-    modifier: Modifier = Modifier
-) {
-    val globalUiState = LocalGlobalUiState.current
-    val currentLocale = globalLocalization.appLocale
-    val rolloverHour = globalUiState.nightModeHour
-    val isToday = remember(date, globalUiState.midnightTransitionTimestamp, rolloverHour) {
-        TimeUtils.isToday(date, rolloverHour)
-    }
-    val isYesterday = remember(date, globalUiState.midnightTransitionTimestamp, rolloverHour) {
-        TimeUtils.isYesterday(date, rolloverHour)
-    }
-
-    val displayDateMillis = remember(date, rolloverHour) {
-        TimeUtils.getWorkoutEpochMillis(date, rolloverHour)
-    }
-
-    val dateString = remember(displayDateMillis, currentLocale) {
-        globalLocalization.formatDateShort(displayDateMillis)
-    }
-
-    val dayName = remember(displayDateMillis, currentLocale, isToday, isYesterday) {
-        if (isToday) globalLocalization.labelToday
-        else if (isYesterday) globalLocalization.labelYesterday
-        else globalLocalization.formatDayName(displayDateMillis)
-    }
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = dayName,
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            ),
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = dateString,
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            ),
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
     }
 }

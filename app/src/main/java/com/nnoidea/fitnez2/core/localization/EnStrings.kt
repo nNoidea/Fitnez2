@@ -186,7 +186,9 @@ sealed class EnStrings(
 
     // Contextual Tutorials
     open val labelTutorialHelp: String = "Help"
-    open val labelGotIt: String = "Got it"
+    open val labelTutorialNew: String = "New"
+    open val labelOk: String = "OK"
+    open val labelHide: String = "Hide"
     open val labelResetTutorials: String = "Reset tutorials"
     open val labelTutorialsReset: String = "Tutorials reset"
     open val titleTimelineTutorial: String = "Quick tips"
@@ -209,6 +211,32 @@ sealed class EnStrings(
     open val labelDeveloperOptionsEnabled: String = "Developer options enabled"
     open val labelDeveloperOptionsAlreadyEnabled: String = "Developer options are already enabled"
     open val labelDeveloperOptionsHidden: String = "Developer options hidden"
+
+    // Past Workout Editing & Timestamp Picker
+    open fun titleMoveSetsTo(count: Int): String =
+        if (count == 1) "Move 1 set to" else "Move $count sets to"
+    open val titleMoveDay: String = "Move Day"
+    open val labelExtendFrom: String = "Extend from:"
+    open val labelPlaceAtTop: String = "Top"
+    open val labelPlaceAtBottom: String = "Bottom"
+    open val errorCannotExtendSameDay: String = "Can't extend the same day"
+    open val errorFutureTimestamp: String = "Cannot set a date or time in the future"
+    open val errorDailyRecordLimitReached: String = "Daily record limit reached"
+    open val labelDone: String = "Done"
+    open val labelPreviousDay: String = "Previous day"
+    open val labelNextDay: String = "Next day"
+    open val titleMonthlyTutorial: String = "Monthly calendar"
+    open val tutorialMonthlyTapHint: String = "Tap any logged day to jump there in the timeline"
+    open val tutorialMonthlyHoldHint: String = "Press and hold any past or current day to add or edit records"
+    open val tutorialTimelineDragHint: String = "Press and hold a card to reorder or move it to nearby days"
+    open val tutorialTimelineDateHeaderHint: String = "Press and hold a date header to log exercises to that day"
+    open val tutorialTimelineMoveDayHint: String = "Press and hold an active date header again to move the whole day"
+    open val tutorialTimelineTimestampHint: String =
+        "Tap a card to reveal its time, then press and hold the time to change its date"
+    open val tutorialGraphWeightHint: String = "Heaviest single weight lifted in each session."
+    open val tutorialGraphVolumeHint: String = "Total weight lifted in a session (sets × reps × weight)."
+    open val tutorialGraphOneRmHint: String =
+        "Estimated 1-rep max strength from your best set, with a small bonus for extra sets."
 }
 
 /**

@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.AbsoluteAlignment
@@ -25,9 +26,12 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -36,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.nnoidea.fitnez2.core.TutorialId
+import com.nnoidea.fitnez2.core.TutorialStep
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.ui.components.SwipeHapticsConfig
 import com.nnoidea.fitnez2.ui.components.dialog.DialogDefaults
@@ -55,11 +60,23 @@ fun TimelineTutorialButton(modifier: Modifier = Modifier) {
         title = globalLocalization.titleTimelineTutorial,
         modifier = modifier
     ) {
-        TutorialStepSection(caption = globalLocalization.tutorialTimelineTapHint) {
+        TutorialStepSection(TutorialStep.UNFOLD, globalLocalization.tutorialTimelineTapHint) {
             TapToUnfoldVisualDemo()
         }
-        TutorialStepSection(caption = globalLocalization.tutorialTimelineSwipeHint) {
+        TutorialStepSection(TutorialStep.DELETE, globalLocalization.tutorialTimelineSwipeHint) {
             SwipeToDeleteVisualDemo()
+        }
+        TutorialStepSection(TutorialStep.DRAG, globalLocalization.tutorialTimelineDragHint) {
+            TimelineDragAcrossDaysVisualDemo()
+        }
+        TutorialStepSection(TutorialStep.DATE_HEADER, globalLocalization.tutorialTimelineDateHeaderHint) {
+            TimelineDateHeaderVisualDemo()
+        }
+        TutorialStepSection(TutorialStep.MOVE_DAY, globalLocalization.tutorialTimelineMoveDayHint) {
+            TimelineMoveDayVisualDemo()
+        }
+        TutorialStepSection(TutorialStep.TIMESTAMP, globalLocalization.tutorialTimelineTimestampHint) {
+            TimelineTimestampVisualDemo()
         }
     }
 }
@@ -71,14 +88,87 @@ fun ExercisePickerTutorialButton(modifier: Modifier = Modifier) {
         title = globalLocalization.titleExercisePickerTutorial,
         modifier = modifier
     ) {
-        TutorialStepSection(caption = globalLocalization.tutorialExerciseHoldHint) {
+        TutorialStepSection(TutorialStep.EDIT_EXERCISE, globalLocalization.tutorialExerciseHoldHint) {
             HoldToEditExerciseVisualDemo()
         }
     }
 }
 
 @Composable
+fun GraphTutorialButton(modifier: Modifier = Modifier) {
+    TutorialHelpButton(
+        tutorialId = TutorialId.GRAPH,
+        title = globalLocalization.labelCompareBy,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            GraphCompareModeRow(
+                step = TutorialStep.MAX_WEIGHT,
+                modeName = globalLocalization.labelGraphMaxWeight,
+                description = globalLocalization.tutorialGraphWeightHint
+            )
+            GraphCompareModeRow(
+                step = TutorialStep.VOLUME,
+                modeName = globalLocalization.labelGraphVolume,
+                description = globalLocalization.tutorialGraphVolumeHint
+            )
+            GraphCompareModeRow(
+                step = TutorialStep.ONE_RM,
+                modeName = globalLocalization.labelGraphOneRm,
+                description = globalLocalization.tutorialGraphOneRmHint
+            )
+        }
+    }
+}
+
+@Composable
+private fun GraphCompareModeRow(
+    step: TutorialStep,
+    modeName: String,
+    description: String
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            NewStepBadge(step)
+            Text(
+                text = modeName,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun NewStepBadge(step: TutorialStep) {
+    val dismissed = LocalTutorialState.current?.dismissedVersion(step.tutorial) ?: return
+    if (step.version > dismissed) {
+        Badge(modifier = Modifier.testTag("tutorial_new")) {
+            Text(globalLocalization.labelTutorialNew)
+        }
+    }
+}
+
+@Composable
 fun TutorialStepSection(
+    step: TutorialStep,
     caption: String,
     visual: @Composable () -> Unit
 ) {
@@ -86,6 +176,7 @@ fun TutorialStepSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        NewStepBadge(step)
         Text(
             text = caption,
             style = MaterialTheme.typography.bodyMedium,
@@ -94,6 +185,9 @@ fun TutorialStepSection(
         visual()
     }
 }
+
+internal const val TUTORIAL_STAGE_TAG = "tutorial_stage"
+internal const val TUTORIAL_TOUCH_INDICATOR_TAG = "tutorial_touch_indicator"
 
 @Composable
 fun TutorialStage(
@@ -108,6 +202,7 @@ fun TutorialStage(
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
+            .testTag(TUTORIAL_STAGE_TAG)
             .clip(stageShape)
             .background(containerColor)
             .border(
@@ -122,7 +217,7 @@ fun TutorialStage(
 }
 
 @Composable
-private fun TapToUnfoldVisualDemo() {
+internal fun TapToUnfoldVisualDemo() {
     val transition = rememberInfiniteTransition(label = "TapToUnfoldDemo")
     val expandProgress by transition.animateFloat(
         initialValue = 0f,
@@ -620,7 +715,7 @@ private fun MiniFilledTextField(
 }
 
 @Composable
-private fun MiniDialogActionBar() {
+internal fun MiniDialogActionBar(showDelete: Boolean = true) {
     val actionStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -631,14 +726,16 @@ private fun MiniDialogActionBar() {
             modifier = Modifier.weight(1f),
             contentAlignment = Alignment.CenterStart
         ) {
-            Text(
-                text = globalLocalization.labelDelete,
-                style = actionStyle,
-                color = MaterialTheme.colorScheme.error,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (showDelete) {
+                Text(
+                    text = globalLocalization.labelDelete,
+                    style = actionStyle,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         Text(
             text = globalLocalization.labelCancel,
@@ -664,6 +761,113 @@ private fun MiniDialogActionBar() {
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+internal val TUTORIAL_DATE_HEADER_HEIGHT = 34.dp
+
+/**
+ * Single source of truth for date headers inside all Timeline tutorial animations, mirroring
+ * [com.nnoidea.fitnez2.ui.components.recordlist.RecordDateHeader]: day name + animated leading
+ * `EditCalendar` icon on the left, short locale-formatted date on the right, and fixed height so
+ * idle, placeholder, and editing states never shift vertically.
+ */
+@Composable
+internal fun TutorialDateHeader(
+    dayLabel: String,
+    dateShort: String,
+    modifier: Modifier = Modifier,
+    isPlaceholder: Boolean = false,
+    editHighlight: Float = 0f,
+    holdTouchProgress: Float = 0f
+) {
+    val baseBg = if (isPlaceholder) {
+        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)
+    } else {
+        Color.Transparent
+    }
+    val bgColor = lerpColor(baseBg, MaterialTheme.colorScheme.primaryContainer, editHighlight)
+    val baseDayColor = if (isPlaceholder) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    val dayColor = lerpColor(baseDayColor, MaterialTheme.colorScheme.onPrimaryContainer, editHighlight)
+    val dateColor = lerpColor(
+        MaterialTheme.colorScheme.onSurfaceVariant,
+        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+        editHighlight
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(TUTORIAL_DATE_HEADER_HEIGHT)
+            .testTag("tutorial_date_header")
+            .clip(RoundedCornerShape(16.dp))
+            .background(bgColor)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (editHighlight > 0.02f) {
+                    Box(
+                        modifier = Modifier
+                            .width((20f * editHighlight).dp)
+                            .graphicsLayer { alpha = editHighlight },
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.EditCalendar,
+                            contentDescription = null,
+                            tint = dayColor,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = dayLabel,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = dayColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = dateShort,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = dateColor,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (holdTouchProgress > 0.02f) {
+            TouchIndicator(
+                pressedProgress = holdTouchProgress,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 36.dp)
+            )
+        }
+    }
+}
+
+@Composable
+internal fun rememberTutorialTodayYesterdayDates(): Pair<String, String> {
+    val locale = globalLocalization.appLocale
+    val todayMillis = remember { System.currentTimeMillis() }
+    return remember(todayMillis, locale) {
+        val yesterdayMillis = todayMillis - 86_400_000L
+        globalLocalization.formatDateShort(todayMillis) to globalLocalization.formatDateShort(yesterdayMillis)
     }
 }
 
@@ -842,7 +1046,7 @@ internal fun TouchIndicator(
     if (pressedProgress <= 0.02f) return
     val dotScale = lerp(1.1f, 0.82f, pressedProgress)
     val ringScale = lerp(0.8f, 1.5f, pressedProgress)
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = MaterialTheme.colorScheme.tertiary
 
     Box(
         modifier = modifier.size(28.dp),
@@ -861,6 +1065,7 @@ internal fun TouchIndicator(
         Box(
             modifier = Modifier
                 .size(14.dp)
+                .testTag(TUTORIAL_TOUCH_INDICATOR_TAG)
                 .graphicsLayer {
                     scaleX = dotScale
                     scaleY = dotScale

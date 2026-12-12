@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -36,6 +37,7 @@ fun PredictiveContentDialog(
     confirmAction: DialogAction? = null,
     dismissAction: DialogAction? = null,
     neutralAction: DialogAction? = null,
+    snackbarHostState: SnackbarHostState? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     if (!show) return
@@ -46,6 +48,7 @@ fun PredictiveContentDialog(
         modifier = modifier,
         dismissOnClickOutside = dismissOnClickOutside,
         dismissOnBackPress = dismissOnBackPress,
+        snackbarHostState = snackbarHostState,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth()

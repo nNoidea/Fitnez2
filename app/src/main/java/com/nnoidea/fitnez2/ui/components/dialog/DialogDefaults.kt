@@ -107,6 +107,7 @@ data class DialogAction(
     val onClick: () -> Unit,
     val modifier: Modifier = Modifier,
     val enabled: Boolean = true,
+    val muted: Boolean = false,
     val destructive: Boolean = false,
     val colors: ButtonColors? = null
 )
@@ -144,6 +145,7 @@ internal fun DialogActionRow(
                 label = confirmAction.label,
                 modifier = confirmAction.modifier,
                 enabled = confirmAction.enabled,
+                muted = confirmAction.muted,
                 destructive = confirmAction.destructive,
                 colors = confirmAction.colors,
                 onConfirm = confirmAction.onClick
@@ -180,22 +182,26 @@ internal fun DialogConfirmButton(
     label: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    muted: Boolean = false,
     destructive: Boolean = false,
     colors: ButtonColors? = null,
     onConfirm: () -> Unit
 ) {
     val view = LocalView.current
-    val resolvedColors = colors ?: if (destructive) {
-        ButtonDefaults.buttonColors(
+    val resolvedColors = colors ?: when {
+        muted -> ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+            contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        )
+        destructive -> ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.error,
             contentColor = MaterialTheme.colorScheme.onError
         )
-    } else {
-        ButtonDefaults.buttonColors()
+        else -> ButtonDefaults.buttonColors()
     }
     Button(
         onClick = {
-            DialogDefaults.performConfirmHaptic(view)
+            if (!muted) DialogDefaults.performConfirmHaptic(view)
             onConfirm()
         },
         modifier = modifier,

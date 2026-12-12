@@ -9,19 +9,7 @@ import android.os.VibratorManager
 import android.view.HapticFeedbackConstants
 import android.view.View
 
-/**
- * Modern Android 12+ (API 31+) hardware actuator engine.
- *
- * Directly interfaces with the device's [VibratorManager] and LRA motor using
- * rich composition primitives:
- * - [VibrationEffect.Composition.PRIMITIVE_LOW_TICK] (ultra-crisp slider detent)
- * - [VibrationEffect.Composition.PRIMITIVE_CLICK] (discrete mechanical click)
- * - [VibrationEffect.Composition.PRIMITIVE_QUICK_RISE] (spring-tension swell)
- * - [VibrationEffect.Composition.PRIMITIVE_THUD] (deep physical thump)
- * - [VibrationEffect.Composition.PRIMITIVE_SPIN] (rotational detent)
- *
- * Targets API 31+ directly with zero legacy Android 8–10 fallback ladders.
- */
+/** Android 12+ touch feedback. Unsupported compositions use Android's predefined effects. */
 object HapticEngine {
 
     private fun getVibrator(context: Context): Vibrator? {
@@ -33,17 +21,13 @@ object HapticEngine {
         }
     }
 
-    /**
-     * Sends a rich [VibrationEffect] directly to the LRA actuator using hardware feedback usage.
-     */
-    fun vibrateEffect(context: Context, effect: VibrationEffect): Boolean {
+    private fun vibrateEffect(vibrator: Vibrator?, effect: VibrationEffect): Boolean {
         return try {
-            val vibrator = getVibrator(context) ?: return false
-            if (!vibrator.hasVibrator()) return false
+            if (vibrator == null || !vibrator.hasVibrator()) return false
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val attributes = VibrationAttributes.Builder()
-                    .setUsage(VibrationAttributes.USAGE_HARDWARE_FEEDBACK)
+                    .setUsage(VibrationAttributes.USAGE_TOUCH)
                     .build()
                 vibrator.vibrate(effect, attributes)
             } else {
@@ -55,15 +39,39 @@ object HapticEngine {
         }
     }
 
-    /**
-     * Plays a discrete LRA primitive at a scaled intensity.
-     */
+    // Android silently drops the entire composition when even one primitive is missing.
+    private inline fun playComposition(
+        context: Context,
+        fallback: Int,
+        first: Int,
+        second: Int? = null,
+        build: () -> VibrationEffect
+    ): Boolean {
+        val vibrator = getVibrator(context) ?: return false
+        val played = try {
+            val supported = if (second == null) {
+                vibrator.areAllPrimitivesSupported(first)
+            } else {
+                vibrator.areAllPrimitivesSupported(first, second)
+            }
+            supported && vibrateEffect(vibrator, build())
+        } catch (_: RuntimeException) {
+            false
+        }
+        return played || vibrateEffect(vibrator, VibrationEffect.createPredefined(fallback))
+    }
+
     fun playPrimitive(context: Context, primitiveId: Int, scale: Float): Boolean {
-        val clampedScale = scale.coerceIn(0.1f, 1.0f)
-        val effect = VibrationEffect.startComposition()
-            .addPrimitive(primitiveId, clampedScale)
-            .compose()
-        return vibrateEffect(context, effect)
+        val fallback = when (primitiveId) {
+            VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+            VibrationEffect.Composition.PRIMITIVE_TICK,
+            VibrationEffect.Composition.PRIMITIVE_SPIN -> VibrationEffect.EFFECT_TICK
+            VibrationEffect.Composition.PRIMITIVE_THUD -> VibrationEffect.EFFECT_HEAVY_CLICK
+            else -> VibrationEffect.EFFECT_CLICK
+        }
+        return playComposition(context, fallback, primitiveId) {
+            VibrationEffect.startComposition().addPrimitive(primitiveId, scale.coerceIn(0.1f, 1f)).compose()
+        }
     }
 
     /**
@@ -78,22 +86,18 @@ object HapticEngine {
      */
     fun performSpringSnap(context: Context, scale: Float = HapticDefaults.PopScale) {
         val clampedScale = scale.coerceIn(0.1f, 1.0f)
-        val effect = VibrationEffect.startComposition()
-            .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, (0.7f * clampedScale).coerceIn(0.1f, 1.0f))
-            .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, clampedScale, 16)
-            .compose()
-        vibrateEffect(context, effect)
+        val rise = VibrationEffect.Composition.PRIMITIVE_QUICK_RISE
+        val click = VibrationEffect.Composition.PRIMITIVE_CLICK
+        playComposition(context, VibrationEffect.EFFECT_HEAVY_CLICK, rise, click) {
+            VibrationEffect.startComposition()
+                .addPrimitive(rise, (0.7f * clampedScale).coerceAtLeast(0.1f))
+                .addPrimitive(click, clampedScale, 16)
+                .compose()
+        }
     }
 
-    /**
-     * Plays a subtle detent release when pulling back under a threshold.
-     */
     fun performClockBack(context: Context, scale: Float = HapticDefaults.SwipeTickScale) {
-        val clampedScale = scale.coerceIn(0.1f, 1.0f)
-        val effect = VibrationEffect.startComposition()
-            .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, (0.7f * clampedScale).coerceIn(0.1f, 1.0f))
-            .compose()
-        vibrateEffect(context, effect)
+        playPrimitive(context, VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.7f * scale.coerceIn(0.1f, 1f))
     }
 
     /**
@@ -191,31 +195,28 @@ object HapticEngine {
         amplitude: Int
     ) {
         when (mode) {
-            PopHapticMode.LINEAGE_COMPOUND -> {
-                val effect = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, clampedScale)
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, clampedScale, 52)
-                    .compose()
-                vibrateEffect(context, effect)
+            PopHapticMode.LINEAGE_COMPOUND, PopHapticMode.DOUBLE_PRIMITIVE_CLICK -> {
+                val compound = mode == PopHapticMode.LINEAGE_COMPOUND
+                val click = VibrationEffect.Composition.PRIMITIVE_CLICK
+                val first = if (compound) VibrationEffect.Composition.PRIMITIVE_TICK else click
+                playComposition(context, VibrationEffect.EFFECT_DOUBLE_CLICK, first, click) {
+                    VibrationEffect.startComposition()
+                        .addPrimitive(first, clampedScale)
+                        .addPrimitive(click, clampedScale, if (compound) 52 else 40)
+                        .compose()
+                }
             }
             PopHapticMode.PRIMITIVE_CLICK -> playPrimitive(context, VibrationEffect.Composition.PRIMITIVE_CLICK, clampedScale)
-            PopHapticMode.DOUBLE_PRIMITIVE_CLICK -> {
-                val effect = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, clampedScale)
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, clampedScale, 40)
-                    .compose()
-                vibrateEffect(context, effect)
-            }
             PopHapticMode.EFFECT_HEAVY_CLICK -> vibratePredefined(context, PopHapticMode.EFFECT_HEAVY_CLICK)
             PopHapticMode.EFFECT_POP -> vibratePredefined(context, PopHapticMode.EFFECT_POP)
             PopHapticMode.STRONG_POP -> {
                 val amp = (amplitude * clampedScale).toInt().coerceIn(1, 255)
-                vibrateEffect(context, VibrationEffect.createOneShot(durationMs, amp))
+                vibrateEffect(getVibrator(context), VibrationEffect.createOneShot(durationMs, amp))
             }
             PopHapticMode.DOUBLE_PULSE -> {
                 val amp = (amplitude * clampedScale).toInt().coerceIn(1, 255)
                 val effect = VibrationEffect.createWaveform(longArrayOf(0, 20, 25, 25), intArrayOf(0, amp, 0, amp), -1)
-                vibrateEffect(context, effect)
+                vibrateEffect(getVibrator(context), effect)
             }
             else -> Unit
         }
@@ -228,7 +229,7 @@ object HapticEngine {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
                 } else {
-                    23
+                    HapticFeedbackConstants.CONFIRM
                 }
             PopHapticMode.CONFIRM -> HapticFeedbackConstants.CONFIRM
             PopHapticMode.REJECT -> HapticFeedbackConstants.REJECT
@@ -258,7 +259,7 @@ object HapticEngine {
             SliderTickMode.EFFECT_TICK -> vibratePredefined(context, SliderTickMode.EFFECT_TICK)
             SliderTickMode.MICRO_PULSE -> {
                 val amp = (120 * clampedScale).toInt().coerceIn(10, 255)
-                vibrateEffect(context, VibrationEffect.createOneShot(10L, amp))
+                vibrateEffect(getVibrator(context), VibrationEffect.createOneShot(10L, amp))
             }
             SliderTickMode.LINEAGE_SLIDER_TICK,
             SliderTickMode.SEGMENT_TICK,
@@ -297,14 +298,14 @@ object HapticEngine {
     private fun vibratePredefined(context: Context, mode: PopHapticMode) {
         val id = predefinedEffectId(mode) ?: return
         try {
-            vibrateEffect(context, VibrationEffect.createPredefined(id))
+            vibrateEffect(getVibrator(context), VibrationEffect.createPredefined(id))
         } catch (_: Throwable) { /* Unsupported on this platform */ }
     }
 
     private fun vibratePredefined(context: Context, mode: SliderTickMode) {
         val id = predefinedEffectId(mode) ?: return
         try {
-            vibrateEffect(context, VibrationEffect.createPredefined(id))
+            vibrateEffect(getVibrator(context), VibrationEffect.createPredefined(id))
         } catch (_: Throwable) { /* Unsupported on this platform */ }
     }
 

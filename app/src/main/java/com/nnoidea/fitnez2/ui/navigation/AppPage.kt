@@ -48,12 +48,18 @@ enum class AppPage(
 
     companion object {
         const val ARG_TARGET_DATE = "targetDate"
+        const val ARG_EDIT_MODE = "editMode"
         const val ARG_WORKOUT_ID = "workoutId"
-        const val TIMELINE_ROUTE_PATTERN = "timeline?targetDate={$ARG_TARGET_DATE}"
+        const val TIMELINE_ROUTE_PATTERN = "timeline?targetDate={$ARG_TARGET_DATE}&editMode={$ARG_EDIT_MODE}"
         const val WORKOUT_ROUTE_PATTERN = "workout?workoutId={$ARG_WORKOUT_ID}"
 
-        fun timelineRoute(targetDate: Long? = null): String =
-            if (targetDate != null) "${Timeline.route}?$ARG_TARGET_DATE=$targetDate" else Timeline.route
+        fun timelineRoute(targetDate: Long? = null, editMode: Boolean = false): String = when {
+            targetDate != null && editMode ->
+                "${Timeline.route}?$ARG_TARGET_DATE=$targetDate&$ARG_EDIT_MODE=true"
+            targetDate != null ->
+                "${Timeline.route}?$ARG_TARGET_DATE=$targetDate"
+            else -> Timeline.route
+        }
 
         fun workoutRoute(workoutId: String? = null): String =
             if (workoutId != null) "${Workout.route}?$ARG_WORKOUT_ID=$workoutId" else Workout.route

@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,6 +103,7 @@ fun PredictiveNavigationDrawer(
     drawerContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     gesturesEnabled: Boolean = true,
+    isDragBlocked: () -> Boolean = { false },
     edgeOnly: Boolean = false,
     edgeWidth: androidx.compose.ui.unit.Dp = 40.dp,
     content: @Composable () -> Unit
@@ -109,6 +111,7 @@ fun PredictiveNavigationDrawer(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val viewConfig = LocalViewConfiguration.current
+    val dragBlockedState = rememberUpdatedState(isDragBlocked)
 
     Box(
         modifier = modifier
@@ -117,6 +120,7 @@ fun PredictiveNavigationDrawer(
                 if (gesturesEnabled) {
                     Modifier.drawerSwipePointerModifier(
                         drawerState = drawerState,
+                        isDragBlocked = { dragBlockedState.value() },
                         edgeOnly = edgeOnly,
                         edgeWidth = edgeWidth,
                         touchSlop = viewConfig.touchSlop,
@@ -175,6 +179,7 @@ fun PredictiveNavigationDrawer(
 
 private fun Modifier.drawerSwipePointerModifier(
     drawerState: PredictiveDrawerState,
+    isDragBlocked: () -> Boolean,
     edgeOnly: Boolean,
     edgeWidth: androidx.compose.ui.unit.Dp,
     touchSlop: Float,
@@ -185,6 +190,7 @@ private fun Modifier.drawerSwipePointerModifier(
 
     awaitEachGesture {
         val down = awaitFirstDown(pass = PointerEventPass.Initial, requireUnconsumed = false)
+        if (isDragBlocked()) return@awaitEachGesture
         val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
         var isDragging = false
         val startPos = down.position
@@ -197,6 +203,8 @@ private fun Modifier.drawerSwipePointerModifier(
         while (!done) {
             val change = awaitPointerEvent(pass = PointerEventPass.Initial).changes.firstOrNull()
             if (change == null) {
+                done = true
+            } else if (!isDragging && isDragBlocked()) {
                 done = true
             } else {
                 tracker.addPosition(change.uptimeMillis, change.position)

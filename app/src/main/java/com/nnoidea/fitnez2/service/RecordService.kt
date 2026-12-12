@@ -1,5 +1,6 @@
 package com.nnoidea.fitnez2.service
 
+import androidx.room.withTransaction
 import com.nnoidea.fitnez2.data.AppDatabase
 import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.data.models.RecordWithExercise
@@ -43,6 +44,9 @@ class RecordService(private val database: AppDatabase) {
     fun getRecordsByDateRangeFlow(startDate: Long, endDate: Long): Flow<List<Record>> =
         dao.getRecordsByDateRangeFlow(startDate, endDate)
 
+    suspend fun getRecordsByDateRange(startDate: Long, endDate: Long): List<Record> =
+        dao.getRecordsByDateRange(startDate, endDate)
+
     suspend fun getRecordsOnOrBeforeDate(date: Long, limit: Int = 100): List<Record> =
         dao.getRecordsOnOrBeforeDate(date, limit)
 
@@ -71,6 +75,19 @@ class RecordService(private val database: AppDatabase) {
         val record = existing.copy(sets = sets, reps = reps, weight = weight)
         dao.updateRecord(record)
         return record
+    }
+
+    suspend fun updateRecordDates(updatedRecords: List<Record>): List<Record> {
+        if (updatedRecords.isEmpty()) return emptyList()
+        return database.withTransaction {
+            val persisted = updatedRecords.map { target ->
+                val existing = dao.getRecordById(target.id)
+                    ?: throw IllegalArgumentException(globalLocalization.errorRecordNotFoundById(target.id))
+                existing.copy(date = target.date, orderNumber = target.orderNumber)
+            }
+            dao.updateRecords(persisted)
+            persisted
+        }
     }
 
     suspend fun deleteRecord(id: String) {

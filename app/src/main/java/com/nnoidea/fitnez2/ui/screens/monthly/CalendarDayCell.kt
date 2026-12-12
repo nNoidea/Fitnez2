@@ -1,7 +1,8 @@
 package com.nnoidea.fitnez2.ui.screens.monthly
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -12,6 +13,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -19,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CalendarDayCell(
     date: LocalDate,
@@ -28,17 +31,33 @@ fun CalendarDayCell(
     exerciseDisplayNames: List<String>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isFuture: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     cellShape: Shape = RoundedCornerShape(4.dp)
 ) {
+    val canTap = hasExercises && !isFuture
+    val canHold = !isFuture && onLongClick != null
+    val cellAlpha = when {
+        !isCurrentMonth -> 0.25f
+        isFuture -> 0.45f
+        else -> 1f
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .padding(1.5.dp)
             .clip(cellShape)
-            .background(
-                if (isCurrentMonth) MaterialTheme.colorScheme.secondaryContainer
-                else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f)
-            )
-            .clickable(enabled = hasExercises) { onClick() },
+            .testTag("monthly_day_$date")
+            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = cellAlpha))
+            .combinedClickable(
+                enabled = canTap || canHold,
+                onClick = { if (canTap) onClick() },
+                onLongClick = if (canHold) {
+                    { onLongClick?.invoke() }
+                } else {
+                    null
+                }
+            ),
         contentAlignment = Alignment.TopCenter
     ) {
         val availableHeight = maxHeight - 26.dp
@@ -51,77 +70,99 @@ fun CalendarDayCell(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Top
         ) {
-            Box(
-                modifier = if (isToday) {
-                    val pillBgColor = if (isCurrentMonth) {
-                        MaterialTheme.colorScheme.tertiary
-                    } else {
-                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)
-                    }
-                    Modifier
-                        .width(28.dp)
-                        .height(20.dp)
-                        .background(
-                            color = pillBgColor,
-                            shape = RoundedCornerShape(10.dp)
-                        )
-                } else {
-                    Modifier
-                        .width(28.dp)
-                        .height(20.dp)
-                },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = date.dayOfMonth.toString(),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = 13.sp,
-                        lineHeight = 13.sp,
-                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(
-                            includeFontPadding = false
-                        ),
-                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium
-                    ),
-                    textAlign = TextAlign.Center,
-                    color = if (isToday) {
-                        if (isCurrentMonth) MaterialTheme.colorScheme.onTertiary
-                        else lerp(MaterialTheme.colorScheme.onTertiary, Color.Black, 0.4f)
-                    } else {
-                        if (isCurrentMonth) MaterialTheme.colorScheme.onSecondaryContainer
-                        else lerp(MaterialTheme.colorScheme.onSecondaryContainer, Color.Black, 0.4f)
-                    }
-                )
-            }
+            DayNumberBadge(
+                dayOfMonth = date.dayOfMonth,
+                isCurrentMonth = isCurrentMonth,
+                isToday = isToday,
+                isFuture = isFuture
+            )
 
             if (hasExercises) {
                 Spacer(modifier = Modifier.height(2.dp))
-
-                val pillContainerColor = if (isCurrentMonth) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                }
-                val pillContentColor = if (isCurrentMonth) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    lerp(MaterialTheme.colorScheme.onPrimary, Color.Black, 0.4f)
-                }
-
-                val displayNames = if (exerciseDisplayNames.size > computedMaxPills) {
-                    exerciseDisplayNames.take(computedMaxPills - 1) + "..."
-                } else {
-                    exerciseDisplayNames
-                }
-
-                displayNames.forEach { name ->
-                    ExercisePill(
-                        name = name,
-                        containerColor = pillContainerColor,
-                        contentColor = pillContentColor
-                    )
-                }
+                DayExercisePills(
+                    exerciseDisplayNames = exerciseDisplayNames,
+                    maxPills = computedMaxPills,
+                    isCurrentMonth = isCurrentMonth
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun DayNumberBadge(
+    dayOfMonth: Int,
+    isCurrentMonth: Boolean,
+    isToday: Boolean,
+    isFuture: Boolean
+) {
+    val badgeModifier = if (isToday) {
+        val pillBgColor = if (isCurrentMonth) {
+            MaterialTheme.colorScheme.tertiary
+        } else {
+            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)
+        }
+        Modifier
+            .width(28.dp)
+            .height(20.dp)
+            .background(color = pillBgColor, shape = RoundedCornerShape(10.dp))
+    } else {
+        Modifier
+            .width(28.dp)
+            .height(20.dp)
+    }
+
+    val textColor = when {
+        isToday && isCurrentMonth -> MaterialTheme.colorScheme.onTertiary
+        isToday -> lerp(MaterialTheme.colorScheme.onTertiary, Color.Black, 0.4f)
+        isFuture -> MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = if (isCurrentMonth) 0.4f else 0.25f)
+        isCurrentMonth -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> lerp(MaterialTheme.colorScheme.onSecondaryContainer, Color.Black, 0.4f)
+    }
+
+    Box(modifier = badgeModifier, contentAlignment = Alignment.Center) {
+        Text(
+            text = dayOfMonth.toString(),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 13.sp,
+                lineHeight = 13.sp,
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium
+            ),
+            textAlign = TextAlign.Center,
+            color = textColor
+        )
+    }
+}
+
+@Composable
+private fun DayExercisePills(
+    exerciseDisplayNames: List<String>,
+    maxPills: Int,
+    isCurrentMonth: Boolean
+) {
+    val pillContainerColor = if (isCurrentMonth) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+    }
+    val pillContentColor = if (isCurrentMonth) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        lerp(MaterialTheme.colorScheme.onPrimary, Color.Black, 0.4f)
+    }
+    val displayNames = if (exerciseDisplayNames.size > maxPills) {
+        exerciseDisplayNames.take(maxPills - 1) + "..."
+    } else {
+        exerciseDisplayNames
+    }
+
+    displayNames.forEach { name ->
+        ExercisePill(
+            name = name,
+            containerColor = pillContainerColor,
+            contentColor = pillContentColor
+        )
     }
 }
 

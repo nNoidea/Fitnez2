@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import com.nnoidea.fitnez2.core.TutorialId
+import com.nnoidea.fitnez2.core.TutorialStep
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.ui.components.recordlist.recordCardShape
 import com.nnoidea.fitnez2.ui.theme.ColorRecordColoredContainer
@@ -45,10 +46,10 @@ fun WorkoutTutorialButton(modifier: Modifier = Modifier) {
         bodyText = globalLocalization.tutorialWorkoutIntro,
         modifier = modifier
     ) {
-        TutorialStepSection(caption = globalLocalization.tutorialWorkoutReorderHint) {
+        TutorialStepSection(TutorialStep.WORKOUT_REORDER, globalLocalization.tutorialWorkoutReorderHint) {
             DragToReorderVisualDemo()
         }
-        TutorialStepSection(caption = globalLocalization.tutorialTimelineSwipeHint) {
+        TutorialStepSection(TutorialStep.WORKOUT_DELETE, globalLocalization.tutorialTimelineSwipeHint) {
             SwipeToDeleteVisualDemo()
         }
     }
@@ -142,7 +143,7 @@ private fun rememberDragReorderAnimState(): DragReorderAnimState {
 }
 
 @Composable
-private fun DragToReorderVisualDemo() {
+internal fun DragToReorderVisualDemo() {
     val anim = rememberDragReorderAnimState()
     val density = LocalDensity.current
     val slotPitchPx = with(density) { 70.dp.toPx() }
@@ -229,10 +230,10 @@ internal fun WorkoutTutorialVisualsPreview() {
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                TutorialStepSection(caption = globalLocalization.tutorialWorkoutReorderHint) {
+                TutorialStepSection(TutorialStep.WORKOUT_REORDER, globalLocalization.tutorialWorkoutReorderHint) {
                     DragToReorderVisualDemo()
                 }
-                TutorialStepSection(caption = globalLocalization.tutorialTimelineSwipeHint) {
+                TutorialStepSection(TutorialStep.WORKOUT_DELETE, globalLocalization.tutorialTimelineSwipeHint) {
                     SwipeToDeleteVisualDemo()
                 }
             }

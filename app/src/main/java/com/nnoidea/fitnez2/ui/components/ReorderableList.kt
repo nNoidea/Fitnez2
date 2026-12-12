@@ -50,7 +50,8 @@ import kotlin.math.abs
 
 private const val DEFAULT_LONG_PRESS_TIMEOUT_MS = 250L
 private const val AUTO_SCROLL_EDGE_DP = 72f
-private const val AUTO_SCROLL_MAX_SPEED_DP = 14f
+private const val AUTO_SCROLL_MAX_SPEED_DP_PER_SEC = 420f
+private const val AUTO_SCROLL_ACTIVATION_DRAG_DP = 12f
 private const val DRAG_LIFT_SCALE = 1.03f
 private const val DRAG_ELEVATION_DP = 12f
 
@@ -69,19 +70,20 @@ internal fun findSwapTargetIndex(
     draggedSize: Int,
     dragDeltaY: Float,
     visibleItems: List<ReorderItemBounds>,
-    isDraggableKey: (Any) -> Boolean
+    isDraggableKey: (Any) -> Boolean,
+    isSwapTargetKey: (Any) -> Boolean = isDraggableKey
 ): Int? {
-    val draggable = visibleItems.filter { isDraggableKey(it.key) }
-    val pos = draggable.indexOfFirst { it.key == draggedKey }
+    val swappable = visibleItems.filter { it.key == draggedKey || isSwapTargetKey(it.key) }
+    val pos = swappable.indexOfFirst { it.key == draggedKey }
     if (pos == -1) return null
 
     val visualCenter = draggedVisualTop + draggedSize / 2f
-    if (dragDeltaY >= 0f && pos < draggable.lastIndex) {
-        val next = draggable[pos + 1]
+    if (dragDeltaY >= 0f && pos < swappable.lastIndex) {
+        val next = swappable[pos + 1]
         if (visualCenter > next.center) return next.index
     }
     if (dragDeltaY <= 0f && pos > 0) {
-        val prev = draggable[pos - 1]
+        val prev = swappable[pos - 1]
         if (visualCenter < prev.center) return prev.index
     }
     return null
@@ -117,7 +119,9 @@ class ReorderableListState internal constructor(
     private val context: Context,
     private val headerItemCount: Int,
     private val isDraggableKey: (Any) -> Boolean,
+    private val isSwapTargetKeyState: State<(Any) -> Boolean>,
     private val onMoveState: State<(fromIndex: Int, toIndex: Int) -> Unit>,
+    private val onDragStartKeyState: State<((Any) -> Unit)?>,
     private val onDragStartState: State<() -> Unit>,
     private val onDragEndState: State<() -> Unit>
 ) {
@@ -131,7 +135,10 @@ class ReorderableListState internal constructor(
     private var expectedLazyIndex by mutableStateOf<Int?>(null)
     private var lastPointerY by mutableFloatStateOf(0f)
     private var edgeZonePx by mutableFloatStateOf(0f)
-    private var maxScrollSpeedPx by mutableFloatStateOf(0f)
+    private var maxScrollSpeedPxPerSec by mutableFloatStateOf(0f)
+    private var autoScrollActivationPx by mutableFloatStateOf(0f)
+    private var cumulativeDragPx by mutableFloatStateOf(0f)
+    private var autoScrollArmed by mutableStateOf(false)
     private var settlingOffsetY = Animatable(0f)
     private var autoScrollJob: Job? = null
 
@@ -157,7 +164,8 @@ class ReorderableListState internal constructor(
         item: LazyListItemInfo,
         pointerY: Float,
         edgeZonePx: Float,
-        maxScrollSpeedPx: Float
+        maxScrollSpeedPxPerSec: Float,
+        autoScrollActivationPx: Float
     ) {
         autoScrollJob?.cancel()
         autoScrollJob = null
@@ -166,12 +174,15 @@ class ReorderableListState internal constructor(
         visualTopPx = item.offset.toFloat()
         expectedLazyIndex = null
         lastPointerY = pointerY
+        cumulativeDragPx = 0f
+        autoScrollArmed = false
         this.edgeZonePx = edgeZonePx
-        this.maxScrollSpeedPx = maxScrollSpeedPx
+        this.maxScrollSpeedPxPerSec = maxScrollSpeedPxPerSec
+        this.autoScrollActivationPx = autoScrollActivationPx
 
+        onDragStartKeyState.value?.invoke(item.key)
         onDragStartState.value.invoke()
         HapticEngine.performSpringSnap(context, scale = 0.7f)
-        updateAutoScroll()
     }
 
     internal fun onDragBy(deltaY: Float, pointerY: Float) {
@@ -182,13 +193,21 @@ class ReorderableListState internal constructor(
         val maxTop = layoutInfo.viewportEndOffset - current.size * 0.5f
         visualTopPx = (visualTopPx + deltaY).coerceIn(minTop, maxOf(minTop, maxTop))
         lastPointerY = pointerY
+        cumulativeDragPx += abs(deltaY)
+        if (!autoScrollArmed && cumulativeDragPx >= autoScrollActivationPx) {
+            autoScrollArmed = true
+        }
         checkForSwap(deltaY)
-        updateAutoScroll()
+        if (autoScrollArmed) {
+            updateAutoScroll()
+        }
     }
 
     internal fun endDrag() {
         autoScrollJob?.cancel()
         autoScrollJob = null
+        autoScrollArmed = false
+        cumulativeDragPx = 0f
         val activeKey = draggingKey ?: return
         val startOffset = itemTranslationY(activeKey)
         draggingKey = null
@@ -215,7 +234,7 @@ class ReorderableListState internal constructor(
     }
 
     private fun updateAutoScroll() {
-        if (draggingKey == null) {
+        if (draggingKey == null || !autoScrollArmed) {
             autoScrollJob?.cancel()
             autoScrollJob = null
             return
@@ -226,7 +245,7 @@ class ReorderableListState internal constructor(
             viewportStart = layoutInfo.viewportStartOffset,
             viewportEnd = layoutInfo.viewportEndOffset,
             edgeZonePx = edgeZonePx,
-            maxSpeedPxPerFrame = maxScrollSpeedPx
+            maxSpeedPxPerFrame = maxScrollSpeedPxPerSec * (1f / 60f)
         )
         if (abs(scrollDelta) > 0.5f) {
             if (autoScrollJob?.isActive != true) {
@@ -240,9 +259,13 @@ class ReorderableListState internal constructor(
 
     private fun startAutoScrollLoop() {
         autoScrollJob = scope.launch {
+            var lastFrameNanos = withFrameNanos { it }
             var shouldContinue = true
-            while (shouldContinue && draggingKey != null) {
-                withFrameNanos { /* Wait for next display frame */ }
+            while (shouldContinue && draggingKey != null && autoScrollArmed) {
+                val frameNanos = withFrameNanos { it }
+                val dtSec = ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                lastFrameNanos = frameNanos
+                if (dtSec <= 0f) continue
                 val layoutInfo = lazyListState.layoutInfo
                 val scrollDelta = if (draggingKey != null) {
                     computeAutoScrollDeltaPx(
@@ -250,12 +273,12 @@ class ReorderableListState internal constructor(
                         viewportStart = layoutInfo.viewportStartOffset,
                         viewportEnd = layoutInfo.viewportEndOffset,
                         edgeZonePx = edgeZonePx,
-                        maxSpeedPxPerFrame = maxScrollSpeedPx
+                        maxSpeedPxPerFrame = maxScrollSpeedPxPerSec * dtSec
                     )
                 } else {
                     0f
                 }
-                if (abs(scrollDelta) <= 0.5f) {
+                if (abs(scrollDelta) <= 0.1f) {
                     shouldContinue = false
                 } else {
                     val consumed = lazyListState.scrollBy(scrollDelta)
@@ -288,7 +311,8 @@ class ReorderableListState internal constructor(
             draggedSize = current.size,
             dragDeltaY = dragDeltaY,
             visibleItems = visibleBounds,
-            isDraggableKey = isDraggableKey
+            isDraggableKey = isDraggableKey,
+            isSwapTargetKey = isSwapTargetKeyState.value
         ) ?: return
 
         val fromDomain = current.index - headerItemCount
@@ -313,13 +337,17 @@ fun rememberReorderableListState(
     lazyListState: LazyListState,
     headerItemCount: Int = 0,
     isDraggableKey: (Any) -> Boolean,
+    isSwapTargetKey: (Any) -> Boolean = isDraggableKey,
     onMove: (fromIndex: Int, toIndex: Int) -> Unit,
+    onDragStartKey: ((Any) -> Unit)? = null,
     onDragStart: () -> Unit = {},
     onDragEnd: () -> Unit = {}
 ): ReorderableListState {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val isSwapTargetKeyState = rememberUpdatedState(isSwapTargetKey)
     val onMoveState = rememberUpdatedState(onMove)
+    val onDragStartKeyState = rememberUpdatedState(onDragStartKey)
     val onDragStartState = rememberUpdatedState(onDragStart)
     val onDragEndState = rememberUpdatedState(onDragEnd)
     return remember(lazyListState, scope, context, headerItemCount, isDraggableKey) {
@@ -329,7 +357,9 @@ fun rememberReorderableListState(
             context = context,
             headerItemCount = headerItemCount,
             isDraggableKey = isDraggableKey,
+            isSwapTargetKeyState = isSwapTargetKeyState,
             onMoveState = onMoveState,
+            onDragStartKeyState = onDragStartKeyState,
             onDragStartState = onDragStartState,
             onDragEndState = onDragEndState
         )
@@ -340,17 +370,21 @@ fun rememberReorderableListState(
 @Suppress("ModifierComposed")
 fun Modifier.reorderableListContainer(
     state: ReorderableListState,
-    longPressTimeoutMs: Long = DEFAULT_LONG_PRESS_TIMEOUT_MS
+    longPressTimeoutMs: Long = DEFAULT_LONG_PRESS_TIMEOUT_MS,
+    isGestureSuppressed: () -> Boolean = { false }
 ): Modifier = composed {
     val focusManager = LocalFocusManager.current
     val density = LocalDensity.current
     val edgeZonePx = with(density) { AUTO_SCROLL_EDGE_DP.dp.toPx() }
-    val maxScrollSpeedPx = with(density) { AUTO_SCROLL_MAX_SPEED_DP.dp.toPx() }
+    val maxScrollSpeedPxPerSec = with(density) { AUTO_SCROLL_MAX_SPEED_DP_PER_SEC.dp.toPx() }
+    val autoScrollActivationPx = with(density) { AUTO_SCROLL_ACTIVATION_DRAG_DP.dp.toPx() }
+    val suppressedState = rememberUpdatedState(isGestureSuppressed)
 
-    pointerInput(state, edgeZonePx, maxScrollSpeedPx, longPressTimeoutMs) {
+    pointerInput(state, edgeZonePx, maxScrollSpeedPxPerSec, autoScrollActivationPx, longPressTimeoutMs) {
         val touchSlop = viewConfiguration.touchSlop
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (suppressedState.value()) return@awaitEachGesture
             val targetItem = state.findDraggableItemAt(down.position.y) ?: return@awaitEachGesture
 
             var latestPointerY = down.position.y
@@ -359,10 +393,11 @@ fun Modifier.reorderableListContainer(
                     pointerId = down.id,
                     startPosition = down.position,
                     touchSlop = touchSlop,
+                    isSuppressed = { suppressedState.value() },
                     onPointerMove = { latestPointerY = it }
                 )
             }
-            if (cancelledBeforeLongPress != null) return@awaitEachGesture
+            if (cancelledBeforeLongPress != null || suppressedState.value()) return@awaitEachGesture
 
             val refreshedItem = state.findDraggableItemAt(latestPointerY) ?: targetItem
             handleActiveReorderDrag(
@@ -372,7 +407,8 @@ fun Modifier.reorderableListContainer(
                 targetItem = refreshedItem,
                 initialPointerY = latestPointerY,
                 edgeZonePx = edgeZonePx,
-                maxScrollSpeedPx = maxScrollSpeedPx
+                maxScrollSpeedPxPerSec = maxScrollSpeedPxPerSec,
+                autoScrollActivationPx = autoScrollActivationPx
             )
         }
     }
@@ -382,10 +418,12 @@ private suspend fun AwaitPointerEventScope.awaitLongPressCancellation(
     pointerId: PointerId,
     startPosition: Offset,
     touchSlop: Float,
+    isSuppressed: () -> Boolean,
     onPointerMove: (Float) -> Unit
 ): Boolean {
     while (true) {
         val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+        if (isSuppressed()) return true
         val change = event.changes.firstOrNull { it.id == pointerId } ?: return true
         if (!change.pressed || change.isConsumed) return true
         onPointerMove(change.position.y)
@@ -400,10 +438,11 @@ private suspend fun AwaitPointerEventScope.handleActiveReorderDrag(
     targetItem: LazyListItemInfo,
     initialPointerY: Float,
     edgeZonePx: Float,
-    maxScrollSpeedPx: Float
+    maxScrollSpeedPxPerSec: Float,
+    autoScrollActivationPx: Float
 ) {
     focusManager.clearFocus()
-    state.startDrag(targetItem, initialPointerY, edgeZonePx, maxScrollSpeedPx)
+    state.startDrag(targetItem, initialPointerY, edgeZonePx, maxScrollSpeedPxPerSec, autoScrollActivationPx)
 
     try {
         var active = true

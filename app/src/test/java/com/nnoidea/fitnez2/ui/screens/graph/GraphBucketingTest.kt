@@ -794,7 +794,24 @@ class GraphBucketingTest {
         assertEquals(200f, rightPill.right, 0.001f)
         assertEquals(80f - 3f, rightPill.bottom, 0.001f)
     }
+
+    @Test
+    fun chartMorph_preservesAllHorizontalSpaceBetweenUnequalCounts() {
+        fun bars(count: Int) = List(count) { i ->
+            val slot = 420f / count
+            ChartBarGeometry(i * slot + 2, (i + 1) * slot - 2, i * 10f, (i + 1) * 10f, i == count - 1)
+        }
+        for (from in 1..7) for (to in 1..7) {
+            for (progress in listOf(0.001f, 0.5f, 0.999f)) {
+                val frame = interpolateChartBars(bars(from), bars(to), progress).map { it.first }
+                val count = from + (to - from) * progress
+                assertEquals("Filled width $from -> $to at $progress", 420f - count * 4f,
+                    frame.sumOf { (it.x1 - it.x0).toDouble() }.toFloat(), 0.001f)
+                frame.zipWithNext().forEach { (left, right) ->
+                    assertTrue(right.x0 - left.x1 in -0.001f..4.001f)
+                    assertEquals(left.yR, right.yL, 0.001f)
+                }
+            }
+        }
+    }
 }
-
-
-

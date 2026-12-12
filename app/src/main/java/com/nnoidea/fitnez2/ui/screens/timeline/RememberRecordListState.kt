@@ -4,8 +4,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalView
 import com.nnoidea.fitnez2.ui.common.LocalExerciseService
@@ -14,12 +17,14 @@ import com.nnoidea.fitnez2.ui.common.LocalRecordService
 import com.nnoidea.fitnez2.ui.common.LocalSettingsService
 import com.nnoidea.fitnez2.ui.common.UiSignal
 import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
+import java.time.LocalDate
 
 @Composable
 fun rememberRecordListState(
     filterExerciseIds: List<String>? = null,
     useAlternatingColors: Boolean = true,
-    targetDate: Long? = null
+    targetDate: Long? = null,
+    editingDay: LocalDate? = null
 ): RecordListState {
     val scope = rememberCoroutineScope()
     val recordService = LocalRecordService.current
@@ -29,9 +34,10 @@ fun rememberRecordListState(
     val view = LocalView.current
 
     val weightUnit by settingsService.weightUnitFlow.collectAsState(initial = "kg")
-    val exercisesList by exerciseService.getAllExercisesFlow().collectAsState(initial = emptyList())
+    val exercisesList by exerciseService.getAllExercisesFlow().collectAsState(initial = null)
+    val exercisesLoaded = exercisesList != null
     val exerciseMap = remember(exercisesList) {
-        exercisesList.associate { it.id to it.name }
+        exercisesList.orEmpty().associate { it.id to it.name }
     }
 
     val state = remember(filterExerciseIds, useAlternatingColors) {
@@ -45,21 +51,30 @@ fun rememberRecordListState(
         )
     }
 
-    LaunchedEffect(state, exerciseMap, targetDate) {
+    LaunchedEffect(state, editingDay) {
+        state.setEditingDay(editingDay)
+    }
+
+    var routeTargetDateConsumed by rememberSaveable(targetDate) { mutableStateOf(false) }
+
+    LaunchedEffect(state, exerciseMap, exercisesLoaded, targetDate) {
         state.updateExerciseMap(exerciseMap)
-        if (exerciseMap.isNotEmpty()) {
-            if (targetDate != null) {
-                state.loadUntilDate(targetDate)
-            } else if (!state.initialLoadDone) {
-                state.loadInitial()
-            }
+        if (!exercisesLoaded) return@LaunchedEffect
+        if (targetDate != null && !routeTargetDateConsumed) {
+            routeTargetDateConsumed = true
+            state.setEditingDay(editingDay)
+            state.loadUntilDate(targetDate)
+        } else if (!state.initialLoadDone && (exerciseMap.isNotEmpty() || editingDay != null)) {
+            state.loadInitial()
         }
     }
 
     LaunchedEffect(state, weightUnit) { (state as RecordListStateImpl).updateWeightUnit(weightUnit) }
 
-    LaunchedEffect(state, globalUiState.nightModeHour) {
-        (state as? RecordListStateImpl)?.rebuildItems()
+    LaunchedEffect(state, globalUiState) {
+        snapshotFlow { globalUiState.nightModeHour }.collect {
+            state.rebuildItems()
+        }
     }
 
     LaunchedEffect(state.listState) {
@@ -80,16 +95,25 @@ fun rememberRecordListState(
     }
 
     LaunchedEffect(state, globalUiState) {
+        val impl = state as RecordListStateImpl
         globalUiState.signalFlow.collect { signal ->
-            when (signal) {
-                is UiSignal.ScrollToRecord -> state.scrollToTop(signal.recordId)
-                is UiSignal.RecordInserted -> (state as RecordListStateImpl).handleSignalInsert(signal.recordId)
-                is UiSignal.RecordUpdated -> (state as RecordListStateImpl).handleSignalUpdate(signal.record)
-                is UiSignal.RecordDeleted -> (state as RecordListStateImpl).handleSignalDelete(signal.recordId)
-                is UiSignal.DatabaseSeeded -> state.loadInitial()
-            }
+            handleRecordListSignal(impl, signal)
         }
     }
 
     return state
+}
+
+private suspend fun handleRecordListSignal(
+    state: RecordListStateImpl,
+    signal: UiSignal
+) {
+    when (signal) {
+        is UiSignal.ScrollToRecord -> state.scrollToTop(signal.recordId)
+        is UiSignal.RecordInserted -> state.handleSignalInsert(signal.recordId)
+        is UiSignal.RecordUpdated -> state.handleSignalUpdate(signal.record)
+        is UiSignal.RecordsUpdated -> state.handleSignalBatchUpdate(signal.records)
+        is UiSignal.RecordDeleted -> state.handleSignalDelete(signal.recordId)
+        is UiSignal.DatabaseSeeded -> state.loadInitial()
+    }
 }

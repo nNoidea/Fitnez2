@@ -76,7 +76,7 @@ class GlobalUiState(
     var developerOptionsEnabled by mutableStateOf(false)
     private var versionTapCount = 0
 
-    fun isTutorialDismissed(id: TutorialId): Boolean = id.storageKey in dismissedTutorials
+    fun dismissedTutorialVersion(id: TutorialId): Int? = id.dismissedVersion(dismissedTutorials)
 
     fun resetVersionTapCount() {
         versionTapCount = 0
@@ -98,7 +98,7 @@ class GlobalUiState(
      */
     fun onVersionButtonTapped(): Boolean {
         if (developerOptionsEnabled) {
-            showSnackbar(globalLocalization.labelDeveloperOptionsAlreadyEnabled)
+            showSnackbar(globalLocalization.labelDeveloperOptionsAlreadyEnabled, inOverlay = true)
             return false
         }
         versionTapCount++
@@ -107,11 +107,11 @@ class GlobalUiState(
             remaining <= 0 -> {
                 versionTapCount = 0
                 switchDeveloperOptionsEnabled(true)
-                showSnackbar(globalLocalization.labelDeveloperOptionsEnabled)
+                showSnackbar(globalLocalization.labelDeveloperOptionsEnabled, inOverlay = true)
                 true
             }
             remaining in 1..4 -> {
-                showSnackbar(globalLocalization.labelDeveloperOptionsStepsAway(remaining))
+                showSnackbar(globalLocalization.labelDeveloperOptionsStepsAway(remaining), inOverlay = true)
                 false
             }
             else -> false
@@ -184,6 +184,9 @@ class GlobalUiState(
     // State: BottomSheet Hide (for auto-hide on scroll)
     var isBottomSheetHidden by mutableStateOf(false)
 
+    // State: Active card drag-to-reorder gesture (blocks side-panel edge/content swipes)
+    var isDragReorderActive by mutableStateOf(false)
+
     // Signals: One-off events (e.g. ScrollToTop). Buffered so emitSignal never
     // suspends the caller: collectors live on the Main/test dispatcher, and a
     // zero-buffer emit from the main thread would deadlock under a queued
@@ -195,6 +198,10 @@ class GlobalUiState(
         _signalFlow.emit(signal)
     }
 
+    // State: Snackbar triggered from inside the side panel (renders above the drawer footer)
+    var isSnackbarOverDrawer by mutableStateOf(false)
+        private set
+
     // Snackbar State
     val snackbarHostState = SnackbarHostState()
     private var currentSnackbarJob: Job? = null
@@ -204,9 +211,11 @@ class GlobalUiState(
         actionLabel: String? = null,
         withDismissAction: Boolean = false,
         duration: SnackbarDuration = SnackbarDuration.Short,
+        inOverlay: Boolean = false,
         onActionPerformed: () -> Unit = {}
     ) {
         currentSnackbarJob?.cancel()
+        isSnackbarOverDrawer = inOverlay
         currentSnackbarJob = scope.launch {
             val result = snackbarHostState.showSnackbar(
                 message = message,

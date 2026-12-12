@@ -1,5 +1,12 @@
 package com.nnoidea.fitnez2.ui.screens.graph
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +56,7 @@ import com.nnoidea.fitnez2.ui.components.ScreenScaffold
 import com.nnoidea.fitnez2.ui.components.bottomsheet.PREDICTIVE_BOTTOM_SHEET_PEEK_HEIGHT_DP
 import com.nnoidea.fitnez2.ui.components.dialog.RadioSelectionDialog
 import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
+import com.nnoidea.fitnez2.ui.components.tutorial.GraphTutorialButton
 import com.nnoidea.fitnez2.ui.screens.timeline.HomeBottomSheet
 import com.nnoidea.fitnez2.ui.screens.timeline.HomeBottomSheetState
 import com.nnoidea.fitnez2.ui.screens.timeline.rememberHomeBottomSheetState
@@ -112,19 +121,25 @@ fun DirectionalTrendingArrow(
 @Composable
 fun GraphScreen(
     onOpenDrawer: () -> Unit,
-    onNavigateToWorkout: ((String?) -> Unit)? = null,
     bottomSheetState: HomeBottomSheetState = rememberHomeBottomSheetState()
 ) {
     val state = rememberGraphState(bottomSheetState = bottomSheetState)
     val view = LocalView.current
 
     val allDays = remember(state.records, state.nightModeHour) { state.allDays }
-    val displayBars = remember(allDays, state.selectedRange, state.compareMetric) { state.displayBars }
+    val displayBars = remember(allDays, state.selectedRange, state.compareMetric) {
+        state.computeDisplayBars(allDays)
+    }
     val comparison = remember(displayBars, allDays) { state.computeComparison(displayBars, allDays) }
     val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Box(modifier = Modifier.fillMaxSize()) {
-        ScreenScaffold(onOpenDrawer = onOpenDrawer) {
+        ScreenScaffold(
+            onOpenDrawer = onOpenDrawer,
+            actions = {
+                GraphTutorialButton(modifier = Modifier.padding(end = 12.dp))
+            }
+        ) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -186,7 +201,7 @@ fun GraphScreen(
         HomeBottomSheet(
             modifier = Modifier.fillMaxSize(),
             state = bottomSheetState,
-            onNavigateToWorkout = onNavigateToWorkout
+            showWorkouts = false
         )
     }
 
@@ -210,37 +225,53 @@ private fun HeroProgressCard(
 ) {
     val heroBg = MaterialTheme.colorScheme.primaryContainer
     val delta = comparison?.delta
-    val deltaColor = when {
+    val targetDeltaColor = when {
         allDays.size <= 1 -> MaterialTheme.colorScheme.onPrimaryContainer
         delta != null && delta > 0.0 -> adaptiveGreen(heroBg)
         delta != null && delta < 0.0 -> adaptiveRed(heroBg)
         else -> MaterialTheme.colorScheme.onPrimaryContainer
     }
+    val deltaColor by animateColorAsState(
+        targetValue = targetDeltaColor,
+        animationSpec = tween(durationMillis = 220),
+        label = "GraphHeroDeltaColor"
+    )
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(132.dp)
+            .testTag("graph_hero_progress_card"),
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = heroBg,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
         )
     ) {
-        Box(
+        AnimatedContent(
+            targetState = Triple(allDays.isEmpty(), allDays.lastOrNull()?.let { compareMetric.select(it) }, comparison),
+            transitionSpec = {
+                fadeIn(tween(200, easing = FastOutSlowInEasing))
+                    .togetherWith(fadeOut(tween(140)))
+            },
+            contentAlignment = Alignment.CenterStart,
+            label = "GraphHeroProgressTransition",
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 20.dp)
-        ) {
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+        ) { (isEmpty, latestVal, activeComparison) ->
             when {
-                allDays.isEmpty() -> HeroEmptyText()
-                allDays.size <= 1 || comparison == null -> HeroSingleValueRow(
-                    valueText = formatMaxTwoDecimals(compareMetric.select(allDays.last())),
+                isEmpty -> HeroEmptyText()
+                activeComparison == null && latestVal != null -> HeroSingleValueRow(
+                    valueText = formatMaxTwoDecimals(latestVal),
                     weightUnit = weightUnit
                 )
-                else -> HeroComparisonContent(
-                    comparison = comparison,
+                activeComparison != null -> HeroComparisonContent(
+                    comparison = activeComparison,
                     weightUnit = weightUnit,
                     deltaColor = deltaColor
                 )
+                else -> HeroEmptyText()
             }
         }
     }
@@ -292,7 +323,7 @@ private fun HeroComparisonContent(
     val latestStr = formatMaxTwoDecimals(comparison.latest)
     val maxNumLength = maxOf(initialStr.length, latestStr.length)
     val heroFontSize = when {
-        maxNumLength <= 3 -> 58.sp
+        maxNumLength <= 3 -> 56.sp
         maxNumLength == 4 -> 48.sp
         maxNumLength == 5 -> 38.sp
         else -> 32.sp
@@ -310,7 +341,10 @@ private fun HeroComparisonContent(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.height(58.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 text = initialStr,
                 style = heroStyle,

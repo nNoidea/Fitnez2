@@ -40,6 +40,46 @@ object TimeUtils {
         return date.atTime(rolloverHour, 0).atZone(zoneId).toInstant().toEpochMilli()
     }
 
+    fun getWorkoutDayEndEpochMillis(
+        date: LocalDate,
+        rolloverHour: Int = 0,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Long {
+        return getWorkoutDayStartEpochMillis(date.plusDays(1), rolloverHour, zoneId) - 1L
+    }
+
+    fun isFutureWorkoutDay(
+        date: LocalDate,
+        rolloverHour: Int = 0,
+        nowMillis: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Boolean {
+        val today = getWorkoutLocalDate(nowMillis, rolloverHour, zoneId)
+        return date.isAfter(today)
+    }
+
+    /**
+     * Returns a safe default timestamp inside workout day [date]:
+     * - For today: [nowMillis].
+     * - For past days: 13:00 local time (always inside [date] for every Night Owl rollover 0..12
+     *   and immune to 02:00/03:00 DST gaps), clamped to [dayStart, min(dayEnd, nowMillis)].
+     */
+    fun getSafeAnchorEpochMillis(
+        date: LocalDate,
+        rolloverHour: Int = 0,
+        nowMillis: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Long {
+        val today = getWorkoutLocalDate(nowMillis, rolloverHour, zoneId)
+        if (!date.isBefore(today)) return nowMillis
+        val dayStart = getWorkoutDayStartEpochMillis(date, rolloverHour, zoneId)
+        val maxAllowed = minOf(getWorkoutDayEndEpochMillis(date, rolloverHour, zoneId), nowMillis)
+        val anchor = date.atTime(SAFE_PAST_DAY_HOUR, 0).atZone(zoneId).toInstant().toEpochMilli()
+        return anchor.coerceIn(dayStart, maxOf(dayStart, maxAllowed))
+    }
+
+    private const val SAFE_PAST_DAY_HOUR = 13
+
     fun isSameDay(
         millis1: Long,
         millis2: Long,

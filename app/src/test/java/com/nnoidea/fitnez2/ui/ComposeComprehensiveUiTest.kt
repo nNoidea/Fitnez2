@@ -2,18 +2,27 @@ package com.nnoidea.fitnez2.ui
 
 import android.content.Context
 import androidx.compose.material3.DrawerValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -23,6 +32,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.core.TutorialId
 import com.nnoidea.fitnez2.core.localization.EnglishStrings
 import com.nnoidea.fitnez2.data.AppDatabase
 import com.nnoidea.fitnez2.service.AppContainer
@@ -35,34 +45,43 @@ import com.nnoidea.fitnez2.ui.common.UiSignal
 import com.nnoidea.fitnez2.ui.common.rememberGlobalUiState
 import com.nnoidea.fitnez2.ui.components.navigation.PredictiveSidePanel
 import com.nnoidea.fitnez2.ui.components.navigation.rememberPredictiveDrawerState
+import com.nnoidea.fitnez2.ui.components.tutorial.TimelineTutorialButton
+import com.nnoidea.fitnez2.ui.components.tutorial.WorkoutTutorialButton
 import com.nnoidea.fitnez2.ui.navigation.AppPage
+import com.nnoidea.fitnez2.ui.screens.graph.BatteryStyleChart
+import com.nnoidea.fitnez2.ui.screens.graph.GraphScreen
+import com.nnoidea.fitnez2.ui.screens.graph.SessionPoint
 import com.nnoidea.fitnez2.ui.screens.monthly.MonthlyScreen
 import com.nnoidea.fitnez2.ui.screens.timeline.TimelineScreen
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class ComposeComprehensiveUiTest {
+abstract class WorkoutTrackerUiFixture {
 
     @get:Rule
     val composeRule = createComposeRule()
 
     private lateinit var context: Context
-    private lateinit var database: AppDatabase
-    private lateinit var recordService: RecordService
-    private lateinit var exerciseService: ExerciseService
-    private lateinit var workoutService: com.nnoidea.fitnez2.service.WorkoutService
-    private lateinit var settingsService: SettingsService
-    private lateinit var container: AppContainer
+    protected lateinit var database: AppDatabase
+    protected lateinit var recordService: RecordService
+    protected lateinit var exerciseService: ExerciseService
+    protected lateinit var workoutService: com.nnoidea.fitnez2.service.WorkoutService
+    protected lateinit var settingsService: SettingsService
+    protected lateinit var container: AppContainer
 
     @Before
     fun setUp() {
@@ -88,6 +107,13 @@ class ComposeComprehensiveUiTest {
         }
     }
 
+    @After
+    fun closeDatabase() {
+        database.close()
+    }
+}
+
+class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
     @Test
     fun testRecordSwipeToDeleteAndUndo_restoresSingleItemWithoutDuplicates() {
         composeRule.setContent {
@@ -1039,5 +1065,128 @@ class ComposeComprehensiveUiTest {
 
         // Verify GraphScreen unhides the bottom sheet
         org.junit.Assert.assertFalse(globalUiState.isBottomSheetHidden)
+    }
+}
+
+class WorkoutInteractionUiTest : WorkoutTrackerUiFixture() {
+    @Test
+    fun updatedTutorial_reopensOnlyChangedHelpAndHighlightsNewSteps() {
+        runBlocking {
+            settingsService.dismissTutorial("timeline")
+            settingsService.dismissTutorial("workout")
+        }
+        lateinit var state: GlobalUiState
+        composeRule.setContent {
+            state = rememberGlobalUiState(settingsService)
+            Fitnez2Theme {
+                ProvideGlobalUiState(container = container, state = state) {
+                    TimelineTutorialButton()
+                    WorkoutTutorialButton()
+                }
+            }
+        }
+        composeRule.waitUntil(3000) { "workout" in state.dismissedTutorials }
+        composeRule.onNodeWithTag("tutorial_help_button_workout").assertDoesNotExist()
+        val help = composeRule.onNodeWithTag("tutorial_help_button_timeline")
+        help.assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("tutorial_hide_timeline").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("tutorial_new", useUnmergedTree = true).assertCountEquals(4)
+        composeRule.onNodeWithTag("tutorial_hide_timeline").performClick()
+        help.assertDoesNotExist()
+        composeRule.waitUntil(3000) {
+            runBlocking { TutorialId.TIMELINE.storageKey in settingsService.dismissedTutorialsFlow.first() }
+        }
+        composeRule.runOnIdle { state.resetTutorials() }
+        help.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("tutorial_hide_timeline").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("tutorial_new", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp")
+    fun graphPicker_excludesWorkoutsAndCreationButKeepsExercises() {
+        runBlocking { workoutService.createWorkout("Sample Workout") }
+        composeRule.setContent {
+            val state = rememberGlobalUiState(settingsService)
+            Fitnez2Theme {
+                ProvideGlobalUiState(container = container, state = state) {
+                    GraphScreen(onOpenDrawer = {})
+                }
+            }
+        }
+        composeRule.waitUntil(3000) {
+            composeRule.onAllNodes(hasTestTag("exercise_selector_button") and hasText("Squat"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("exercise_selector_button").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("exercise_option_Squat").assertExists()
+        composeRule.onNodeWithText("Sample Workout").assertDoesNotExist()
+        composeRule.onNodeWithText(EnglishStrings.labelWorkouts).assertDoesNotExist()
+        composeRule.onNodeWithText(EnglishStrings.labelWorkout).assertDoesNotExist()
+        composeRule.onNodeWithText(EnglishStrings.labelExercise).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp")
+    fun timelineDrag_transfersGroupTitleBeforeRelease() {
+        runBlocking {
+            val record = requireNotNull(recordService.getLatestRecord()).record
+            recordService.createRecord(record.exerciseId, 2, 8, 80.0, record.date)
+        }
+        composeRule.setContent {
+            val state = rememberGlobalUiState(settingsService)
+            Fitnez2Theme {
+                ProvideGlobalUiState(container = container, state = state) {
+                    TimelineScreen(onOpenDrawer = {})
+                }
+            }
+        }
+        val card = hasTestTag("record_card_Squat") and hasAnyAncestor(hasTestTag("main_timeline_record_list"))
+        val cards = composeRule.onAllNodes(card)
+        cards.assertCountEquals(2)
+        val head = cards[0].fetchSemanticsNode()
+        val tail = cards[1].fetchSemanticsNode()
+        val title = composeRule.onNode(card and hasText("Squat"))
+        assertEquals(head.id, title.fetchSemanticsNode().id)
+        val distance = tail.boundsInRoot.center.y - head.boundsInRoot.center.y
+        cards[1].performTouchInput { down(centerLeft) }
+        composeRule.mainClock.advanceTimeBy(600)
+        val draggedId = cards[1].fetchSemanticsNode().id
+        composeRule.onRoot().performTouchInput { moveBy(Offset(0f, -distance - 10f)) }
+        composeRule.mainClock.advanceTimeBy(300)
+        assertEquals("Dragged card should now be first", draggedId,
+            cards.fetchSemanticsNodes().minBy { it.boundsInRoot.top }.id)
+        assertEquals("Title must follow the new head during drag", draggedId, title.fetchSemanticsNode().id)
+        composeRule.onRoot().performTouchInput { up() }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun chartMorph_sevenToTwoBarsHasNoExtraHorizontalHole() {
+        fun bars(count: Int) = List(count) { i ->
+            SessionPoint(date = i.toLong(), maxWeight = 50.0, totalSets = 1, totalReps = 5,
+                leftValue = 50.0, rightValue = 50.0, isLatest = i == count - 1)
+        }
+        val exercise = mutableStateOf(bars(7))
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            Fitnez2Theme {
+                BatteryStyleChart(exercise.value, "kg", Color.Red, Color.Transparent, Color.Black, Color.Red)
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(64)
+        exercise.value = bars(2)
+        composeRule.mainClock.advanceTimeBy(96)
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(128)
+        composeRule.waitForIdle()
+        val pixels = composeRule.onRoot().captureToImage().toPixelMap()
+        val y = pixels.height - (37 * composeRule.density.density).toInt()
+        val margin = (16 * composeRule.density.density).toInt()
+        var gap = 0
+        for (x in margin until pixels.width - margin) {
+            gap = if (pixels[x, y] == Color.Red) 0 else gap + 1
+            assertTrue("Unexpected hole at x=$x, width=$gap", gap <= 8 * composeRule.density.density)
+        }
     }
 }

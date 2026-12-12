@@ -19,6 +19,9 @@ interface RecordDao {
     @Update
     suspend fun updateRecord(record: Record)
 
+    @Update
+    suspend fun updateRecords(records: List<Record>)
+
     @Delete
     suspend fun deleteRecord(record: Record)
 
@@ -95,6 +98,9 @@ interface RecordDao {
 
     @Query("SELECT * FROM record WHERE date >= :startDate AND date <= :endDate ORDER BY date DESC, orderNumber DESC, id DESC LIMIT 50000")
     fun getRecordsByDateRangeFlow(startDate: Long, endDate: Long): Flow<List<Record>>
+
+    @Query("SELECT * FROM record WHERE date >= :startDate AND date <= :endDate ORDER BY date DESC, orderNumber DESC, id DESC")
+    suspend fun getRecordsByDateRange(startDate: Long, endDate: Long): List<Record>
 
     @Query("SELECT * FROM record ORDER BY date ASC, orderNumber ASC, id ASC")
     suspend fun getAllRecordsOrdered(): List<Record>

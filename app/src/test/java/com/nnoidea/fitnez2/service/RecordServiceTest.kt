@@ -200,4 +200,44 @@ class RecordServiceTest {
         val newerBefore = recordService.getNewerRecordsBefore(date = r1.date, orderNumber = r1.orderNumber, id = r1.id, limit = 10)
         assertEquals(2, newerBefore.size)
     }
+
+    @Test
+    fun updateRecordDates_updatesAtomicallyAndPreservesMetrics() = runBlocking {
+        val r1 = recordService.createRecord(testExerciseId, sets = 4, reps = 8, weight = 90.0, date = 10_000L)
+        val r2 = recordService.createRecord(testExerciseId, sets = 3, reps = 12, weight = 75.0, date = 20_000L)
+
+        val persisted = recordService.updateRecordDates(
+            listOf(
+                r1.copy(date = 50_000L, orderNumber = 0),
+                r2.copy(date = 40_000L, orderNumber = 0)
+            )
+        )
+        assertEquals(2, persisted.size)
+        val loaded1 = recordService.getRecordById(r1.id)!!
+        val loaded2 = recordService.getRecordById(r2.id)!!
+        assertEquals(50_000L, loaded1.date)
+        assertEquals(90.0, loaded1.weight, 0.001)
+        assertEquals(40_000L, loaded2.date)
+        assertEquals(75.0, loaded2.weight, 0.001)
+
+        val inRange = recordService.getRecordsByDateRange(35_000L, 55_000L)
+        assertEquals(listOf(r1.id, r2.id), inRange.map { it.id })
+    }
+
+    @Test
+    fun updateRecordDates_missingId_rollsBackTransaction() = runBlocking {
+        val r1 = recordService.createRecord(testExerciseId, sets = 3, reps = 10, weight = 100.0, date = 10_000L)
+        try {
+            recordService.updateRecordDates(
+                listOf(
+                    r1.copy(date = 99_000L),
+                    r1.copy(id = "missing_id", date = 98_000L)
+                )
+            )
+            fail("Expected exception for missing record id")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message!!.isNotEmpty())
+        }
+        assertEquals(10_000L, recordService.getRecordById(r1.id)?.date)
+    }
 }

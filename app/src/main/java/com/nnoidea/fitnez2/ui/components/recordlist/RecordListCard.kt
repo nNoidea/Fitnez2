@@ -8,6 +8,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,16 +30,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 import com.nnoidea.fitnez2.ui.components.input.SetsRepsWeightGroup
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.data.entities.Record
@@ -88,7 +94,9 @@ fun RecordCard(
     showLabels: Boolean = false,
     inputsEnabled: Boolean = true,
     onCardClick: (() -> Unit)? = null,
-    onUpdateRequest: ((Record) -> Unit)? = null
+    onUpdateRequest: ((Record) -> Unit)? = null,
+    onTimestampLongPress: (() -> Unit)? = null,
+    onTimestampTouchActive: ((Boolean) -> Unit)? = null
 ) {
     val record = recordItem.record
     val exerciseName = recordItem.exerciseName
@@ -159,10 +167,13 @@ fun RecordCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 RecordCardTimestamp(
+                    recordId = record.id,
                     timestamp = timestamp,
                     visible = showTimestamp && timestamp != null,
                     isNightOwlTimestamp = isNightOwlTimestamp,
                     contentColor = contentColor,
+                    onLongPress = onTimestampLongPress,
+                    onTouchActive = onTimestampTouchActive,
                     modifier = Modifier.weight(1f)
                 )
                 
@@ -190,14 +201,64 @@ fun RecordCard(
 
 @Composable
 private fun RecordCardTimestamp(
+    recordId: String,
     timestamp: String?,
     visible: Boolean,
     isNightOwlTimestamp: Boolean,
     contentColor: Color,
+    onLongPress: (() -> Unit)?,
+    onTouchActive: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
+    val view = LocalView.current
+    val latestOnLongPress by rememberUpdatedState(onLongPress)
+    val latestOnTouchActive by rememberUpdatedState(onTouchActive)
+
+    val longPressModifier = if (visible && onLongPress != null) {
+        Modifier
+            .testTag("record_timestamp_$recordId")
+            .pointerInput(recordId) {
+                val touchSlop = viewConfiguration.touchSlop
+                val timeoutMs = viewConfiguration.longPressTimeoutMillis
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    latestOnTouchActive?.invoke(true)
+                    try {
+                        val cancelled = withTimeoutOrNull(timeoutMs) {
+                            while (true) {
+                                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull true
+                                if (!change.pressed || change.isConsumed) return@withTimeoutOrNull true
+                                if ((change.position - down.position).getDistance() > touchSlop) {
+                                    return@withTimeoutOrNull true
+                                }
+                            }
+                        }
+                        if (cancelled == null) {
+                            HapticEngine.performConfirm(view)
+                            latestOnLongPress?.invoke()
+                            // Consume remaining events until pointer release so card click doesn't trigger.
+                            var pointerDown = true
+                            while (pointerDown) {
+                                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                change?.consume()
+                                pointerDown = change != null && change.pressed
+                            }
+                        }
+                    } finally {
+                        latestOnTouchActive?.invoke(false)
+                    }
+                }
+            }
+    } else {
+        Modifier
+    }
+
     Box(
-        modifier = modifier,
+        modifier = modifier
+            .then(longPressModifier)
+            .padding(vertical = 6.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         androidx.compose.animation.AnimatedVisibility(

@@ -99,4 +99,32 @@ class LocalizationTest {
             assertTrue("[$lang] tutorialSamplePullUp blank", strings.tutorialSamplePullUp.isNotBlank())
         }
     }
+
+    @Test
+    fun pastWorkoutAndMonthlyTutorialStrings_allSupportedLanguagesProvideNonBlankTranslations() {
+        LocalizationManager.supportedLanguages.forEach { strings ->
+            val lang = strings.appLocale.language
+            assertTrue("[$lang] titleMoveSetsTo(1) missing 1", strings.titleMoveSetsTo(1).contains("1"))
+            assertTrue("[$lang] titleMoveSetsTo(3) missing 3", strings.titleMoveSetsTo(3).contains("3"))
+            assertTrue("[$lang] errorFutureTimestamp blank", strings.errorFutureTimestamp.isNotBlank())
+            assertTrue("[$lang] errorDailyRecordLimitReached empty", strings.errorDailyRecordLimitReached.isNotBlank())
+            assertTrue("[$lang] titleMoveDay empty", strings.titleMoveDay.isNotBlank())
+            assertTrue("[$lang] labelExtendFrom empty", strings.labelExtendFrom.isNotBlank())
+            assertTrue("[$lang] labelPlaceAtTop empty", strings.labelPlaceAtTop.isNotBlank())
+            assertTrue("[$lang] labelPlaceAtBottom empty", strings.labelPlaceAtBottom.isNotBlank())
+            assertTrue("[$lang] errorCannotExtendSameDay empty", strings.errorCannotExtendSameDay.isNotBlank())
+            assertTrue("[$lang] tutorialTimelineMoveDayHint empty", strings.tutorialTimelineMoveDayHint.isNotBlank())
+            assertTrue("[$lang] labelDone blank", strings.labelDone.isNotBlank())
+            assertTrue("[$lang] labelPreviousDay blank", strings.labelPreviousDay.isNotBlank())
+            assertTrue("[$lang] labelNextDay blank", strings.labelNextDay.isNotBlank())
+            assertTrue("[$lang] titleMonthlyTutorial blank", strings.titleMonthlyTutorial.isNotBlank())
+            assertTrue("[$lang] tutorialMonthlyTapHint blank", strings.tutorialMonthlyTapHint.isNotBlank())
+            assertTrue("[$lang] tutorialMonthlyHoldHint blank", strings.tutorialMonthlyHoldHint.isNotBlank())
+            assertTrue("[$lang] tutorialTimelineDragHint blank", strings.tutorialTimelineDragHint.isNotBlank())
+            assertTrue("[$lang] labelOk blank", strings.labelOk.isNotBlank())
+            assertTrue("[$lang] labelHide blank", strings.labelHide.isNotBlank())
+            assertTrue("[$lang] tutorialTimelineDateHeaderHint blank", strings.tutorialTimelineDateHeaderHint.isNotBlank())
+            assertTrue("[$lang] tutorialTimelineTimestampHint blank", strings.tutorialTimelineTimestampHint.isNotBlank())
+        }
+    }
 }

@@ -46,6 +46,7 @@ import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
 import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.exp
 
@@ -182,7 +183,11 @@ fun RecordList(
     onDeleteRequest: ((Record) -> Unit)? = null,
     onDeleteGroupRequest: ((List<Record>) -> Unit)? = null,
     onReorderRequest: ((fromIndex: Int, toIndex: Int) -> Unit)? = null,
-    onScrollToTopClick: (() -> Unit)? = null
+    onScrollToTopClick: (() -> Unit)? = null,
+    editingDay: LocalDate? = null,
+    onDateHeaderLongPress: ((LocalDate) -> Unit)? = null,
+    onTimestampLongPress: ((List<Record>) -> Unit)? = null,
+    onTimelineDrop: ((TimelineDropResult) -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     val effectiveShowTimestamp: (String) -> Unit = if (showTimestamps) onShowTimestamp else { _ -> }
@@ -218,7 +223,11 @@ fun RecordList(
                     onUpdateRequest = onUpdateRequest,
                     onDeleteRequest = onDeleteRequest,
                     onDeleteGroupRequest = onDeleteGroupRequest,
-                    onReorderRequest = onReorderRequest
+                    onReorderRequest = onReorderRequest,
+                    editingDay = editingDay,
+                    onDateHeaderLongPress = onDateHeaderLongPress,
+                    onTimestampLongPress = onTimestampLongPress,
+                    onTimelineDrop = onTimelineDrop
                 )
             }
         }

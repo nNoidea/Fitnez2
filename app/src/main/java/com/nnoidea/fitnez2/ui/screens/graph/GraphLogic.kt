@@ -268,7 +268,11 @@ data class SessionPoint(
 data class CornerOp(val lineTo: Offset, val control: Offset, val end: Offset)
 data class RoundedPolygon(val start: Offset, val ops: List<CornerOp>)
 
-fun roundedPolygon(points: List<Offset>, radius: Float): RoundedPolygon {
+fun roundedPolygon(
+    points: List<Offset>,
+    radius: Float,
+    cornerScale: (Int) -> Float = { 1f }
+): RoundedPolygon {
     data class Trim(val a: Offset, val p: Offset, val b: Offset)
     val trims = points.mapIndexed { i, p ->
         val prev = points[(i - 1 + points.size) % points.size]
@@ -277,7 +281,7 @@ fun roundedPolygon(points: List<Offset>, radius: Float): RoundedPolygon {
         val eNext = next - p
         val lenPrev = ePrev.getDistance()
         val lenNext = eNext.getDistance()
-        val r = minOf(radius, lenPrev / 2f, lenNext / 2f).coerceAtLeast(0f)
+        val r = minOf(radius * cornerScale(i), lenPrev / 2f, lenNext / 2f).coerceAtLeast(0f)
         val a = if (lenPrev > 0f && r > 0f) p - ePrev / lenPrev * r else p
         val b = if (lenNext > 0f && r > 0f) p + eNext / lenNext * r else p
         Trim(a, p, b)

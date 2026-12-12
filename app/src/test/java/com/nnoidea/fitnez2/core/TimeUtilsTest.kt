@@ -134,4 +134,40 @@ class TimeUtilsTest {
         assertTrue(TimeUtils.isNightOwlRollover(tuesdayJustBefore, rolloverHour = 4, zoneId = zone))
         assertFalse(TimeUtils.isNightOwlRollover(tuesdayAtRollover, rolloverHour = 4, zoneId = zone))
     }
+
+    @Test
+    fun getWorkoutDayEndEpochMillis_staysInsideSameWorkoutDay() {
+        val zone = ZoneOffset.UTC
+        val day = LocalDate.of(2026, 10, 5)
+        val dayEnd = TimeUtils.getWorkoutDayEndEpochMillis(day, rolloverHour = 4, zoneId = zone)
+        assertEquals(day, TimeUtils.getWorkoutLocalDate(dayEnd, rolloverHour = 4, zoneId = zone))
+        assertEquals(day.plusDays(1), TimeUtils.getWorkoutLocalDate(dayEnd + 1L, rolloverHour = 4, zoneId = zone))
+    }
+
+    @Test
+    fun isFutureWorkoutDay_respectsRolloverHour() {
+        val zone = ZoneOffset.UTC
+        // 01:30 AM on Oct 6 with 4 AM rollover -> workout today is still Oct 5
+        val now = LocalDate.of(2026, 10, 6).atTime(1, 30).atZone(zone).toInstant().toEpochMilli()
+        assertFalse(TimeUtils.isFutureWorkoutDay(LocalDate.of(2026, 10, 5), rolloverHour = 4, nowMillis = now, zoneId = zone))
+        assertTrue(TimeUtils.isFutureWorkoutDay(LocalDate.of(2026, 10, 6), rolloverHour = 4, nowMillis = now, zoneId = zone))
+    }
+
+    @Test
+    fun getSafeAnchorEpochMillis_pastDaySafeUnderAllRolloverHours() {
+        val zone = ZoneOffset.UTC
+        val today = LocalDate.of(2026, 10, 10)
+        val now = today.atTime(1, 30).atZone(zone).toInstant().toEpochMilli()
+        val pastDay = LocalDate.of(2026, 10, 5)
+
+        for (rollover in 0..12) {
+            val anchor = TimeUtils.getSafeAnchorEpochMillis(pastDay, rolloverHour = rollover, nowMillis = now, zoneId = zone)
+            assertEquals("Rollover $rollover failed", pastDay, TimeUtils.getWorkoutLocalDate(anchor, rollover, zone))
+            assertFalse("Past anchor must not show night owl moon", TimeUtils.isNightOwlRollover(anchor, rollover, zone))
+        }
+
+        // Today returns nowMillis directly
+        val todayWorkout = TimeUtils.getWorkoutLocalDate(now, rolloverHour = 4, zoneId = zone)
+        assertEquals(now, TimeUtils.getSafeAnchorEpochMillis(todayWorkout, rolloverHour = 4, nowMillis = now, zoneId = zone))
+    }
 }

@@ -1,10 +1,10 @@
 package com.nnoidea.fitnez2.ui.common
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -83,12 +83,13 @@ fun rememberGlobalUiState(settingsService: SettingsService): GlobalUiState {
 fun ProvideGlobalUiState(
     container: AppContainer,
     state: GlobalUiState = rememberGlobalUiState(container.settingsService),
+    renderSnackbarHost: Boolean = true,
     content: @Composable () -> Unit
 ) {
     ProvideAppServices(container = container) {
         val tutorialState = remember(state) {
             TutorialState(
-                isDismissed = state::isTutorialDismissed,
+                dismissedVersion = state::dismissedTutorialVersion,
                 onDismiss = state::dismissTutorial
             )
         }
@@ -98,28 +99,42 @@ fun ProvideGlobalUiState(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 content()
-                if (state.snackbarHostState.currentSnackbarData != null) {
-                    val snackbarModifier = if (state.isOverlayOpen) {
-                        Modifier
-                            .align(Alignment.TopCenter)
-                            .statusBarsPadding()
-                            .padding(top = 16.dp)
-                    } else if (state.snackbarBottomInset > 0.dp) {
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = state.snackbarBottomInset)
-                    } else {
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(bottom = 16.dp)
-                    }
-                    SnackbarHost(
-                        hostState = state.snackbarHostState,
-                        modifier = snackbarModifier
-                    )
+                if (renderSnackbarHost) {
+                    GlobalSnackbarHost(state = state, overDrawer = state.isSnackbarOverDrawer)
                 }
             }
         }
     }
+}
+
+/**
+ * Renders [GlobalUiState.snackbarHostState].
+ * - Regular screen snackbars ([overDrawer] = false) stay anchored at the bottom of the screen
+ *   so the side panel slides cleanly on top of them without moving them.
+ * - Drawer-originated snackbars ([overDrawer] = true, e.g. version tap countdown) sit cleanly
+ *   above the drawer's Settings/Version footer.
+ */
+@Composable
+internal fun BoxScope.GlobalSnackbarHost(
+    state: GlobalUiState,
+    overDrawer: Boolean = false
+) {
+    if (state.snackbarHostState.currentSnackbarData == null) return
+    val snackbarModifier = when {
+        overDrawer -> Modifier
+            .align(Alignment.BottomCenter)
+            .navigationBarsPadding()
+            .padding(bottom = 148.dp)
+        state.snackbarBottomInset > 0.dp -> Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = state.snackbarBottomInset)
+        else -> Modifier
+            .align(Alignment.BottomCenter)
+            .navigationBarsPadding()
+            .padding(bottom = 16.dp)
+    }
+    SnackbarHost(
+        hostState = state.snackbarHostState,
+        modifier = snackbarModifier
+    )
 }

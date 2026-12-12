@@ -25,12 +25,13 @@ import com.nnoidea.fitnez2.ui.components.recordlist.RecordList
  * - Exercise selector + sets/reps/weight form
  * - Exercise history list (expanded view)
  * - DB persistence via [rememberHomeBottomSheetState]
- * - "Create Workout" visible in exercise dialog
+ * - Workout selection and creation on the timeline
  */
 @Composable
 fun HomeBottomSheet(
     modifier: Modifier = Modifier,
     state: HomeBottomSheetState = rememberHomeBottomSheetState(),
+    showWorkouts: Boolean = true,
     onNavigateToWorkout: ((String?) -> Unit)? = null
 ) {
     PredictiveBottomSheet(state = state, modifier = modifier) {
@@ -94,7 +95,7 @@ fun HomeBottomSheet(
     ExerciseSelectionDialog(
         show = state.showExerciseSelection,
         exercises = state.exercises,
-        workouts = state.workouts,
+        workouts = if (showWorkouts) state.workouts else emptyList(),
         emptyWorkoutIds = state.emptyWorkoutIds,
         selectedExerciseId = state.selectedExerciseId,
         selectedWorkoutId = state.selectedWorkout?.id,
@@ -109,7 +110,7 @@ fun HomeBottomSheet(
             state.toggleExerciseSelection(false)
             onNavigateToWorkout?.invoke(workout.id)
         },
-        showCreateWorkout = true,
+        showCreateWorkout = showWorkouts,
         onNavigateToWorkout = { onNavigateToWorkout?.invoke(null) }
     )
 }

@@ -33,20 +33,16 @@ fun RecordListGroupCard(
     onDeleteRequest: ((Record) -> Unit)?,
     onDeleteGroupRequest: ((List<Record>) -> Unit)?,
     prevRenderItem: RecordDisplayItem?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onTimestampLongPress: ((List<Record>) -> Unit)? = null,
+    onTimestampTouchActive: ((Boolean) -> Unit)? = null
 ) {
-    val canCollapse = showCollapse && groupRecords.size > 1 && !isTopGroup
-    val isCollapsed = canCollapse && groupRecords.none { expandedRecordIds[it.record.id] == true }
+    val isCollapsed = isGroupCollapsed(groupRecords, isTopGroup, showCollapse, expandedRecordIds)
     val showLabelsForTop = showHeaders && (prevRenderItem == null || prevRenderItem is RecordDisplayItem.DateHeader)
     val lastIndex = groupRecords.lastIndex
 
     val onGroupTapped = {
-        if (canCollapse) {
-            val shouldExpand = isCollapsed
-            groupRecords.forEach {
-                if (shouldExpand) expandedRecordIds[it.record.id] = true else expandedRecordIds.remove(it.record.id)
-            }
-        }
+        toggleGroupExpansion(groupRecords, isTopGroup, showCollapse, expandedRecordIds)
     }
 
     if (isCollapsed) {
@@ -56,35 +52,22 @@ fun RecordListGroupCard(
             onDelete = { onDeleteGroupRequest?.invoke(groupRecords.map { it.record }) },
             modifier = modifier.fillMaxWidth().then(groupPadding)
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                val collapsedIndices = listOf(0) + (maxOf(1, lastIndex - 1)..lastIndex)
-
-                collapsedIndices.forEach { groupIndex ->
-                    val recordItem = groupRecords[groupIndex]
-                    val recordId = recordItem.record.id
-                    val isFirst = groupIndex == 0
-
-                    key(recordId) {
-                        GroupRecordRow(
-                            recordItem = recordItem,
-                            groupIndex = groupIndex,
-                            lastIndex = lastIndex,
-                            isLight = isLight,
-                            weightUnit = weightUnit,
-                            showTimestamp = isFirst && timestampTokens.containsKey(recordId),
-                            showLabels = isFirst && showLabelsForTop,
-                            showTitle = isFirst,
-                            isCollapsed = true,
-                            modifier = Modifier.fillMaxWidth().padding(top = if (groupIndex > 0) 2.dp else 0.dp),
-                            onCardClick = {
-                                onGroupTapped()
-                                showTimestamp(recordId)
-                            },
-                            onUpdateRequest = onUpdateRequest
-                        )
-                    }
-                }
-            }
+            CollapsedRecordGroupContent(
+                groupRecords = groupRecords,
+                isLight = isLight,
+                weightUnit = weightUnit,
+                showLabelsForTop = showLabelsForTop,
+                timestampTokens = timestampTokens,
+                onCardClick = { recordId ->
+                    onGroupTapped()
+                    showTimestamp(recordId)
+                },
+                onUpdateRequest = onUpdateRequest,
+                onTimestampLongPress = onTimestampLongPress?.let { cb ->
+                    { cb(groupRecords.map { it.record }) }
+                },
+                onTimestampTouchActive = onTimestampTouchActive
+            )
         }
     } else {
         Column(modifier = modifier) {
@@ -115,7 +98,11 @@ fun RecordListGroupCard(
                                 if (groupIndex == 0) onGroupTapped()
                                 showTimestamp(recordId)
                             },
-                            onUpdateRequest = onUpdateRequest
+                            onUpdateRequest = onUpdateRequest,
+                            onTimestampLongPress = onTimestampLongPress?.let { cb ->
+                                { cb(listOf(recordItem.record)) }
+                            },
+                            onTimestampTouchActive = onTimestampTouchActive
                         )
                     }
                 }
@@ -125,7 +112,53 @@ fun RecordListGroupCard(
 }
 
 @Composable
-private fun GroupRecordRow(
+internal fun CollapsedRecordGroupContent(
+    groupRecords: List<RecordWithExercise>,
+    isLight: Boolean,
+    weightUnit: String,
+    showLabelsForTop: Boolean,
+    timestampTokens: SnapshotStateMap<String, Long>,
+    onCardClick: (String) -> Unit,
+    onUpdateRequest: ((Record) -> Unit)?,
+    modifier: Modifier = Modifier,
+    inputsEnabled: Boolean = true,
+    onTimestampLongPress: (() -> Unit)? = null,
+    onTimestampTouchActive: ((Boolean) -> Unit)? = null
+) {
+    val lastIndex = groupRecords.lastIndex
+    Column(modifier = modifier.fillMaxWidth()) {
+        val collapsedIndices = listOf(0) + (maxOf(1, lastIndex - 1)..lastIndex)
+
+        collapsedIndices.forEach { groupIndex ->
+            val recordItem = groupRecords[groupIndex]
+            val recordId = recordItem.record.id
+            val isFirst = groupIndex == 0
+
+            key(recordId) {
+                GroupRecordRow(
+                    recordItem = recordItem,
+                    groupIndex = groupIndex,
+                    lastIndex = lastIndex,
+                    isLight = isLight,
+                    weightUnit = weightUnit,
+                    showTimestamp = isFirst && timestampTokens.containsKey(recordId),
+                    showLabels = isFirst && showLabelsForTop,
+                    showTitle = isFirst,
+                    isCollapsed = true,
+                    inputsEnabled = inputsEnabled,
+                    modifier = Modifier.fillMaxWidth().padding(top = if (groupIndex > 0) 2.dp else 0.dp),
+                    onCardClick = { onCardClick(recordId) },
+                    onUpdateRequest = onUpdateRequest,
+                    onTimestampLongPress = if (isFirst) onTimestampLongPress else null,
+                    onTimestampTouchActive = if (isFirst) onTimestampTouchActive else null
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GroupRecordRow(
     recordItem: RecordWithExercise,
     groupIndex: Int,
     lastIndex: Int,
@@ -136,8 +169,11 @@ private fun GroupRecordRow(
     showTitle: Boolean,
     isCollapsed: Boolean,
     modifier: Modifier = Modifier,
+    inputsEnabled: Boolean = true,
     onCardClick: () -> Unit,
-    onUpdateRequest: ((Record) -> Unit)?
+    onUpdateRequest: ((Record) -> Unit)?,
+    onTimestampLongPress: (() -> Unit)? = null,
+    onTimestampTouchActive: ((Boolean) -> Unit)? = null
 ) {
     val shape = when {
         isCollapsed && groupIndex == lastIndex && lastIndex > 0 ->
@@ -174,8 +210,11 @@ private fun GroupRecordRow(
             shape = shape,
             modifier = modifier,
             showLabels = showLabels,
+            inputsEnabled = inputsEnabled,
             onCardClick = onCardClick,
-            onUpdateRequest = onUpdateRequest
+            onUpdateRequest = onUpdateRequest,
+            onTimestampLongPress = onTimestampLongPress,
+            onTimestampTouchActive = onTimestampTouchActive
         )
     }
 }

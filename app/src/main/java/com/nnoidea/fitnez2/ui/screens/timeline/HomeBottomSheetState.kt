@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.nnoidea.fitnez2.core.TimeUtils
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.data.entities.Exercise
 import com.nnoidea.fitnez2.data.entities.Workout
@@ -16,6 +17,9 @@ import com.nnoidea.fitnez2.service.SettingsService
 import com.nnoidea.fitnez2.service.WorkoutService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.LocalDate
 
 /**
  * BottomSheet state for the Home screen: persists records to the database
@@ -35,7 +39,8 @@ class HomeBottomSheetState(
     minOffset: Float,
     onHapticFeedback: (Int) -> Unit,
     private val onEmitSignal: suspend (UiSignal) -> Unit = {},
-    private val onShowMessage: (String) -> Unit = {}
+    private val onShowMessage: (String) -> Unit = {},
+    private val getRolloverHour: () -> Int = { 0 }
 ) : PredictiveBottomSheetState(
     scope = scope,
     exerciseService = exerciseService,
@@ -52,6 +57,42 @@ class HomeBottomSheetState(
     var emptyWorkoutIds by mutableStateOf<Set<String>>(emptySet())
     var selectedWorkout by mutableStateOf<Workout?>(null)
     var selectedWorkoutRecords by mutableStateOf<List<WorkoutRecordWithExercise>>(emptyList())
+    var editingDay by mutableStateOf<LocalDate?>(null)
+        private set
+
+    private val addMutex = Mutex()
+
+    fun enterDayEditMode(day: LocalDate) {
+        val rolloverHour = getRolloverHour()
+        if (TimeUtils.isFutureWorkoutDay(day, rolloverHour)) return
+        editingDay = day
+    }
+
+    fun exitDayEditMode() {
+        editingDay = null
+    }
+
+    private suspend fun resolveInsertTimestamps(count: Int): List<Long>? {
+        val now = System.currentTimeMillis()
+        val rolloverHour = getRolloverHour()
+        val targetDay = editingDay ?: TimeUtils.getWorkoutLocalDate(now, rolloverHour)
+        val dayStart = TimeUtils.getWorkoutDayStartEpochMillis(targetDay, rolloverHour)
+        val dayEnd = TimeUtils.getWorkoutDayEndEpochMillis(targetDay, rolloverHour)
+        val existingOnDay = recordService.getRecordsByDateRange(dayStart, dayEnd)
+        val plan = planTargetDatesForDay(
+            targetDay = targetDay,
+            existingDayRecords = existingOnDay,
+            count = count,
+            rolloverHour = rolloverHour,
+            nowMillis = now
+        )
+        if (plan.limitReached) return null
+        if (plan.shiftedExisting.isNotEmpty()) {
+            recordService.updateRecordDates(plan.shiftedExisting)
+            onEmitSignal(UiSignal.RecordsUpdated(plan.shiftedExisting))
+        }
+        return plan.newDates
+    }
 
     override val hasSelectionWarning: Boolean
         get() = selectedWorkout?.id in emptyWorkoutIds
@@ -117,66 +158,85 @@ class HomeBottomSheetState(
 
     override fun onAddClick() {
         scope.launch {
-            try {
-                val workout = selectedWorkout
-                if (workout != null) {
-                    val freshRecords = workoutService.getRecordsForWorkout(workout.id)
-                    selectedWorkoutRecords = freshRecords
-                    if (freshRecords.isEmpty()) {
-                        selectorPromptTrigger++
-                        onHapticFeedback(android.view.HapticFeedbackConstants.REJECT)
-                        onShowMessage(globalLocalization.errorWorkoutEmpty)
-                        return@launch
-                    }
-                    dismissInput()
-                    val timestamp = System.currentTimeMillis()
-
-                    // Insert in reverse order with strictly increasing timestamps so the newest item
-                    // in Room (ORDER BY date DESC, orderNumber DESC, id DESC) matches the custom order.
-                    var lastInsertedId = ""
-                    freshRecords.reversed().forEachIndexed { idx, workoutRecord ->
-                        val record = recordService.createRecord(
-                            exerciseId = workoutRecord.workoutRecord.exerciseId,
-                            sets = workoutRecord.workoutRecord.sets,
-                            reps = workoutRecord.workoutRecord.reps,
-                            weight = workoutRecord.workoutRecord.weight,
-                            date = timestamp + idx
-                        )
-                        lastInsertedId = record.id
-                        onEmitSignal(UiSignal.RecordInserted(lastInsertedId))
-                    }
-                    onEmitSignal(UiSignal.ScrollToRecord(lastInsertedId))
-                    onHapticFeedback(android.view.HapticFeedbackConstants.GESTURE_START)
-                    return@launch
+            addMutex.withLock {
+                try {
+                    performAddLocked()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    e.printStackTrace()
                 }
-
-                val exerciseId = selectedExerciseId ?: (exerciseService.getAllExercises().firstOrNull()?.id?.also {
-                    selectedExerciseId = it
-                })
-                if (exerciseId == null) {
-                    promptExerciseSelection(onShowMessage)
-                    return@launch
-                }
-
-                val inputs = validateAndDismissInput() ?: return@launch
-
-                val newRecord = recordService.createRecord(
-                    exerciseId = exerciseId,
-                    sets = inputs.sets,
-                    reps = inputs.reps,
-                    weight = inputs.weight,
-                    date = System.currentTimeMillis()
-                )
-                onEmitSignal(UiSignal.RecordInserted(newRecord.id))
-                onEmitSignal(UiSignal.ScrollToRecord(newRecord.id))
-
-                onHapticFeedback(android.view.HapticFeedbackConstants.GESTURE_START)
-
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                e.printStackTrace()
             }
         }
+    }
+
+    private suspend fun performAddLocked() {
+        val workout = selectedWorkout
+        if (workout != null) {
+            logSelectedWorkout(workout)
+            return
+        }
+
+        val exerciseId = selectedExerciseId ?: (exerciseService.getAllExercises().firstOrNull()?.id?.also {
+            selectedExerciseId = it
+        })
+        if (exerciseId == null) {
+            promptExerciseSelection(onShowMessage)
+            return
+        }
+
+        val inputs = validateAndDismissInput() ?: return
+        val timestamps = resolveInsertTimestamps(1)
+        if (timestamps == null) {
+            onHapticFeedback(android.view.HapticFeedbackConstants.REJECT)
+            onShowMessage(globalLocalization.errorDailyRecordLimitReached)
+            return
+        }
+
+        val newRecord = recordService.createRecord(
+            exerciseId = exerciseId,
+            sets = inputs.sets,
+            reps = inputs.reps,
+            weight = inputs.weight,
+            date = timestamps.first()
+        )
+        onEmitSignal(UiSignal.RecordInserted(newRecord.id))
+        onEmitSignal(UiSignal.ScrollToRecord(newRecord.id))
+        onHapticFeedback(android.view.HapticFeedbackConstants.GESTURE_START)
+    }
+
+    private suspend fun logSelectedWorkout(workout: Workout) {
+        val freshRecords = workoutService.getRecordsForWorkout(workout.id)
+        selectedWorkoutRecords = freshRecords
+        if (freshRecords.isEmpty()) {
+            selectorPromptTrigger++
+            onHapticFeedback(android.view.HapticFeedbackConstants.REJECT)
+            onShowMessage(globalLocalization.errorWorkoutEmpty)
+            return
+        }
+        dismissInput()
+        val timestamps = resolveInsertTimestamps(freshRecords.size)
+        if (timestamps == null) {
+            onHapticFeedback(android.view.HapticFeedbackConstants.REJECT)
+            onShowMessage(globalLocalization.errorDailyRecordLimitReached)
+            return
+        }
+
+        // Insert in reverse order with strictly increasing timestamps so the newest item
+        // in Room (ORDER BY date DESC, orderNumber DESC, id DESC) matches the custom order.
+        var lastInsertedId = ""
+        freshRecords.reversed().forEachIndexed { idx, workoutRecord ->
+            val record = recordService.createRecord(
+                exerciseId = workoutRecord.workoutRecord.exerciseId,
+                sets = workoutRecord.workoutRecord.sets,
+                reps = workoutRecord.workoutRecord.reps,
+                weight = workoutRecord.workoutRecord.weight,
+                date = timestamps[idx]
+            )
+            lastInsertedId = record.id
+            onEmitSignal(UiSignal.RecordInserted(lastInsertedId))
+        }
+        onEmitSignal(UiSignal.ScrollToRecord(lastInsertedId))
+        onHapticFeedback(android.view.HapticFeedbackConstants.GESTURE_START)
     }
 }

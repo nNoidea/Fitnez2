@@ -47,8 +47,11 @@ class GraphState(
     val allDays: List<DaySession>
         get() = groupRecordsByDay(records, rolloverHour = nightModeHour)
 
+    fun computeDisplayBars(days: List<DaySession>): List<SessionPoint> =
+        markPrFlags(buildChartBars(days, selectedRange, compareMetric)) { it.rightValue }
+
     val displayBars: List<SessionPoint>
-        get() = markPrFlags(buildChartBars(allDays, selectedRange, compareMetric)) { it.rightValue }
+        get() = computeDisplayBars(allDays)
 
     fun computeComparison(bars: List<SessionPoint>, days: List<DaySession>): MetricComparison? {
         if (bars.isEmpty() || days.size <= 1) return null

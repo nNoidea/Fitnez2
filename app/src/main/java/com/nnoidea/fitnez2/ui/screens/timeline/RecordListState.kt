@@ -9,12 +9,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
+import com.nnoidea.fitnez2.core.TimeUtils
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.service.RecordService
 import com.nnoidea.fitnez2.ui.common.GlobalUiState
 import com.nnoidea.fitnez2.ui.common.UiSignal
 import com.nnoidea.fitnez2.ui.components.recordlist.RecordDisplayItem
+import com.nnoidea.fitnez2.ui.components.recordlist.TimelineDragItem
+import com.nnoidea.fitnez2.ui.components.recordlist.TimelineDropResult
+import com.nnoidea.fitnez2.ui.components.recordlist.buildTimelineDragItems
 import com.nnoidea.fitnez2.ui.components.recordlist.prepareRecordDisplayItems
 import com.nnoidea.fitnez2.ui.components.recordlist.smoothScrollToTop
 import kotlinx.coroutines.CancellationException
@@ -23,6 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.LocalDate
 
 @Stable
     interface RecordListState {
@@ -36,6 +41,16 @@ import kotlinx.coroutines.withTimeoutOrNull
     fun onUpdateRequest(record: Record)
     fun onDeleteRequest(record: Record)
     fun onDeleteGroupRequest(records: List<Record>)
+    fun onTimelineDrop(result: TimelineDropResult)
+    fun onEditRecordsTimestamp(records: List<Record>, chosenDateMillis: Long)
+    fun onMoveDay(
+        sourceDay: LocalDate,
+        destinationDay: LocalDate,
+        placement: DayMergePlacement,
+        onMoved: () -> Unit = {}
+    )
+    suspend fun hasRecordsOnDay(day: LocalDate): Boolean
+    fun setEditingDay(day: LocalDate?)
     fun showTimestampFor(recordId: String)
     suspend fun scrollToTop(recordId: String?)
     fun loadInitial()
@@ -64,6 +79,7 @@ class RecordListStateImpl(
     private var hasMore by mutableStateOf(true)
     override var hasNewer by mutableStateOf(false)
     private var isLoading by mutableStateOf(false)
+    private var activeEditingDay by mutableStateOf<LocalDate?>(null)
 
     var exerciseMap by mutableStateOf<Map<String, String>>(emptyMap())
 
@@ -170,8 +186,10 @@ class RecordListStateImpl(
     }
 
     override suspend fun loadUntilDate(targetDate: Long) {
+        val rolloverHour = globalUiState.nightModeHour
+        val targetLocalDate = TimeUtils.getWorkoutLocalDate(targetDate, rolloverHour)
         try {
-            val endOfDay = targetDate + 86400000L - 1L
+            val endOfDay = TimeUtils.getWorkoutDayEndEpochMillis(targetLocalDate, rolloverHour)
             val onOrBefore = recordService.getRecordsOnOrBeforeDate(endOfDay, limit = 100)
             val newer = recordService.getRecordsAfterDate(endOfDay, limit = 50)
 
@@ -188,18 +206,32 @@ class RecordListStateImpl(
         rebuildItems()
         initialLoadDone = true
 
-        val targetIndex = uiItems.indexOfFirst {
-            it is RecordDisplayItem.DateHeader &&
-                com.nnoidea.fitnez2.core.TimeUtils.isSameDay(it.date, targetDate, globalUiState.nightModeHour)
-        }.takeIf { it >= 0 } ?: uiItems.indexOfFirst {
-            it is RecordDisplayItem.DateHeader && it.date < targetDate
+        val flattened = buildTimelineDragItems(
+            items = uiItems,
+            showHeaders = true,
+            showCollapse = true,
+            expandedRecordIds = expandedRecordIds.toMap(),
+            rolloverHour = rolloverHour
+        )
+        val targetIndex = flattened.indexOfFirst {
+            it is TimelineDragItem.DateHeader && it.workoutDate == targetLocalDate
+        }.takeIf { it >= 0 } ?: flattened.indexOfFirst {
+            it is TimelineDragItem.DateHeader && it.workoutDate.isBefore(targetLocalDate)
         }.takeIf { it >= 0 }
 
-        if (targetIndex != null) {
-            listState.scrollToItem(targetIndex + 1)
-        } else {
-            listState.scrollToItem(0)
+        val targetLazyIndex = if (targetIndex != null) targetIndex + 1 else 0
+        if (targetLazyIndex > 0) {
+            withTimeoutOrNull(1_000) {
+                snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > targetLazyIndex }
+            }
         }
+        listState.scrollToItem(targetLazyIndex)
+    }
+
+    override fun setEditingDay(day: LocalDate?) {
+        if (activeEditingDay == day) return
+        activeEditingDay = day
+        rebuildItems()
     }
 
     internal fun rebuildItems() {
@@ -207,16 +239,145 @@ class RecordListStateImpl(
             exerciseMap.containsKey(it.exerciseId) &&
             (filterExerciseIds == null || it.exerciseId in filterExerciseIds)
         }
+        val extraDays = if (filterExerciseIds == null && activeEditingDay != null) {
+            setOfNotNull(activeEditingDay)
+        } else {
+            emptySet()
+        }
         val items = prepareRecordDisplayItems(
-            eligibleRecords,
-            exerciseMap,
-            useAlternatingColors,
-            rolloverHour = globalUiState.nightModeHour
+            records = eligibleRecords,
+            exerciseMap = exerciseMap,
+            useAlternatingColors = useAlternatingColors,
+            rolloverHour = globalUiState.nightModeHour,
+            extraDays = extraDays
         )
         uiItems = if (isLoading) {
             items + RecordDisplayItem.LoadingMore
         } else {
             items
+        }
+    }
+
+    override fun onTimelineDrop(result: TimelineDropResult) {
+        if (result.movedRecords.isEmpty()) return
+        scope.launch {
+            try {
+                val rolloverHour = globalUiState.nightModeHour
+                val dayStart = TimeUtils.getWorkoutDayStartEpochMillis(result.destinationDay, rolloverHour)
+                val dayEnd = TimeUtils.getWorkoutDayEndEpochMillis(result.destinationDay, rolloverHour)
+                val movedIds = result.movedRecords.map { it.id }.toSet()
+                val dbOnDay = recordService.getRecordsByDateRange(dayStart, dayEnd)
+                val inVisualOrderIds = result.destinationDayRecordsDesc.map { it.id }.toSet()
+                val mergedDayOrder = result.destinationDayRecordsDesc +
+                    dbOnDay.filter { it.id !in inVisualOrderIds && it.id !in movedIds }
+
+                val plan = planReorderedDayUpdates(
+                    movedIds = movedIds,
+                    destinationDay = result.destinationDay,
+                    destinationDayRecordsDesc = mergedDayOrder,
+                    rolloverHour = rolloverHour
+                )
+                if (plan.limitReached) {
+                    globalUiState.showSnackbar(globalLocalization.errorDailyRecordLimitReached)
+                    return@launch
+                }
+                if (plan.updates.isEmpty()) return@launch
+                val persisted = recordService.updateRecordDates(plan.updates)
+                updateRecordsInList(persisted)
+                globalUiState.emitSignal(UiSignal.RecordsUpdated(persisted))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep UI consistent if DB update fails
+            }
+        }
+    }
+
+    override fun onMoveDay(
+        sourceDay: LocalDate,
+        destinationDay: LocalDate,
+        placement: DayMergePlacement,
+        onMoved: () -> Unit
+    ) {
+        if (sourceDay == destinationDay) return
+        scope.launch {
+            try {
+                val rolloverHour = globalUiState.nightModeHour
+                if (TimeUtils.isFutureWorkoutDay(destinationDay, rolloverHour)) return@launch
+                val sourceStart = TimeUtils.getWorkoutDayStartEpochMillis(sourceDay, rolloverHour)
+                val sourceEnd = TimeUtils.getWorkoutDayEndEpochMillis(sourceDay, rolloverHour)
+                val destStart = TimeUtils.getWorkoutDayStartEpochMillis(destinationDay, rolloverHour)
+                val destEnd = TimeUtils.getWorkoutDayEndEpochMillis(destinationDay, rolloverHour)
+
+                val sourceRecords = sortRecordsDesc(recordService.getRecordsByDateRange(sourceStart, sourceEnd))
+                if (sourceRecords.isEmpty()) return@launch
+                val destExisting = sortRecordsDesc(recordService.getRecordsByDateRange(destStart, destEnd))
+
+                val plan = planMoveDayUpdates(
+                    sourceRecordsDesc = sourceRecords,
+                    destinationDay = destinationDay,
+                    destinationExistingDesc = destExisting,
+                    placement = placement,
+                    rolloverHour = rolloverHour
+                )
+                if (plan.limitReached) {
+                    globalUiState.showSnackbar(globalLocalization.errorDailyRecordLimitReached)
+                    return@launch
+                }
+                if (plan.updates.isEmpty()) return@launch
+                val persisted = recordService.updateRecordDates(plan.updates)
+                updateRecordsInList(persisted)
+                globalUiState.emitSignal(UiSignal.RecordsUpdated(persisted))
+                onMoved()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep UI consistent if DB update fails
+            }
+        }
+    }
+
+    override suspend fun hasRecordsOnDay(day: LocalDate): Boolean {
+        val rolloverHour = globalUiState.nightModeHour
+        val start = TimeUtils.getWorkoutDayStartEpochMillis(day, rolloverHour)
+        val end = TimeUtils.getWorkoutDayEndEpochMillis(day, rolloverHour)
+        return recordService.getRecordsByDateRange(start, end).isNotEmpty()
+    }
+
+    override fun onEditRecordsTimestamp(records: List<Record>, chosenDateMillis: Long) {
+        if (records.isEmpty()) return
+        scope.launch {
+            try {
+                val rolloverHour = globalUiState.nightModeHour
+                val targetIds = records.map { it.id }.toSet()
+                val chosenDay = TimeUtils.getWorkoutLocalDate(chosenDateMillis, rolloverHour)
+                val dayStart = TimeUtils.getWorkoutDayStartEpochMillis(chosenDay, rolloverHour)
+                val dayEnd = TimeUtils.getWorkoutDayEndEpochMillis(chosenDay, rolloverHour)
+                val existingDates = recordService.getRecordsByDateRange(dayStart, dayEnd)
+                    .filter { it.id !in targetIds }
+                    .map { it.date }
+                    .toSet()
+
+                val orderedDesc = sortRecordsDesc(records)
+                val plan = planEditedTimestampUpdates(
+                    targetRecordsDesc = orderedDesc,
+                    chosenDateMillis = chosenDateMillis,
+                    existingDates = existingDates,
+                    rolloverHour = rolloverHour
+                )
+                if (plan.limitReached) {
+                    globalUiState.showSnackbar(globalLocalization.errorDailyRecordLimitReached)
+                    return@launch
+                }
+                if (plan.updates.isEmpty()) return@launch
+                val persisted = recordService.updateRecordDates(plan.updates)
+                updateRecordsInList(persisted)
+                globalUiState.emitSignal(UiSignal.RecordsUpdated(persisted))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep UI consistent if DB update fails
+            }
         }
     }
 
@@ -231,10 +392,11 @@ class RecordListStateImpl(
     }
 
     override fun onDeleteRequest(record: Record) {
+        val optimisticSnapshot = loadedRecords.firstOrNull { it.id == record.id } ?: record
+        removeRecordFromList(record.id)
         scope.launch {
-            val recordSnapshot = recordService.getRecordById(record.id) ?: return@launch
+            val recordSnapshot = recordService.getRecordById(record.id) ?: optimisticSnapshot
             recordService.deleteRecord(record.id)
-            removeRecordFromList(record.id)
             globalUiState.emitSignal(UiSignal.RecordDeleted(record.id))
             globalUiState.showSnackbar(
                 message = globalLocalization.labelRecordDeleted,
@@ -252,9 +414,10 @@ class RecordListStateImpl(
 
     override fun onDeleteGroupRequest(records: List<Record>) {
         if (records.isEmpty()) return
+        val snapshotRecords = records.toList()
+        removeRecordsFromList(snapshotRecords.mapTo(HashSet()) { it.id })
         scope.launch {
-            val snapshotRecords = records.toList()
-            snapshotRecords.forEach { recordService.deleteRecord(it.id); removeRecordFromList(it.id) }
+            snapshotRecords.forEach { recordService.deleteRecord(it.id) }
             globalUiState.emitSignal(UiSignal.RecordDeleted(snapshotRecords.last().id))
             globalUiState.showSnackbar(
                 message = globalLocalization.labelRecordsDeleted,
@@ -277,13 +440,45 @@ class RecordListStateImpl(
         if (idx >= 0) {
             val updated = loadedRecords.toMutableList()
             updated[idx] = record
-            loadedRecords = updated
+            loadedRecords = sortRecordsDesc(updated)
             rebuildItems()
         }
     }
 
+    private fun updateRecordsInList(records: List<Record>) {
+        if (records.isEmpty()) return
+        val byId = records.associateBy { it.id }
+        var changed = false
+        val updated = loadedRecords.map { existing ->
+            val replacement = byId[existing.id]
+            if (replacement != null && replacement != existing) {
+                changed = true
+                replacement
+            } else {
+                existing
+            }
+        }
+        if (changed) {
+            loadedRecords = sortRecordsDesc(updated)
+            rebuildItems()
+        }
+    }
+
+    private fun sortRecordsDesc(records: List<Record>): List<Record> =
+        records.sortedWith(
+            compareByDescending<Record> { it.date }
+                .thenByDescending { it.orderNumber }
+                .thenByDescending { it.id }
+        )
+
     private fun removeRecordFromList(recordId: String) {
         loadedRecords = loadedRecords.filter { it.id != recordId }
+        rebuildItems()
+    }
+
+    private fun removeRecordsFromList(recordIds: Set<String>) {
+        if (recordIds.isEmpty()) return
+        loadedRecords = loadedRecords.filter { it.id !in recordIds }
         rebuildItems()
     }
 
@@ -315,9 +510,19 @@ class RecordListStateImpl(
         val idx = loadedRecords.indexOfFirst { it.id == record.id }
         if (idx >= 0) {
             val existing = loadedRecords[idx]
-            if (existing.sets == record.sets && existing.reps == record.reps && existing.weight == record.weight) return
+            if (existing == record) return
         }
         updateRecordInList(record)
+    }
+
+    fun handleSignalBatchUpdate(records: List<Record>) {
+        val relevant = if (filterExerciseIds != null) {
+            records.filter { it.exerciseId in filterExerciseIds }
+        } else {
+            records
+        }
+        if (relevant.isEmpty()) return
+        updateRecordsInList(relevant)
     }
 
     fun handleSignalDelete(recordId: String) {
@@ -348,23 +553,41 @@ class RecordListStateImpl(
                 items.any { it is RecordDisplayItem.RecordGroup && it.records.any { r -> r.record.id == recordId } }
             }
         }
-        listState.scrollToItem(0)
+        val activeEditDay = activeEditingDay
+        if (activeEditDay != null && filterExerciseIds == null) {
+            val flattened = buildTimelineDragItems(
+                items = uiItems,
+                showHeaders = true,
+                showCollapse = true,
+                expandedRecordIds = expandedRecordIds.toMap(),
+                rolloverHour = globalUiState.nightModeHour
+            )
+            val headerIdx = flattened.indexOfFirst {
+                it is TimelineDragItem.DateHeader && it.workoutDate == activeEditDay
+            }
+            if (headerIdx >= 0) {
+                val targetLazyIdx = headerIdx + 1
+                val isAlreadyVisible = listState.layoutInfo.visibleItemsInfo.any { it.index == targetLazyIdx }
+                if (!isAlreadyVisible) {
+                    listState.scrollToItem(targetLazyIdx)
+                }
+                return
+            }
+        }
+        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+            listState.scrollToItem(0)
+        }
     }
 
     override fun updateExerciseMap(map: Map<String, String>) {
         val prevMap = this.exerciseMap
         this.exerciseMap = map
-        if (loadedRecords.isNotEmpty() && prevMap != map) {
+        if ((loadedRecords.isNotEmpty() || activeEditingDay != null) && prevMap != map) {
             val filtered = loadedRecords.filter { it.exerciseId in map.keys }
             if (filtered.size != loadedRecords.size) {
                 loadedRecords = filtered
             }
-            uiItems = prepareRecordDisplayItems(
-                records = loadedRecords,
-                exerciseMap = map,
-                useAlternatingColors = useAlternatingColors,
-                rolloverHour = globalUiState.nightModeHour
-            )
+            rebuildItems()
         }
     }
 

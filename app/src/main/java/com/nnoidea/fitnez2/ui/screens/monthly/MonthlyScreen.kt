@@ -43,6 +43,7 @@ import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
 import com.nnoidea.fitnez2.ui.common.LocalRecordService
 import com.nnoidea.fitnez2.ui.components.ScreenScaffold
 import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
+import com.nnoidea.fitnez2.ui.components.tutorial.MonthlyTutorialButton
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -56,7 +57,8 @@ private const val TOTAL_PAGER_PAGES = 20000
 @Composable
 fun MonthlyScreen(
     onOpenDrawer: () -> Unit,
-    onNavigateToTimelineDate: ((Long) -> Unit)? = null
+    onNavigateToTimelineDate: ((Long) -> Unit)? = null,
+    onEditTimelineDate: ((Long) -> Unit)? = null
 ) {
     val view = LocalView.current
     val exerciseService = LocalExerciseService.current
@@ -104,6 +106,7 @@ fun MonthlyScreen(
             if (pagerState.currentPage != INITIAL_PAGER_PAGE) {
                 CurrentMonthActionButton(pagerState = pagerState)
             }
+            MonthlyTutorialButton(modifier = Modifier.padding(end = 12.dp))
         }
     ) {
         Box(
@@ -144,6 +147,13 @@ fun MonthlyScreen(
                                 HapticEngine.performGestureStart(view)
                                 val epochMillis = TimeUtils.getWorkoutDayStartEpochMillis(day, rolloverHour)
                                 onNavigateToTimelineDate?.invoke(epochMillis)
+                            },
+                            onDayLongClick = { day ->
+                                if (!day.isAfter(todayWorkoutDate)) {
+                                    HapticEngine.performConfirm(view)
+                                    val epochMillis = TimeUtils.getWorkoutDayStartEpochMillis(day, rolloverHour)
+                                    onEditTimelineDate?.invoke(epochMillis)
+                                }
                             }
                         )
                     }
@@ -213,7 +223,8 @@ private fun MonthCalendarPage(
     todayWorkoutDate: LocalDate,
     recordsByDay: Map<LocalDate, List<Record>>,
     exerciseMap: Map<String, String>,
-    onDayClick: (LocalDate) -> Unit
+    onDayClick: (LocalDate) -> Unit,
+    onDayLongClick: (LocalDate) -> Unit
 ) {
     val pageGridDays = remember(pageMonthStart) { buildMonthGridDays(pageMonthStart) }
     val rows = remember(pageGridDays) { pageGridDays.chunked(7) }
@@ -234,6 +245,7 @@ private fun MonthCalendarPage(
                 recordsByDay = recordsByDay,
                 exerciseMap = exerciseMap,
                 onDayClick = onDayClick,
+                onDayLongClick = onDayLongClick,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -251,6 +263,7 @@ private fun CalendarWeekRow(
     recordsByDay: Map<LocalDate, List<Record>>,
     exerciseMap: Map<String, String>,
     onDayClick: (LocalDate) -> Unit,
+    onDayLongClick: (LocalDate) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -261,6 +274,7 @@ private fun CalendarWeekRow(
             val gridIndex = (rowIndex * 7) + colIndex
             val isCurrentMonth = (day.month == pageMonthStart.month) && (day.year == pageMonthStart.year)
             val isToday = day.isEqual(todayWorkoutDate)
+            val isFuture = day.isAfter(todayWorkoutDate)
             val dayRecords = recordsByDay[day] ?: emptyList()
             val dayExerciseNames = remember(dayRecords, exerciseMap) {
                 extractDayExerciseNames(dayRecords, exerciseMap)
@@ -271,9 +285,15 @@ private fun CalendarWeekRow(
                 date = day,
                 isCurrentMonth = isCurrentMonth,
                 isToday = isToday,
+                isFuture = isFuture,
                 hasExercises = dayRecords.isNotEmpty(),
                 exerciseDisplayNames = dayExerciseNames,
                 onClick = { onDayClick(day) },
+                onLongClick = if (!isFuture) {
+                    { onDayLongClick(day) }
+                } else {
+                    null
+                },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),

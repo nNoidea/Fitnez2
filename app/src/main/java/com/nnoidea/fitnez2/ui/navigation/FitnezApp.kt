@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +27,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.nnoidea.fitnez2.service.AppContainer
+import com.nnoidea.fitnez2.ui.common.GlobalSnackbarHost
 import com.nnoidea.fitnez2.ui.common.GlobalUiState
 import com.nnoidea.fitnez2.ui.common.ProvideGlobalUiState
 import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
@@ -86,46 +88,62 @@ fun FitnezApp(
 
             ProvideGlobalUiState(
                 container = container,
-                state = globalUiState
+                state = globalUiState,
+                renderSnackbarHost = false
             ) {
                 val homeBottomSheetState = rememberHomeBottomSheetState()
 
-                PredictiveNavigationDrawer(
-                    drawerState = drawerState,
-                    gesturesEnabled = currentDestination in DRAWER_ENABLED_ROUTES,
-                    edgeOnly = currentDestination == AppPage.Monthly.route,
-                    drawerContent = {
-                        PredictiveSidePanel(
-                            currentRoute = currentDestination,
-                            predictiveProgress = drawerPredictiveProgress,
-                            onVersionClick = {
-                                val unlocked = globalUiState.onVersionButtonTapped()
-                                if (unlocked) {
-                                    HapticEngine.performConfirm(view)
-                                } else {
-                                    HapticEngine.performClockTick(view)
-                                }
-                            },
-                            onItemClick = { clickedRoute ->
-                                scope.launch { drawerState.close() }
-                                if (clickedRoute != currentDestination) {
-                                    homeBottomSheetState.collapse()
-                                    navController.navigate(clickedRoute) {
-                                        popUpTo(AppPage.Timeline.route) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
+                Box(modifier = Modifier.fillMaxSize()) {
+                    PredictiveNavigationDrawer(
+                        drawerState = drawerState,
+                        gesturesEnabled = currentDestination in DRAWER_ENABLED_ROUTES,
+                        isDragBlocked = { globalUiState.isDragReorderActive },
+                        edgeOnly = currentDestination == AppPage.Monthly.route,
+                        drawerContent = {
+                            PredictiveSidePanel(
+                                currentRoute = currentDestination,
+                                predictiveProgress = drawerPredictiveProgress,
+                                onVersionClick = {
+                                    val unlocked = globalUiState.onVersionButtonTapped()
+                                    if (unlocked) {
+                                        HapticEngine.performConfirm(view)
+                                    } else {
+                                        HapticEngine.performClockTick(view)
+                                    }
+                                },
+                                onItemClick = { clickedRoute ->
+                                    scope.launch { drawerState.close() }
+                                    if (clickedRoute != currentDestination) {
+                                        homeBottomSheetState.collapse()
+                                        if (clickedRoute != AppPage.Timeline.route) {
+                                            homeBottomSheetState.exitDayEditMode()
+                                        }
+                                        navController.navigate(clickedRoute) {
+                                            popUpTo(AppPage.TIMELINE_ROUTE_PATTERN) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
                                     }
                                 }
+                            )
+                        }
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            AppNavHost(
+                                navController = navController,
+                                initialRoute = initialRoute,
+                                homeBottomSheetState = homeBottomSheetState,
+                                onOpenDrawer = { scope.launch { drawerState.open() } }
+                            )
+                            if (!globalUiState.isSnackbarOverDrawer) {
+                                GlobalSnackbarHost(state = globalUiState, overDrawer = false)
                             }
-                        )
+                        }
                     }
-                ) {
-                    AppNavHost(
-                        navController = navController,
-                        initialRoute = initialRoute,
-                        homeBottomSheetState = homeBottomSheetState,
-                        onOpenDrawer = { scope.launch { drawerState.open() } }
-                    )
+
+                    if (globalUiState.isSnackbarOverDrawer) {
+                        GlobalSnackbarHost(state = globalUiState, overDrawer = true)
+                    }
                 }
 
                 // Registered AFTER PredictiveNavigationDrawer / AppNavHost so the side panel
@@ -172,12 +190,18 @@ private fun AppNavHost(
                 navArgument(AppPage.ARG_TARGET_DATE) {
                     type = NavType.LongType
                     defaultValue = -1L
+                },
+                navArgument(AppPage.ARG_EDIT_MODE) {
+                    type = NavType.BoolType
+                    defaultValue = false
                 }
             )
         ) { backStackEntry ->
             val targetDate = backStackEntry.arguments?.getLong(AppPage.ARG_TARGET_DATE)?.takeIf { it != -1L }
+            val editMode = backStackEntry.arguments?.getBoolean(AppPage.ARG_EDIT_MODE) ?: false
             TimelineScreen(
                 targetDate = targetDate,
+                editMode = editMode,
                 onOpenDrawer = onOpenDrawer,
                 onNavigateToWorkout = { workoutId -> navController.navigate(AppPage.workoutRoute(workoutId)) },
                 bottomSheetState = homeBottomSheetState
@@ -188,7 +212,16 @@ private fun AppNavHost(
             MonthlyScreen(
                 onOpenDrawer = onOpenDrawer,
                 onNavigateToTimelineDate = { epochMillis ->
-                    navController.navigate(AppPage.timelineRoute(epochMillis))
+                    homeBottomSheetState.collapse()
+                    navController.navigate(AppPage.timelineRoute(epochMillis)) {
+                        popUpTo(AppPage.TIMELINE_ROUTE_PATTERN) { inclusive = true }
+                    }
+                },
+                onEditTimelineDate = { epochMillis ->
+                    homeBottomSheetState.collapse()
+                    navController.navigate(AppPage.timelineRoute(epochMillis, editMode = true)) {
+                        popUpTo(AppPage.TIMELINE_ROUTE_PATTERN) { inclusive = true }
+                    }
                 }
             )
         }
@@ -196,7 +229,6 @@ private fun AppNavHost(
         composable(AppPage.Graph.route) {
             GraphScreen(
                 onOpenDrawer = onOpenDrawer,
-                onNavigateToWorkout = { workoutId -> navController.navigate(AppPage.workoutRoute(workoutId)) },
                 bottomSheetState = homeBottomSheetState
             )
         }

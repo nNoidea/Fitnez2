@@ -45,7 +45,7 @@ import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
 
 @Stable
 class TutorialState(
-    val isDismissed: (TutorialId) -> Boolean,
+    val dismissedVersion: (TutorialId) -> Int?,
     val onDismiss: (TutorialId) -> Unit
 )
 
@@ -53,8 +53,8 @@ val LocalTutorialState = staticCompositionLocalOf<TutorialState?> { null }
 
 /**
  * Reusable Material 3 Expressive `?` badge button paired with a contextual [PredictiveContentDialog].
- * Once the user taps the primary dismissal action ("Got it"), [tutorialId] is marked dismissed
- * permanently (until reset from Settings) and the button exits smoothly.
+ * Tapping "OK" closes the dialog while keeping the `?` badge available to revisit; tapping "Hide"
+ * hides [tutorialId] until a step changes or the user resets tutorials in Settings.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -66,7 +66,7 @@ fun TutorialHelpButton(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val tutorialState = LocalTutorialState.current ?: return
-    val isVisible = !tutorialState.isDismissed(tutorialId)
+    val isVisible = (tutorialState.dismissedVersion(tutorialId) ?: -1) < tutorialId.version
     var showDialog by remember { mutableStateOf(false) }
 
     AnimatedVisibility(
@@ -86,18 +86,23 @@ fun TutorialHelpButton(
         onDismissRequest = { showDialog = false },
         title = title,
         bodyText = bodyText,
-        confirmAction = DialogAction(
-            label = globalLocalization.labelGotIt,
-            modifier = Modifier.testTag("tutorial_got_it_${tutorialId.storageKey}"),
+        neutralAction = DialogAction(
+            label = globalLocalization.labelHide,
+            modifier = Modifier.testTag("tutorial_hide_${tutorialId.tag}"),
             onClick = {
                 showDialog = false
                 tutorialState.onDismiss(tutorialId)
             }
+        ),
+        confirmAction = DialogAction(
+            label = globalLocalization.labelOk,
+            modifier = Modifier.testTag("tutorial_ok_${tutorialId.tag}"),
+            onClick = { showDialog = false }
         )
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(28.dp),
             content = content
         )
     }
@@ -155,7 +160,7 @@ private fun ExpressiveHelpBadgeButton(
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .testTag("tutorial_help_button_${tutorialId.storageKey}")
+            .testTag("tutorial_help_button_${tutorialId.tag}")
             .semantics { contentDescription = helpDescription }
             .clickable(
                 interactionSource = interactionSource,
@@ -199,7 +204,7 @@ internal fun TutorialHelpButtonPreview() {
     Fitnez2Theme {
         CompositionLocalProvider(
             LocalTutorialState provides TutorialState(
-                isDismissed = { false },
+                dismissedVersion = { null },
                 onDismiss = {}
             )
         ) {

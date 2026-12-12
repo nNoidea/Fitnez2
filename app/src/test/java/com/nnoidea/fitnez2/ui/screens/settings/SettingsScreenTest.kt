@@ -427,6 +427,9 @@ class SettingsScreenTest {
             runBlocking { !settingsService.developerOptionsEnabledFlow.first() }
         }
 
+        // Clear the settings snackbar before tapping the drawer footer underneath it.
+        globalUiState.snackbarHostState.currentSnackbarData?.dismiss()
+        composeTestRule.waitForIdle()
         // Reopen drawer and tap version 10 times again -> re-enables Developer Options
         showDrawer = true
         composeTestRule.waitForIdle()
@@ -435,7 +438,9 @@ class SettingsScreenTest {
             composeTestRule.waitForIdle()
         }
         showDrawer = false
-        composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(3_000) {
+            globalUiState.developerOptionsEnabled && runBlocking { settingsService.developerOptionsEnabledFlow.first() }
+        }
         assertTrue(globalUiState.developerOptionsEnabled)
         composeTestRule.onNodeWithText(EnglishStrings.labelDeveloperOptions).performScrollTo().assertIsDisplayed()
     }

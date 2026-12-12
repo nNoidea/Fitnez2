@@ -43,7 +43,8 @@ fun rememberHomeBottomSheetState(): HomeBottomSheetState {
             minOffset = layoutParams.minOffset,
             onHapticFeedback = { HapticEngine.performViewFeedback(view, it) },
             onEmitSignal = { globalUiState.emitSignal(it) },
-            onShowMessage = { globalUiState.showSnackbar(it) }
+            onShowMessage = { globalUiState.showSnackbar(it) },
+            getRolloverHour = { globalUiState.nightModeHour }
         )
     }
 }
