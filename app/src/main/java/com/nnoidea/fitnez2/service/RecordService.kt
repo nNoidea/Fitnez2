@@ -30,14 +30,15 @@ class RecordService(private val database: AppDatabase) {
     suspend fun getLatestRecordByExerciseId(exerciseId: String): RecordWithExercise? =
         dao.getLatestRecordByExerciseId(exerciseId)
 
-    suspend fun getOlderRecordsAfter(date: Long, orderNumber: Int, id: String, limit: Int = 50): List<Record> =
-        dao.getOlderRecordsAfter(date, orderNumber, id, limit)
+    suspend fun getOlderRecordsAfter(
+        date: Long, orderNumber: Int, id: String, limit: Int = 50, exerciseIds: List<String>? = null
+    ): List<Record> =
+        dao.getOlderRecordsAfter(date, orderNumber, id, limit, exerciseIds == null, exerciseIds.orEmpty())
 
-    suspend fun getNewerRecordsBefore(date: Long, orderNumber: Int, id: String, limit: Int = 50): List<Record> =
-        dao.getNewerRecordsBefore(date, orderNumber, id, limit)
-
-    suspend fun getOlderRecordsByExerciseIds(exerciseIds: List<String>, offset: Int, limit: Int = 50): List<Record> =
-        dao.getOlderRecordsByExerciseIds(exerciseIds, offset, limit)
+    suspend fun getNewerRecordsBefore(
+        date: Long, orderNumber: Int, id: String, limit: Int = 50, exerciseIds: List<String>? = null
+    ): List<Record> =
+        dao.getNewerRecordsBefore(date, orderNumber, id, limit, exerciseIds == null, exerciseIds.orEmpty())
 
     suspend fun getTotalRecordCount(): Int = dao.getTotalRecordCount()
 

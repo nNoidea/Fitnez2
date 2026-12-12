@@ -105,7 +105,7 @@ class RecordListStateImpl(
     override fun loadInitial() {
         scope.launch {
             try {
-                loadedRecords = if (filterExerciseIds.isNullOrEmpty()) {
+                loadedRecords = if (filterExerciseIds == null) {
                     recordService.getLatestRecords(INITIAL_LOAD)
                 } else {
                     recordService.getRecordsByExerciseIds(filterExerciseIds, INITIAL_LOAD)
@@ -129,14 +129,8 @@ class RecordListStateImpl(
         scope.launch {
             isLoading = true
             try {
-                val cursor = olderCursor
-                val more = if (cursor != null && filterExerciseIds.isNullOrEmpty()) {
-                    recordService.getOlderRecordsAfter(cursor.first, cursor.second, cursor.third, PAGE_SIZE)
-                } else if (cursor != null && !filterExerciseIds.isNullOrEmpty()) {
-                    recordService.getOlderRecordsByExerciseIds(filterExerciseIds, loadedRecords.size, PAGE_SIZE)
-                } else {
-                    recordService.getLatestRecords(PAGE_SIZE)
-                }
+                val cursor = olderCursor ?: return@launch
+                val more = recordService.getOlderRecordsAfter(cursor.first, cursor.second, cursor.third, PAGE_SIZE, filterExerciseIds)
                 if (more.isEmpty()) {
                     hasMore = false
                 } else {
@@ -165,7 +159,7 @@ class RecordListStateImpl(
             isLoading = true
             try {
                 val cursor = newerCursor ?: return@launch
-                val more = recordService.getNewerRecordsBefore(cursor.first, cursor.second, cursor.third, PAGE_SIZE)
+                val more = recordService.getNewerRecordsBefore(cursor.first, cursor.second, cursor.third, PAGE_SIZE, filterExerciseIds)
                 if (more.isEmpty()) {
                     hasNewer = false
                 } else {

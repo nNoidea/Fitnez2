@@ -75,10 +75,10 @@ class RecordListStateImplTest {
         )
     }
 
-    private suspend fun loadHistory(records: List<Record>): RecordListStateImpl {
+    private suspend fun loadHistory(records: List<Record>, filterIds: List<String>? = null): RecordListStateImpl {
         database.recordDao().insertAll(records)
-        val state = createRecordListState()
-        state.updateExerciseMap(mapOf(records.first().exerciseId to "Exercise A"))
+        val state = createRecordListState(filterIds)
+        state.updateExerciseMap(records.associate { it.exerciseId to it.exerciseId })
         state.loadInitial()
         withTimeout(5_000) { while (!state.initialLoadDone) delay(10) }
         return state
@@ -92,6 +92,30 @@ class RecordListStateImplTest {
         val initialJobs = scopeJob.children.toSet()
         action()
         withTimeout(5_000) { scopeJob.children.filterNot { it in initialJobs }.forEach { it.join() } }
+    }
+
+    @Test
+    fun filteredHistory_continuesPastEvictedPagesWithoutDuplicates() = runBlocking {
+        val exercise = exerciseService.createExercise("Exercise A")
+        val records = List(401) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i / 3, 400 - i) }
+        val state = loadHistory(records, listOf(exercise.id))
+        repeat(7) { awaitUpdate { state.loadMore() } }
+        assertEquals(300, state.visibleIds().distinct().size)
+        assertEquals(records.takeLast(300).map { it.id }, state.visibleIds())
+    }
+
+    @Test
+    fun filteredHistory_loadingNewerKeepsBothSelectedExercisesAndExcludesOthers() = runBlocking {
+        val selected = listOf("Exercise A", "Exercise B").map { exerciseService.createExercise(it).id }
+        val other = exerciseService.createExercise("Exercise C")
+        val records = List(350) { i -> Record("r$i", selected[i % 2], 2, 8, 40.0, 1_700_000_000_000L - i * 2L) }
+        val unrelated = records.map { it.copy(id = "other-${it.id}", exerciseId = other.id, date = it.date + 1) }
+        val state = loadHistory(records + unrelated, selected)
+        repeat(5) { awaitUpdate { state.loadMore() } }
+        assertTrue(state.hasNewer)
+        awaitUpdate { state.loadNewer() }
+        assertEquals(300, state.visibleIds().size)
+        assertEquals(records.take(300).map { it.id }, state.visibleIds())
     }
 
     @Test

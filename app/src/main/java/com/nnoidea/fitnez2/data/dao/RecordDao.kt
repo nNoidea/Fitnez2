@@ -62,36 +62,32 @@ interface RecordDao {
     @Query(
         """
         SELECT * FROM record
-        WHERE (date < :date)
+        WHERE (:allExercises OR exerciseId IN (:exerciseIds))
+          AND ((date < :date)
            OR (date = :date AND orderNumber < :orderNumber)
-           OR (date = :date AND orderNumber = :orderNumber AND id < :id)
+           OR (date = :date AND orderNumber = :orderNumber AND id < :id))
         ORDER BY date DESC, orderNumber DESC, id DESC
         LIMIT :limit
         """
     )
-    suspend fun getOlderRecordsAfter(date: Long, orderNumber: Int, id: String, limit: Int = 50): List<Record>
+    suspend fun getOlderRecordsAfter(
+        date: Long, orderNumber: Int, id: String, limit: Int, allExercises: Boolean, exerciseIds: List<String>
+    ): List<Record>
 
     @Query(
         """
         SELECT * FROM record
-        WHERE (date > :date)
+        WHERE (:allExercises OR exerciseId IN (:exerciseIds))
+          AND ((date > :date)
            OR (date = :date AND orderNumber > :orderNumber)
-           OR (date = :date AND orderNumber = :orderNumber AND id > :id)
+           OR (date = :date AND orderNumber = :orderNumber AND id > :id))
         ORDER BY date ASC, orderNumber ASC, id ASC
         LIMIT :limit
         """
     )
-    suspend fun getNewerRecordsBefore(date: Long, orderNumber: Int, id: String, limit: Int = 50): List<Record>
-
-    @Query(
-        """
-        SELECT * FROM record
-        WHERE exerciseId IN (:exerciseIds)
-        ORDER BY date DESC, orderNumber DESC, id DESC
-        LIMIT :limit OFFSET :offset
-        """
-    )
-    suspend fun getOlderRecordsByExerciseIds(exerciseIds: List<String>, offset: Int, limit: Int = 50): List<Record>
+    suspend fun getNewerRecordsBefore(
+        date: Long, orderNumber: Int, id: String, limit: Int, allExercises: Boolean, exerciseIds: List<String>
+    ): List<Record>
 
     @Query("SELECT COUNT(*) FROM record")
     suspend fun getTotalRecordCount(): Int
