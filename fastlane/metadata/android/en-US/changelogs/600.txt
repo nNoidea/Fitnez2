@@ -1,5 +1,7 @@
-- Edit past workouts from the calendar or timeline. Change times, move whole days and drag records between days.
-- Keep workout history in order across page boundaries and daylight saving changes.
-- Get feedback from Android's built-in haptics.
-- Spot new tutorials with a New badge. When new tips arrive, hidden tutorials reappear.
-- Enjoy smoother scrolling and a consistent graph background.
+- Add and edit past workouts directly from the calendar or timeline.
+- Drag and reorder records between days, change timestamps and move entire workout days.
+- Enjoy smoother scrolling and more reliable workout history, even with thousands of records.
+- Improved haptic feedback using Android's native system.
+- New animated tutorials with badges highlighting new tips.
+- Improved graph animations and colors.
+- Bug fixes and stability improvements.
