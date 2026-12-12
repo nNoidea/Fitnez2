@@ -10,6 +10,27 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 class TimeUtilsTest {
+    @Test
+    fun nightOwl_springForward_startsAtLocalRollover() {
+        checkLocalRollover(LocalDate.of(2026, 3, 29))
+    }
+
+    @Test
+    fun nightOwl_fallBack_startsAtLocalRollover() {
+        checkLocalRollover(LocalDate.of(2026, 10, 25))
+    }
+
+    private fun checkLocalRollover(day: LocalDate) {
+        val zone = ZoneId.of("Europe/Brussels")
+        val start = day.atTime(5, 0).atZone(zone).toInstant().toEpochMilli()
+        for ((instant, expected) in listOf(start - 1 to day.minusDays(1), start to day)) {
+            assertEquals(expected, TimeUtils.getWorkoutLocalDate(instant, 5, zone))
+            val label = TimeUtils.getWorkoutEpochMillis(instant, 5, zone)
+            assertEquals(expected, Instant.ofEpochMilli(label).atZone(zone).toLocalDate())
+            assertEquals(instant < start, TimeUtils.isNightOwlRollover(instant, 5, zone))
+        }
+    }
+
 
     @Test
     fun isSameDay_sameTimestamp_returnsTrue() {

@@ -80,6 +80,9 @@ class RecordListStateImpl(
     override var hasNewer by mutableStateOf(false)
     private var isLoading by mutableStateOf(false)
     private var activeEditingDay by mutableStateOf<LocalDate?>(null)
+    private val newestFirst = compareByDescending<Record> { it.date }
+        .thenByDescending { it.orderNumber }
+        .thenByDescending { it.id }
 
     var exerciseMap by mutableStateOf<Map<String, String>>(emptyMap())
 
@@ -309,9 +312,9 @@ class RecordListStateImpl(
                 val destStart = TimeUtils.getWorkoutDayStartEpochMillis(destinationDay, rolloverHour)
                 val destEnd = TimeUtils.getWorkoutDayEndEpochMillis(destinationDay, rolloverHour)
 
-                val sourceRecords = sortRecordsDesc(recordService.getRecordsByDateRange(sourceStart, sourceEnd))
+                val sourceRecords = recordService.getRecordsByDateRange(sourceStart, sourceEnd)
                 if (sourceRecords.isEmpty()) return@launch
-                val destExisting = sortRecordsDesc(recordService.getRecordsByDateRange(destStart, destEnd))
+                val destExisting = recordService.getRecordsByDateRange(destStart, destEnd)
 
                 val plan = planMoveDayUpdates(
                     sourceRecordsDesc = sourceRecords,
@@ -356,9 +359,8 @@ class RecordListStateImpl(
                 val existingDates = recordService.getRecordsByDateRange(dayStart, dayEnd)
                     .filter { it.id !in targetIds }
                     .map { it.date }
-                    .toSet()
 
-                val orderedDesc = sortRecordsDesc(records)
+                val orderedDesc = records.sortedWith(newestFirst)
                 val plan = planEditedTimestampUpdates(
                     targetRecordsDesc = orderedDesc,
                     chosenDateMillis = chosenDateMillis,
@@ -385,7 +387,7 @@ class RecordListStateImpl(
         scope.launch {
             try {
                 recordService.updateRecord(record.id, record.sets, record.reps, record.weight)
-                updateRecordInList(record)
+                updateRecordsInList(listOf(record))
                 globalUiState.emitSignal(UiSignal.RecordUpdated(record))
             } catch (e: CancellationException) { throw e } catch (_: Exception) {}
         }
@@ -435,41 +437,31 @@ class RecordListStateImpl(
         }
     }
 
-    private fun updateRecordInList(record: Record) {
-        val idx = loadedRecords.indexOfFirst { it.id == record.id }
-        if (idx >= 0) {
-            val updated = loadedRecords.toMutableList()
-            updated[idx] = record
-            loadedRecords = sortRecordsDesc(updated)
-            rebuildItems()
-        }
-    }
-
     private fun updateRecordsInList(records: List<Record>) {
         if (records.isEmpty()) return
-        val byId = records.associateBy { it.id }
-        var changed = false
-        val updated = loadedRecords.map { existing ->
-            val replacement = byId[existing.id]
-            if (replacement != null && replacement != existing) {
-                changed = true
-                replacement
-            } else {
-                existing
+        // Paging starts at the first and last displayed records. A move past either
+        // unloaded edge must leave the intervening records reachable by scrolling.
+        val newest = loadedRecords.firstOrNull()?.takeIf { hasNewer }
+        val oldest = loadedRecords.lastOrNull()?.takeIf { hasMore }
+        val changedIds = records.mapTo(mutableSetOf()) { it.id }
+        val updated = loadedRecords.filterNot { it.id in changedIds } + records.filter {
+            (newest == null || newestFirst.compare(it, newest) >= 0) &&
+                (oldest == null || newestFirst.compare(it, oldest) <= 0)
+        }
+        val sorted = updated.sortedWith(newestFirst)
+        if (sorted == loadedRecords) return
+        val needsRefill = sorted.size < loadedRecords.size && sorted.size < PAGE_SIZE
+        loadedRecords = sorted
+        rebuildItems()
+        // After a large move the list may be too short to trigger scroll paging.
+        if (needsRefill) {
+            when {
+                sorted.isEmpty() -> loadInitial()
+                hasMore -> loadMore()
+                else -> loadNewer()
             }
         }
-        if (changed) {
-            loadedRecords = sortRecordsDesc(updated)
-            rebuildItems()
-        }
     }
-
-    private fun sortRecordsDesc(records: List<Record>): List<Record> =
-        records.sortedWith(
-            compareByDescending<Record> { it.date }
-                .thenByDescending { it.orderNumber }
-                .thenByDescending { it.id }
-        )
 
     private fun removeRecordFromList(recordId: String) {
         loadedRecords = loadedRecords.filter { it.id != recordId }
@@ -482,38 +474,15 @@ class RecordListStateImpl(
         rebuildItems()
     }
 
-    private fun insertRecordIntoList(recordId: String) {
-        scope.launch {
-            if (loadedRecords.any { it.id == recordId }) return@launch
-            val record = recordService.getRecordById(recordId) ?: return@launch
-            if (filterExerciseIds != null && record.exerciseId !in filterExerciseIds) return@launch
-            if (loadedRecords.any { it.id == record.id }) return@launch
-            val insertAt = loadedRecords.indexOfFirst {
-                it.date < record.date ||
-                (it.date == record.date && it.orderNumber < record.orderNumber) ||
-                (it.date == record.date && it.orderNumber == record.orderNumber && it.id <= record.id)
-            }
-            val updated = loadedRecords.toMutableList()
-            if (insertAt < 0) updated.add(record) else updated.add(insertAt, record)
-            loadedRecords = updated
-            rebuildItems()
-        }
-    }
-
     fun handleSignalInsert(recordId: String) {
         if (loadedRecords.any { it.id == recordId }) return
-        insertRecordIntoList(recordId)
+        scope.launch {
+            val record = recordService.getRecordById(recordId) ?: return@launch
+            if (loadedRecords.none { it.id == record.id }) handleSignalUpdate(record)
+        }
     }
 
-    fun handleSignalUpdate(record: Record) {
-        if (filterExerciseIds != null && record.exerciseId !in filterExerciseIds) return
-        val idx = loadedRecords.indexOfFirst { it.id == record.id }
-        if (idx >= 0) {
-            val existing = loadedRecords[idx]
-            if (existing == record) return
-        }
-        updateRecordInList(record)
-    }
+    fun handleSignalUpdate(record: Record) = handleSignalBatchUpdate(listOf(record))
 
     fun handleSignalBatchUpdate(records: List<Record>) {
         val relevant = if (filterExerciseIds != null) {

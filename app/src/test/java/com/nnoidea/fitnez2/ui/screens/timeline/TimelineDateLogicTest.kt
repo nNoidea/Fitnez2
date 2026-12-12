@@ -21,6 +21,14 @@ class TimelineDateLogicTest {
         Record(id = id, exerciseId = exId, sets = 3, reps = 10, weight = 80.0, date = date, orderNumber = 0)
 
     @Test
+    fun editCollapsedGroup_atDayStart_preservesNewestFirstOrder() {
+        val start = at(today, 5)
+        val group = listOf(rec("newer", at(today, 12)), rec("older", at(today, 11)))
+        val plan = planEditedTimestampUpdates(group, start, emptyList(), 5, nowMillis, zone)
+        assertEquals(listOf(start + 1, start), plan.updates.map { it.date })
+    }
+
+    @Test
     fun computeAdjacentDragDays_forToday_excludesFutureDays() {
         val days = computeAdjacentDragDays(today, rolloverHour = 0, nowMillis = nowMillis, zoneId = zone)
         assertEquals(listOf(today, today.minusDays(1), today.minusDays(2)), days)
@@ -200,38 +208,38 @@ class TimelineDateLogicTest {
     }
 
     @Test
-    fun computeEditedTimestampUpdates_clampsFutureAndAvoidsCollision() {
+    fun planEditedTimestampUpdates_clampsFutureAndAvoidsCollision() {
         val futureTime = today.plusDays(2).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
         val r = rec("r1", at(today, 10, 0))
-        val updates = computeEditedTimestampUpdates(
+        val updates = planEditedTimestampUpdates(
             targetRecordsDesc = listOf(r),
             chosenDateMillis = futureTime,
-            existingDates = setOf(nowMillis),
+            existingDates = listOf(nowMillis),
             rolloverHour = 0,
             nowMillis = nowMillis,
             zoneId = zone
-        )
+        ).updates
         assertEquals(1, updates.size)
         assertTrue(updates[0].date < nowMillis)
         assertTrue(updates[0].date != nowMillis)
     }
 
     @Test
-    fun computeEditedTimestampUpdates_collapsedGroup_movesWholeGroupPreservingOrder() {
+    fun planEditedTimestampUpdates_collapsedGroup_movesWholeGroupPreservingOrder() {
         val targetDay = today.minusDays(3)
         val chosen = at(targetDay, 14, 0)
         val g1 = rec("g1", at(today, 17, 10))
         val g2 = rec("g2", at(today, 17, 5))
         val g3 = rec("g3", at(today, 17, 0))
 
-        val updates = computeEditedTimestampUpdates(
+        val updates = planEditedTimestampUpdates(
             targetRecordsDesc = listOf(g1, g2, g3),
             chosenDateMillis = chosen,
-            existingDates = emptySet(),
+            existingDates = emptyList(),
             rolloverHour = 0,
             nowMillis = nowMillis,
             zoneId = zone
-        )
+        ).updates
         assertEquals(3, updates.size)
         assertEquals(chosen, updates[0].date)
         assertTrue(updates[0].date > updates[1].date && updates[1].date > updates[2].date)

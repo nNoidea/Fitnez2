@@ -13,23 +13,20 @@ object TimeUtils {
         rolloverHour: Int = 0,
         zoneId: ZoneId = ZoneId.systemDefault()
     ): LocalDate {
-        return Instant.ofEpochMilli(epochMillis)
-            .atZone(zoneId)
-            .minusHours(rolloverHour.toLong())
-            .toLocalDate()
+        val date = Instant.ofEpochMilli(epochMillis).atZone(zoneId).toLocalDate()
+        if (rolloverHour == 0) return date
+        // Use the same local boundary as day queries, even on 23- and 25-hour days.
+        return if (epochMillis < getWorkoutDayStartEpochMillis(date, rolloverHour, zoneId)) date.minusDays(1) else date
     }
 
+    /** Calendar date used by timeline and graph labels. */
     fun getWorkoutEpochMillis(
         epochMillis: Long,
         rolloverHour: Int = 0,
         zoneId: ZoneId = ZoneId.systemDefault()
     ): Long {
         if (rolloverHour == 0) return epochMillis
-        return Instant.ofEpochMilli(epochMillis)
-            .atZone(zoneId)
-            .minusHours(rolloverHour.toLong())
-            .toInstant()
-            .toEpochMilli()
+        return getWorkoutLocalDate(epochMillis, rolloverHour, zoneId).atStartOfDay(zoneId).toInstant().toEpochMilli()
     }
 
     fun getWorkoutDayStartEpochMillis(

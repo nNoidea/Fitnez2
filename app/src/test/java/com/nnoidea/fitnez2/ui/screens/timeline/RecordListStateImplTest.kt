@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.data.AppDatabase
+import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.service.ExerciseService
 import com.nnoidea.fitnez2.service.RecordService
 import com.nnoidea.fitnez2.service.SettingsService
@@ -17,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -70,6 +73,119 @@ class RecordListStateImplTest {
             haptics = HapticEngine(feedback),
             filterExerciseIds = filterExerciseIds
         )
+    }
+
+    private suspend fun loadHistory(records: List<Record>): RecordListStateImpl {
+        database.recordDao().insertAll(records)
+        val state = createRecordListState()
+        state.updateExerciseMap(mapOf(records.first().exerciseId to "Exercise A"))
+        state.loadInitial()
+        withTimeout(5_000) { while (!state.initialLoadDone) delay(10) }
+        return state
+    }
+
+    private fun RecordListStateImpl.visibleIds() = uiItems.filterIsInstance<RecordDisplayItem.RecordGroup>()
+        .flatMap { group -> group.records.map { it.record.id } }
+
+    private suspend fun awaitUpdate(action: () -> Unit) {
+        val scopeJob = testScope.coroutineContext.job
+        val initialJobs = scopeJob.children.toSet()
+        action()
+        withTimeout(5_000) { scopeJob.children.filterNot { it in initialJobs }.forEach { it.join() } }
+    }
+
+    @Test
+    fun editBeyondLoadedPage_keepsInterveningHistoryReachable() = runBlocking {
+        val exercise = exerciseService.createExercise("Exercise A")
+        val day = 86_400_000L
+        val records = List(150) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * day) }
+        val state = loadHistory(records)
+        assertEquals(100, state.visibleIds().size)
+        val target = records.last().date - day
+        awaitUpdate { state.onEditRecordsTimestamp(listOf(records.first()), target) }
+        assertEquals(target, recordService.getRecordById("r0")?.date)
+        repeat(2) { awaitUpdate { state.loadMore() } }
+        assertEquals(150, recordService.getTotalRecordCount())
+        assertEquals(150, state.visibleIds().size)
+        assertEquals(recordService.getLatestRecords(150).map { it.id }, state.visibleIds())
+    }
+
+    @Test
+    fun editBeyondNewerEdge_keepsNewerPagesReachable() = runBlocking {
+        val exercise = exerciseService.createExercise("Exercise A")
+        val records = List(350) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 86_400_000L) }
+        val state = loadHistory(records)
+        repeat(5) { awaitUpdate { state.loadMore() } }
+        assertTrue(state.hasNewer)
+        awaitUpdate { state.onEditRecordsTimestamp(listOf(records.last()), records.first().date + 1000) }
+        repeat(2) { awaitUpdate { state.loadNewer() } }
+        assertEquals(recordService.getLatestRecords(300).map { it.id }, state.visibleIds())
+    }
+
+    @Test
+    fun incomingChanges_includeOnlyRecordsInsideLoadedRange() = runBlocking {
+        val exercise = exerciseService.createExercise("Exercise A")
+        val records = List(101) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 86_400_000L) }
+        val state = loadHistory(records)
+        val earlier = recordService.createRecord(exercise.id, 2, 8, 40.0, records.last().date - 1000)
+        awaitUpdate { state.handleSignalInsert(earlier.id) }
+        assertEquals(100, state.visibleIds().size)
+        val moved = recordService.updateRecordDates(listOf(records.last().copy(date = records.first().date - 1000)))
+        state.handleSignalBatchUpdate(moved)
+        assertEquals(records.last().id, state.visibleIds()[1])
+        awaitUpdate { state.loadMore() }
+        assertEquals(recordService.getLatestRecords(102).map { it.id }, state.visibleIds())
+    }
+
+    @Test
+    fun movingAlmostEntirePage_refillsHistoryWithoutWaitingForScroll() = runBlocking {
+        val exercise = exerciseService.createExercise("Exercise A")
+        val records = List(101) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 1000L) }
+        val state = loadHistory(records)
+        val moved = recordService.updateRecordDates(records.take(99).map { it.copy(date = it.date - 86_400_000L) })
+        awaitUpdate { state.handleSignalBatchUpdate(moved) }
+        assertEquals(listOf("r99", "r100"), state.visibleIds().take(2))
+    }
+
+    @Test
+    fun movingWholePage_reloadsFromNewestRecord() = runBlocking {
+        val exercise = exerciseService.createExercise("Exercise A")
+        val records = List(101) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 1000L) }
+        val state = loadHistory(records)
+        val moved = recordService.updateRecordDates(records.take(100).map { it.copy(date = it.date - 86_400_000L) })
+        state.handleSignalBatchUpdate(moved)
+        withTimeout(5_000) { while (state.visibleIds().isEmpty()) delay(10) }
+        assertEquals(recordService.getLatestRecords(100).map { it.id }, state.visibleIds())
+    }
+
+    @Test
+    fun movingMostOfLastPage_refillsFromNewerRecords() = runBlocking {
+        val exercise = exerciseService.createExercise("Exercise A")
+        val records = List(301) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 1000L) }
+        val state = loadHistory(records)
+        repeat(5) { awaitUpdate { state.loadMore() } }
+        val moved = recordService.updateRecordDates(records.drop(2).map { it.copy(date = it.date + 86_400_000L) })
+        awaitUpdate { state.handleSignalBatchUpdate(moved) }
+        assertEquals(listOf("r0", "r1"), state.visibleIds().takeLast(2))
+    }
+
+    @Test
+    fun editIntoFullDay_countsEveryRecordEvenWithDuplicateTimes() = runBlocking {
+        val exercise = exerciseService.createExercise("Exercise A")
+        val target = java.time.LocalDate.of(2024, 6, 1).atTime(13, 0)
+            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val source = Record("source", exercise.id, 2, 8, 40.0, target - 86_400_000L)
+        val fullDay = List(500) { i -> source.copy(id = "r$i", date = target + i / 2, orderNumber = i % 2) }
+        database.recordDao().insertAll(fullDay + source)
+        createRecordListState().onEditRecordsTimestamp(listOf(source), target)
+        withTimeout(5_000) {
+            while (globalUiState.snackbarHostState.currentSnackbarData == null &&
+                recordService.getRecordById(source.id)?.date == source.date
+            ) delay(10)
+        }
+        assertEquals(source.date, recordService.getRecordById(source.id)?.date)
+        val message = globalUiState.snackbarHostState.currentSnackbarData?.visuals?.message
+        assertEquals(globalLocalization.errorDailyRecordLimitReached, message)
     }
 
     @Test

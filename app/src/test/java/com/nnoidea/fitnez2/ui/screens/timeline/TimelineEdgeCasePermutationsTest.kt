@@ -264,14 +264,14 @@ class TimelineEdgeCasePermutationsTest {
         val g2 = rec("g2", "e1", LocalDate.of(2026, 6, 14).atTime(15, 5).atZone(utc).toInstant().toEpochMilli())
         val g3 = rec("g3", "e1", LocalDate.of(2026, 6, 14).atTime(15, 0).atZone(utc).toInstant().toEpochMilli())
 
-        val updated = computeEditedTimestampUpdates(
+        val updated = planEditedTimestampUpdates(
             targetRecordsDesc = listOf(g1, g2, g3),
             chosenDateMillis = midnight,
-            existingDates = emptySet(),
+            existingDates = emptyList(),
             rolloverHour = 0,
             nowMillis = nowMillis,
             zoneId = utc
-        )
+        ).updates
         assertEquals(3, updated.size)
         updated.forEach { r ->
             assertEquals("Must not spill to previous day", targetDay, TimeUtils.getWorkoutLocalDate(r.date, 0, utc))
@@ -440,29 +440,30 @@ class TimelineEdgeCasePermutationsTest {
         }
 
         // Colliding at dayStart (05:00:00.000) when dayStart and dayStart+1 are already occupied
-        val startUpdates = computeEditedTimestampUpdates(
+        val startUpdates = planEditedTimestampUpdates(
             targetRecordsDesc = group,
             chosenDateMillis = dayStart,
-            existingDates = setOf(dayStart, dayStart + 1L),
+            existingDates = listOf(dayStart, dayStart + 1L),
             rolloverHour = rollover,
             nowMillis = nowMillis,
             zoneId = utc
-        )
+        ).updates
         assertEquals(4, startUpdates.map { it.date }.toSet().size)
+        assertEquals(group.map { it.id }, startUpdates.sortedByDescending { it.date }.map { it.id })
         startUpdates.forEach { r ->
             assertEquals(targetDay, TimeUtils.getWorkoutLocalDate(r.date, rollover, utc))
             assertFalse(r.date in setOf(dayStart, dayStart + 1L))
         }
 
         // Colliding at dayEnd (04:59:59.999) when dayEnd and dayEnd-1 are already occupied
-        val endUpdates = computeEditedTimestampUpdates(
+        val endUpdates = planEditedTimestampUpdates(
             targetRecordsDesc = group,
             chosenDateMillis = dayEnd,
-            existingDates = setOf(dayEnd, dayEnd - 1L),
+            existingDates = listOf(dayEnd, dayEnd - 1L),
             rolloverHour = rollover,
             nowMillis = nowMillis,
             zoneId = utc
-        )
+        ).updates
         assertEquals(4, endUpdates.map { it.date }.toSet().size)
         endUpdates.forEach { r ->
             assertEquals(targetDay, TimeUtils.getWorkoutLocalDate(r.date, rollover, utc))
@@ -471,14 +472,14 @@ class TimelineEdgeCasePermutationsTest {
 
         // Attempting to edit into the future (+2 days) -> strictly clamped <= nowMillis
         val futureAttempt = nowMillis + 2L * 86_400_000L
-        val clampedFuture = computeEditedTimestampUpdates(
+        val clampedFuture = planEditedTimestampUpdates(
             targetRecordsDesc = listOf(group.first()),
             chosenDateMillis = futureAttempt,
-            existingDates = setOf(nowMillis),
+            existingDates = listOf(nowMillis),
             rolloverHour = rollover,
             nowMillis = nowMillis,
             zoneId = utc
-        )
+        ).updates
         assertEquals(1, clampedFuture.size)
         assertTrue("Future edit must clamp <= nowMillis", clampedFuture.single().date <= nowMillis)
         assertTrue("Must avoid colliding with existing nowMillis", clampedFuture.single().date != nowMillis)
@@ -574,7 +575,7 @@ class TimelineEdgeCasePermutationsTest {
         val editRejected = planEditedTimestampUpdates(
             targetRecordsDesc = listOf(incomingFromOtherDay),
             chosenDateMillis = dayStart + 500_000L,
-            existingDates = fullDayRecords.map { it.date }.toSet(),
+            existingDates = fullDayRecords.map { it.date },
             rolloverHour = 0,
             nowMillis = nowMillis,
             zoneId = utc
@@ -611,7 +612,7 @@ class TimelineEdgeCasePermutationsTest {
         val editGroupPlan = planEditedTimestampUpdates(
             targetRecordsDesc = group4.take(3),
             chosenDateMillis = oneMsIntoToday,
-            existingDates = emptySet(),
+            existingDates = emptyList(),
             rolloverHour = rollover,
             nowMillis = oneMsIntoToday,
             zoneId = utc
@@ -623,7 +624,7 @@ class TimelineEdgeCasePermutationsTest {
         val editOccupiedPlan = planEditedTimestampUpdates(
             targetRecordsDesc = listOf(group4.first()),
             chosenDateMillis = dayStart,
-            existingDates = setOf(dayStart, dayStart + 1L),
+            existingDates = listOf(dayStart, dayStart + 1L),
             rolloverHour = rollover,
             nowMillis = oneMsIntoToday,
             zoneId = utc

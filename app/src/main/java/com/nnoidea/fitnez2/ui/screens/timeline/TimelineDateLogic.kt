@@ -348,7 +348,7 @@ private fun assignMovedSliceTimestamps(
 fun planEditedTimestampUpdates(
     targetRecordsDesc: List<Record>,
     chosenDateMillis: Long,
-    existingDates: Set<Long>,
+    existingDates: List<Long>,
     rolloverHour: Int = 0,
     nowMillis: Long = System.currentTimeMillis(),
     zoneId: ZoneId = ZoneId.systemDefault()
@@ -360,52 +360,29 @@ fun planEditedTimestampUpdates(
     val maxAllowed = minOf(TimeUtils.getWorkoutDayEndEpochMillis(chosenDay, rolloverHour, zoneId), nowMillis)
 
     val hasMovedFromOtherDay = targetRecordsDesc.any { TimeUtils.getWorkoutLocalDate(it.date, rolloverHour, zoneId) != chosenDay }
-    val totalAfter = existingDates.size + targetRecordsDesc.size
-    if ((hasMovedFromOtherDay && totalAfter > MAX_RECORDS_PER_DAY) ||
-        totalAfter.toLong() > availableMillisecondSlots(dayStart, maxAllowed)
-    ) {
+    if (hasMovedFromOtherDay && existingDates.size + targetRecordsDesc.size > MAX_RECORDS_PER_DAY) {
         return DayMutationPlan(emptyList(), limitReached = true)
     }
 
-    val used = existingDates.toMutableSet()
-    val anchor = clampedChosen.coerceIn(dayStart, maxOf(dayStart, maxAllowed))
-    val baseTopDate = targetRecordsDesc.first().date
+    // Only collisions care about distinct times. Each row counts towards the daily limit.
+    val occupied = existingDates.toSet()
+    // Reserve room for the older records before placing the newest one.
+    var nextFree = dayStart
+    val earliest = LongArray(targetRecordsDesc.size) {
+        while (nextFree in occupied) nextFree++
+        nextFree++
+    }
+    if (earliest.last() > maxAllowed) return DayMutationPlan(emptyList(), limitReached = true)
 
-    var previousAssigned: Long? = null
-    val updated = ArrayList<Record>(targetRecordsDesc.size)
-    for ((idx, record) in targetRecordsDesc.withIndex()) {
-        val rawDelta = (baseTopDate - record.date).coerceAtLeast(idx.toLong())
-        val ideal = if (idx == 0) anchor else (anchor - rawDelta).coerceAtLeast(dayStart)
-        val upperBound = if (previousAssigned != null) previousAssigned - 1L else maxAllowed
-        var candidate = ideal.coerceIn(dayStart, maxOf(dayStart, upperBound))
-        while (candidate in used && candidate > dayStart) {
-            candidate--
-        }
-        while (candidate in used && candidate < maxAllowed) {
-            candidate++
-        }
-        if (candidate in used) {
-            return DayMutationPlan(emptyList(), limitReached = true)
-        }
-        used.add(candidate)
-        previousAssigned = candidate
-        updated.add(record.copy(date = candidate, orderNumber = 0))
+    val baseTopDate = targetRecordsDesc.first().date
+    var upperBound = maxAllowed
+    val updated = targetRecordsDesc.mapIndexed { idx, record ->
+        val delta = (baseTopDate - record.date).coerceAtLeast(idx.toLong())
+        val lowerBound = earliest[earliest.lastIndex - idx]
+        var candidate = (clampedChosen - delta).coerceIn(lowerBound, upperBound)
+        while (candidate in occupied) candidate--
+        upperBound = candidate - 1L
+        record.copy(date = candidate, orderNumber = 0)
     }
     return DayMutationPlan(updated)
 }
-
-fun computeEditedTimestampUpdates(
-    targetRecordsDesc: List<Record>,
-    chosenDateMillis: Long,
-    existingDates: Set<Long>,
-    rolloverHour: Int = 0,
-    nowMillis: Long = System.currentTimeMillis(),
-    zoneId: ZoneId = ZoneId.systemDefault()
-): List<Record> = planEditedTimestampUpdates(
-    targetRecordsDesc = targetRecordsDesc,
-    chosenDateMillis = chosenDateMillis,
-    existingDates = existingDates,
-    rolloverHour = rolloverHour,
-    nowMillis = nowMillis,
-    zoneId = zoneId
-).updates
