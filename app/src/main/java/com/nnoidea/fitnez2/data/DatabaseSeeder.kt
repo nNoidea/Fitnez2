@@ -47,35 +47,33 @@ class DatabaseSeeder(
         }
         val idsByName = exerciseDao.getAllExercises().associateBy({ it.name }, { it.id })
 
-        suspend fun log(exercise: String, daysAgo: Int, sets: Int, reps: Int, weight: Double, order: Int = 0) {
-            recordDao.insertRecord(
+        // Lifts on the same day share a timestamp. Preserve set order so each press stays grouped.
+        val records = mutableListOf<Record>()
+        fun log(exercise: String, daysAgo: Int, sets: Int, reps: Int, weight: Double) {
+            records.add(
                 Record(
                     exerciseId = idsByName.getValue(exercise),
                     sets = sets,
                     reps = reps,
                     weight = weight,
                     date = trainingDayTimestamp(daysAgo, now),
-                    orderNumber = order
+                    orderNumber = records.size
                 )
             )
         }
 
-        // A week of Squat, heavier back-to-back so the graph climbs.
+        // Log oldest first. Today's Squat stays last so the graph opens on it.
         log("Squat", daysAgo = 4, sets = 3, reps = 5, weight = 60.0)
+        log("Barbell Row", daysAgo = 3, sets = 3, reps = 8, weight = 50.0)
         log("Squat", daysAgo = 3, sets = 3, reps = 5, weight = 62.5)
         log("Squat", daysAgo = 2, sets = 3, reps = 5, weight = 65.0)
+        repeat(3) { log("Bench Press", daysAgo = 2, sets = 1, reps = 8, weight = 40.0) }
         log("Squat", daysAgo = 1, sets = 3, reps = 5, weight = 67.5)
-        // Today's Squat shares its timestamp with other lifts; pin it as the
-        // latest record so the graph opens on the main lift.
-        log("Squat", daysAgo = 0, sets = 3, reps = 5, weight = 70.0, order = 1)
-        // Bench climbs back-to-back too.
-        log("Bench Press", daysAgo = 2, sets = 3, reps = 8, weight = 40.0)
-        log("Bench Press", daysAgo = 0, sets = 3, reps = 8, weight = 42.5)
-        // A few other lifts so the timeline looks lived-in. Ten records total,
-        // all within the last week, so they are easy to wipe.
         log("Deadlift", daysAgo = 1, sets = 3, reps = 5, weight = 100.0)
-        log("Overhead Press", daysAgo = 0, sets = 3, reps = 8, weight = 30.0)
-        log("Barbell Row", daysAgo = 3, sets = 3, reps = 8, weight = 50.0)
+        repeat(3) { log("Bench Press", daysAgo = 0, sets = 1, reps = 8, weight = 42.5) }
+        repeat(3) { log("Overhead Press", daysAgo = 0, sets = 1, reps = 8, weight = 30.0) }
+        log("Squat", daysAgo = 0, sets = 3, reps = 5, weight = 70.0)
+        recordDao.insertAll(records)
 
         onSeeded?.invoke()
 

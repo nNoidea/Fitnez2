@@ -2,9 +2,8 @@
 #
 # Captures the 4 Fastlane/README screenshots (1=timeline, 2=monthly, 3=graph,
 # 4=settings) at a standard 1080x2400 portrait phone resolution in dark mode
-# with Material You dynamic colors. Uses the app's own first-start seed (Squat
-# climbing over 7 days) on a temporary emulator user, with the graph pre-set to
-# the 7-day view.
+# with Material You dynamic colors. Uses the app's first-start seed on a
+# temporary emulator user. The Android CLI opens one of the two press groups.
 #
 # Usage: make screenshots
 #        SCREENSHOT_AVD=Medium_Phone_API_36.1 make screenshots
@@ -143,7 +142,7 @@ adb_ shell settings put secure ui_night_mode 2 >/dev/null 2>&1 || true
 mkdir -p "$OUT"
 wake
 
-# First launch triggers the first-start seed (Squat climbing 60 -> 75 kg).
+# First launch triggers the first-start seed (Squat climbing 60 -> 70 kg).
 adb_ shell am start --user "$USER_ID" -n "$ACTIVITY" \
     --es extra_page_route timeline \
     --activity-clear-task >/dev/null
@@ -155,6 +154,11 @@ shot() {
         --es extra_page_route "$1" \
         --activity-clear-task >/dev/null
     sleep "${3:-2}"
+    if [ "$1" = timeline ] && command -v android >/dev/null 2>&1; then
+        # Show expanded sets next to the collapsed Bench Press stack.
+        android input --device "$(adb_ get-serialno)" tap --wait=5000 'txt=Overhead Press' >/dev/null
+        sleep 6  # Let the five-second timestamp disappear.
+    fi
     adb_ exec-out screencap -p > "$OUT/$2"
     echo "captured $2"
 }
