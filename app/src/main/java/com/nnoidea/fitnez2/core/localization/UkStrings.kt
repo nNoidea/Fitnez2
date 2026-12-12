@@ -102,8 +102,6 @@ object UkStrings : EnStrings(
         "згенерованих записів.\n\nЦей процес може зайняти хвилину."
     override val devWipeAndGenerate = "Очистити і згенерувати"
     override val devGeneratingData = "Генерація даних..."
-    override val devHapticsTest = "Тест вібровідгуку"
-    override val devMoveSlider = "Переміщуйте повзунок, щоб відчути різні вібрації"
 
     // Validation Errors
     override val errorSetsPositive = "Підходи повинні бути більшими за 0"

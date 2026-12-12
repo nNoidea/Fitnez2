@@ -140,17 +140,34 @@ class ArchitectureGuardTest {
     }
 
     @Test
+    fun haptics_useComposeWithoutVibrationPermission() {
+        val manifest = File(rootDir, "app/src/main/AndroidManifest.xml")
+        assertFalse(manifest.readText().contains("android.permission.VIBRATE"))
+        val engine = File(mainSrcDir, "ui/components/haptics/HapticEngine.kt")
+        assertTrue(stripComments(engine.readText()).contains("LocalHapticFeedback.current"))
+    }
+
+    @Test
     fun oneWayOnlyRules_noToastNoRawHapticsAndRoomSafe() {
         val violations = mutableListOf<String>()
         val allMainFiles = mainSrcDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
 
+        val platformHaptics = listOf(
+            "android.os.Vibration",
+            "android.os.Vibrator",
+            "android.view.HapticFeedbackConstants",
+            "androidx.core.view.HapticFeedbackConstantsCompat"
+        )
         allMainFiles.forEach { file ->
             val code = stripComments(file.readText())
+            checkForbiddenTokens(file, code, platformHaptics, violations)
             if (code.contains("Toast.makeText")) {
                 violations += "${relativePath(file)}: Toast.makeText is forbidden; use GlobalUiState.showSnackbar or inline error"
             }
-            if (file.name != "HapticEngine.kt" && code.contains(".performHapticFeedback(")) {
-                violations += "${relativePath(file)}: raw performHapticFeedback is forbidden; use HapticEngine"
+            if (file.name != "HapticEngine.kt" &&
+                (code.contains(".performHapticFeedback(") || code.contains("LocalHapticFeedback"))
+            ) {
+                violations += "${relativePath(file)}: route explicit feedback through HapticEngine"
             }
         }
 

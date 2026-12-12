@@ -2,7 +2,10 @@ package com.nnoidea.fitnez2.service
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.core.TutorialStep
 import com.nnoidea.fitnez2.data.dataStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -25,6 +28,36 @@ class SettingsServiceTest {
         context = ApplicationProvider.getApplicationContext()
         context.dataStore.edit { it.clear() }
         settingsService = SettingsService(context)
+    }
+
+    @Test
+    fun tutorialUpdate_clearsAllHiddenIdsOnceEvenAfterSkippedReleases() = runBlocking {
+        val version = intPreferencesKey("tutorial_version")
+        val hidden = stringSetPreferencesKey("dismissed_tutorials")
+        val latest = TutorialStep.entries.maxOf { it.version }
+        context.dataStore.edit {
+            it[version] = 400
+            it[hidden] = setOf("workout", "timeline", "graph")
+        }
+        settingsService.setWeightUnit("lbs")
+
+        assertEquals(emptySet<String>(), settingsService.dismissedTutorialsFlow.first())
+        assertEquals("lbs", settingsService.weightUnitFlow.first())
+
+        settingsService.dismissTutorial("timeline")
+        assertEquals(latest, context.dataStore.data.first()[version])
+        settingsService.dismissTutorial("workout")
+        val restarted = SettingsService(context)
+        assertEquals(setOf("timeline", "workout"), restarted.dismissedTutorialsFlow.first())
+    }
+
+    @Test
+    fun tutorialUpdate_discardsOldKeysEvenWhenHidePrecedesFirstRead() = runBlocking {
+        context.dataStore.edit {
+            it[stringSetPreferencesKey("dismissed_tutorials")] = setOf("timeline@500", "workout")
+        }
+        settingsService.dismissTutorial("graph")
+        assertEquals(setOf("graph"), settingsService.dismissedTutorialsFlow.first())
     }
 
     @Test

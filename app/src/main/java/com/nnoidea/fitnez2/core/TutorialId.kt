@@ -5,38 +5,23 @@ enum class TutorialId(val tag: String) {
     EXERCISE_PICKER("exercise_picker"),
     WORKOUT("workout"),
     MONTHLY("monthly"),
-    GRAPH("graph");
-
-    val version: Int
-        get() = TutorialStep.entries.filter { it.tutorial == this }.maxOf { it.version }
-
-    val storageKey: String
-        get() = if (version == 0) tag else "$tag@$version"
-
-    // A bare key is a dismissal from before section versioning.
-    fun dismissedVersion(keys: Set<String>): Int? = keys.mapNotNull { key ->
-        when {
-            key == tag -> 0
-            key.startsWith("$tag@") -> key.substringAfter('@').toIntOrNull()
-            else -> null
-        }
-    }.maxOrNull()
+    GRAPH("graph")
 }
 
-// Set version to the release versionCode only when adding or revising a step.
-enum class TutorialStep(val tutorial: TutorialId, val version: Int) {
-    UNFOLD(TutorialId.TIMELINE, 0),
-    DELETE(TutorialId.TIMELINE, 0),
-    DRAG(TutorialId.TIMELINE, 600),
-    DATE_HEADER(TutorialId.TIMELINE, 600),
-    MOVE_DAY(TutorialId.TIMELINE, 600),
-    TIMESTAMP(TutorialId.TIMELINE, 600),
-    EDIT_EXERCISE(TutorialId.EXERCISE_PICKER, 0),
-    WORKOUT_REORDER(TutorialId.WORKOUT, 0),
-    WORKOUT_DELETE(TutorialId.WORKOUT, 0),
-    MONTHLY_TAP(TutorialId.MONTHLY, 600),
-    MONTHLY_HOLD(TutorialId.MONTHLY, 600),
-    MAX_WEIGHT(TutorialId.GRAPH, 600),
-    VOLUME(TutorialId.GRAPH, 600),
-    ONE_RM(TutorialId.GRAPH, 600)
+// Use the release versionCode when adding or revising a step. Leave other steps unchanged.
+enum class TutorialStep(val version: Int) {
+    UNFOLD(600),
+    DELETE(600),
+    DRAG(600),
+    DATE_HEADER(600),
+    MOVE_DAY(600),
+    TIMESTAMP(600),
+    EDIT_EXERCISE(600),
+    WORKOUT_REORDER(600),
+    WORKOUT_DELETE(600),
+    MONTHLY_TAP(600),
+    MONTHLY_HOLD(600),
+    MAX_WEIGHT(600),
+    VOLUME(600),
+    ONE_RM(600)
 }

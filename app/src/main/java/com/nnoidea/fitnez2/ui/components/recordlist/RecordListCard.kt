@@ -37,7 +37,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.semantics
@@ -111,7 +110,7 @@ fun RecordCard(
         label = "RecordCardContentColor"
     )
 
-    val view = LocalView.current
+    val haptics = HapticEngine.current
 
     Card(
         modifier = modifier
@@ -120,7 +119,7 @@ fun RecordCard(
             .semantics { this[RecordCardIsLightKey] = isLight }
             .clip(shape)
             .clickable(enabled = onCardClick != null) { 
-                com.nnoidea.fitnez2.ui.components.haptics.HapticEngine.performClick(view.context, scale = 0.4f)
+                haptics.tap()
                 onCardClick?.invoke()
             },
         shape = shape,
@@ -210,14 +209,14 @@ private fun RecordCardTimestamp(
     onTouchActive: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    val view = LocalView.current
+    val haptics = HapticEngine.current
     val latestOnLongPress by rememberUpdatedState(onLongPress)
     val latestOnTouchActive by rememberUpdatedState(onTouchActive)
 
     val longPressModifier = if (visible && onLongPress != null) {
         Modifier
             .testTag("record_timestamp_$recordId")
-            .pointerInput(recordId) {
+            .pointerInput(recordId, haptics) {
                 val touchSlop = viewConfiguration.touchSlop
                 val timeoutMs = viewConfiguration.longPressTimeoutMillis
                 awaitEachGesture {
@@ -235,7 +234,7 @@ private fun RecordCardTimestamp(
                             }
                         }
                         if (cancelled == null) {
-                            HapticEngine.performConfirm(view)
+                            haptics.longPress()
                             latestOnLongPress?.invoke()
                             // Consume remaining events until pointer release so card click doesn't trigger.
                             var pointerDown = true
@@ -339,7 +338,7 @@ fun RecordCardCollapsed(
 ) {
     val containerColor = if (isLight) ColorRecordNeutralContainer else ColorRecordColoredContainer
     val contentColor = if (isLight) ColorRecordNeutralContent else ColorRecordColoredContent
-    val view = LocalView.current
+    val haptics = HapticEngine.current
 
     Card(
         modifier = modifier
@@ -347,7 +346,7 @@ fun RecordCardCollapsed(
             .clip(shape)
             .height(10.dp)
             .clickable(enabled = onClick != null) {
-                com.nnoidea.fitnez2.ui.components.haptics.HapticEngine.performClick(view.context, scale = 0.3f)
+                haptics.tap()
                 onClick?.invoke()
             },
         shape = shape,

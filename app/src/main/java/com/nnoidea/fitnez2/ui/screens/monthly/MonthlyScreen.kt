@@ -30,7 +30,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -60,7 +59,7 @@ fun MonthlyScreen(
     onNavigateToTimelineDate: ((Long) -> Unit)? = null,
     onEditTimelineDate: ((Long) -> Unit)? = null
 ) {
-    val view = LocalView.current
+    val haptics = HapticEngine.current
     val exerciseService = LocalExerciseService.current
     val recordService = LocalRecordService.current
     val globalUiState = LocalGlobalUiState.current
@@ -144,13 +143,12 @@ fun MonthlyScreen(
                             recordsByDay = recordsByDay,
                             exerciseMap = exerciseMap,
                             onDayClick = { day ->
-                                HapticEngine.performGestureStart(view)
+                                haptics.tap()
                                 val epochMillis = TimeUtils.getWorkoutDayStartEpochMillis(day, rolloverHour)
                                 onNavigateToTimelineDate?.invoke(epochMillis)
                             },
                             onDayLongClick = { day ->
                                 if (!day.isAfter(todayWorkoutDate)) {
-                                    HapticEngine.performConfirm(view)
                                     val epochMillis = TimeUtils.getWorkoutDayStartEpochMillis(day, rolloverHour)
                                     onEditTimelineDate?.invoke(epochMillis)
                                 }
@@ -165,12 +163,12 @@ fun MonthlyScreen(
 
 @Composable
 private fun CurrentMonthActionButton(pagerState: PagerState) {
-    val view = LocalView.current
+    val haptics = HapticEngine.current
     val coroutineScope = rememberCoroutineScope()
 
     IconButton(
         onClick = {
-            HapticEngine.performGestureStart(view)
+            haptics.tap()
             coroutineScope.launch {
                 val diff = abs(pagerState.currentPage - INITIAL_PAGER_PAGE)
                 if (diff > 1) {

@@ -98,8 +98,6 @@ object ZhStrings : EnStrings(
     override val devStressTestConfirmMessage = "⚠️ 警告：这将永久删除所有现有数据并替换为约 100 万条生成的记录。\n\n此过程可能需要一分钟。"
     override val devWipeAndGenerate = "清空并生成"
     override val devGeneratingData = "正在生成数据..."
-    override val devHapticsTest = "触觉测试"
-    override val devMoveSlider = "移动滑块以感受不同的振动"
 
     // Validation Errors
     override val errorSetsPositive = "组数必须大于 0"

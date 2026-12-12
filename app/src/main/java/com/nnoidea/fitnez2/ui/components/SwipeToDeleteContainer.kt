@@ -19,25 +19,22 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.unit.Density
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -46,18 +43,19 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.nnoidea.fitnez2.core.localization.globalLocalization
+import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 import com.nnoidea.fitnez2.ui.theme.OnSwipeDeleteContainer
 import com.nnoidea.fitnez2.ui.theme.SwipeDeleteContainer
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * Creates a rounded corner shape whose radius dynamically adapts to the container's height,
@@ -85,17 +83,10 @@ fun heightDependentCornerShape(
     }
 )
 
-/**
- * Material 3 Expressive swipe-to-delete container with Android 16 slider physics.
- *
- * Implements:
- * 1. Continuous tactile ticks as the finger slides, like volume/brightness sliders.
- * 2. Threshold POP vibration and spring icon bounce when crossing the trigger point.
- * 3. Finger-down safety: The card is NEVER deleted while held; deletion only commits on release.
- * 4. Clocking it back: Sliding back right before letting go resets the POP and springs the card back cleanly without deleting.
- * 5. Full spring physics on cancellation and smooth sliding dismissal on commit.
- * 6. Contained action card sized accurately via matchParentSize().
- */
+internal const val SWIPE_DELETE_THRESHOLD_FRACTION = 0.35f
+private const val MIN_TICK_INTERVAL_MS = 16L
+
+/** Crossing the threshold pops the icon. Only a release beyond it commits deletion. */
 @Composable
 fun SwipeToDeleteContainer(
     onDelete: () -> Unit,
@@ -105,21 +96,12 @@ fun SwipeToDeleteContainer(
     iconColor: Color = OnSwipeDeleteContainer,
     content: @Composable () -> Unit
 ) {
-    val context = LocalContext.current
-    val view = LocalView.current
-    val density = LocalDensity.current
+    val haptics = HapticEngine.current
+    val currentOnDelete by rememberUpdatedState(onDelete)
     val coroutineScope = rememberCoroutineScope()
-
-    var containerWidthPx by remember { mutableFloatStateOf(0f) }
     val offsetX = remember { Animatable(0f) }
-
-    val thresholdPx = if (containerWidthPx > 0f) {
-        containerWidthPx * SwipeHapticsConfig.thresholdFraction
-    } else {
-        with(density) { 120.dp.toPx() }
-    }
-
-    val isPastThreshold = abs(offsetX.value) >= thresholdPx
+    var containerWidthPx by remember { mutableFloatStateOf(0f) }
+    val isPastThreshold = containerWidthPx > 0f && -offsetX.value >= containerWidthPx * SWIPE_DELETE_THRESHOLD_FRACTION
 
     // -------------------------------------------------------------------------
     // Crisp Icon Resolution & Scaling Conversion:
@@ -158,31 +140,10 @@ fun SwipeToDeleteContainer(
         label = "DeleteIconScale"
     )
 
-    var lastNotch by remember { mutableIntStateOf(0) }
-    var lastTickTimeMs by remember { mutableLongStateOf(0L) }
-    var hasVibratedForThreshold by remember { mutableStateOf(false) }
-
-    val dragModifier = Modifier.swipeToDeleteDragModifier(
-        containerWidthPx = { containerWidthPx },
-        offsetX = offsetX,
-        density = density,
-        coroutineScope = coroutineScope,
-        onDelete = onDelete,
-        onGetLastNotch = { lastNotch },
-        onSetLastNotch = { lastNotch = it },
-        onGetLastTickTimeMs = { lastTickTimeMs },
-        onSetLastTickTimeMs = { lastTickTimeMs = it },
-        onGetHasVibrated = { hasVibratedForThreshold },
-        onSetHasVibrated = { hasVibratedForThreshold = it },
-        onPopHaptic = { SwipeHapticsConfig.performPop(context, view) },
-        onClockBackHaptic = { SwipeHapticsConfig.performClockBack(context) },
-        onTickHaptic = { SwipeHapticsConfig.performSliderTick(context, view) }
-    )
-
     Box(
         modifier = modifier
             .onSizeChanged { containerWidthPx = it.width.toFloat() }
-            .then(dragModifier)
+            .swipeToDeleteDragModifier(offsetX, coroutineScope, haptics) { currentOnDelete() }
     ) {
         SwipeDeleteActionBackdrop(
             offsetXPx = offsetX.value,
@@ -205,84 +166,50 @@ fun SwipeToDeleteContainer(
 }
 
 private fun Modifier.swipeToDeleteDragModifier(
-    containerWidthPx: () -> Float,
     offsetX: Animatable<Float, *>,
-    density: Density,
-    coroutineScope: kotlinx.coroutines.CoroutineScope,
-    onDelete: () -> Unit,
-    onGetLastNotch: () -> Int,
-    onSetLastNotch: (Int) -> Unit,
-    onGetLastTickTimeMs: () -> Long,
-    onSetLastTickTimeMs: (Long) -> Unit,
-    onGetHasVibrated: () -> Boolean,
-    onSetHasVibrated: (Boolean) -> Unit,
-    onPopHaptic: () -> Unit,
-    onClockBackHaptic: () -> Unit,
-    onTickHaptic: () -> Unit
-): Modifier {
-    fun currentThresholdPx(): Float {
-        val width = containerWidthPx()
-        return if (width > 0f) width * SwipeHapticsConfig.thresholdFraction else with(density) { 120.dp.toPx() }
-    }
-    fun currentIntervalPx(): Float = with(density) { SwipeHapticsConfig.tickIntervalDp.toPx().coerceAtLeast(4f) }
+    scope: CoroutineScope,
+    haptics: HapticEngine,
+    onDelete: () -> Unit
+): Modifier = pointerInput(haptics) {
+    val intervalPx = 2.dp.toPx().coerceAtLeast(4f)
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = true, pass = PointerEventPass.Initial)
+        val width = size.width.toFloat()
+        val threshold = width * SWIPE_DELETE_THRESHOLD_FRACTION
+        // Track the finger synchronously, even if several events arrive in one animation frame.
+        var distance = -offsetX.value
+        var lastNotch = (distance / intervalPx).toInt()
+        var lastTickTime = down.uptimeMillis - MIN_TICK_INTERVAL_MS
+        val released = trackHorizontalSwipe(down, viewConfiguration.touchSlop) { delta, time ->
+            val wasArmed = distance >= threshold
+            distance = (distance - delta).coerceIn(0f, width)
+            val armed = distance >= threshold
+            val notch = (distance / intervalPx).toInt()
+            when {
+                armed && !wasArmed -> haptics.threshold()
+                !armed && wasArmed -> haptics.tick()
+                !armed && notch != lastNotch && time - lastTickTime >= MIN_TICK_INTERVAL_MS -> {
+                    haptics.frequentTick()
+                    lastTickTime = time
+                }
+            }
+            lastNotch = notch
+            val target = -distance
+            scope.launch { offsetX.snapTo(target) }
+        } ?: return@awaitEachGesture
 
-    fun finishDrag(cancelled: Boolean) {
-        val springSpec = spring<Float>(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        )
-        val width = containerWidthPx()
-        val maxDrag = if (width > 0f) width else 1000f
-        coroutineScope.launch {
-            if (!cancelled && abs(offsetX.value) >= currentThresholdPx()) {
-                offsetX.animateTo(-maxDrag, tween(durationMillis = 200, easing = FastOutSlowInEasing))
+        scope.launch {
+            if (released && distance >= threshold) {
+                offsetX.animateTo(-width, tween(durationMillis = 200, easing = FastOutSlowInEasing))
                 onDelete()
                 withFrameNanos { }
                 offsetX.snapTo(0f)
             } else {
-                offsetX.animateTo(0f, springSpec)
+                offsetX.animateTo(
+                    0f,
+                    spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
+                )
             }
-            onSetHasVibrated(false)
-        }
-    }
-
-    fun applyDragDelta(dragAmount: Float) {
-        val width = containerWidthPx()
-        val maxDrag = if (width > 0f) width else 1000f
-        val newOffset = (offsetX.value + dragAmount).coerceIn(-maxDrag, 0f)
-        if (newOffset != offsetX.value) {
-            coroutineScope.launch { offsetX.snapTo(newOffset) }
-            updateDragHaptics(
-                newOffset = newOffset,
-                thresholdPx = currentThresholdPx(),
-                intervalPx = currentIntervalPx(),
-                lastNotch = onGetLastNotch(),
-                setLastNotch = onSetLastNotch,
-                lastTickTimeMs = onGetLastTickTimeMs(),
-                setLastTickTimeMs = onSetLastTickTimeMs,
-                hasVibrated = onGetHasVibrated(),
-                setHasVibrated = onSetHasVibrated,
-                onPopHaptic = onPopHaptic,
-                onClockBackHaptic = onClockBackHaptic,
-                onTickHaptic = onTickHaptic
-            )
-        }
-    }
-
-    return pointerInput(Unit) {
-        val touchSlop = viewConfiguration.touchSlop
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = true, pass = PointerEventPass.Initial)
-            trackHorizontalSwipe(
-                down = down,
-                touchSlop = touchSlop,
-                onDragStart = {
-                    onSetLastNotch((abs(offsetX.value) / currentIntervalPx()).toInt())
-                    onSetLastTickTimeMs(0L)
-                },
-                onDragDelta = ::applyDragDelta,
-                onDragEnd = { cancelled -> finishDrag(cancelled) }
-            )
         }
     }
 }
@@ -294,7 +221,6 @@ private fun evaluateDragStart(
     startPos: Offset,
     touchSlop: Float
 ): SwipeDragDecision {
-    if (change.isConsumed) return SwipeDragDecision.ABANDON
     val totalDx = change.position.x - startPos.x
     val totalDy = change.position.y - startPos.y
     return when {
@@ -304,88 +230,31 @@ private fun evaluateDragStart(
     }
 }
 
+/** Returns null if another gesture won, false on cancellation and true on release. */
 private suspend fun AwaitPointerEventScope.trackHorizontalSwipe(
     down: PointerInputChange,
     touchSlop: Float,
-    onDragStart: () -> Unit,
-    onDragDelta: (Float) -> Unit,
-    onDragEnd: (cancelled: Boolean) -> Unit
-) {
-    val startPos = down.position
+    onDragDelta: (Float, Long) -> Unit
+): Boolean? {
     var isDragging = false
-
     while (true) {
         val event = awaitPointerEvent(pass = PointerEventPass.Initial)
         val change = event.changes.firstOrNull { it.id == down.id }
-        if (change == null) {
-            if (isDragging) onDragEnd(true)
-            return
-        }
+        if (change == null || change.isConsumed) return if (isDragging) false else null
         if (!change.pressed) {
-            if (isDragging) {
-                val cancelled = change.isConsumed
-                if (!cancelled) change.consume()
-                onDragEnd(cancelled)
-            }
-            return
+            if (!isDragging) return null
+            change.consume()
+            return true
         }
-
         if (!isDragging) {
-            when (evaluateDragStart(change, startPos, touchSlop)) {
+            when (evaluateDragStart(change, down.position, touchSlop)) {
                 SwipeDragDecision.CONTINUE_TRACKING -> continue
-                SwipeDragDecision.ABANDON -> return
-                SwipeDragDecision.START_DRAG -> {
-                    isDragging = true
-                    onDragStart()
-                }
+                SwipeDragDecision.ABANDON -> return null
+                SwipeDragDecision.START_DRAG -> isDragging = true
             }
         }
-
-        if (change.isConsumed) {
-            onDragEnd(true)
-            return
-        }
-        val dragAmount = change.position.x - change.previousPosition.x
         change.consume()
-        onDragDelta(dragAmount)
-    }
-}
-
-private fun updateDragHaptics(
-    newOffset: Float,
-    thresholdPx: Float,
-    intervalPx: Float,
-    lastNotch: Int,
-    setLastNotch: (Int) -> Unit,
-    lastTickTimeMs: Long,
-    setLastTickTimeMs: (Long) -> Unit,
-    hasVibrated: Boolean,
-    setHasVibrated: (Boolean) -> Unit,
-    onPopHaptic: () -> Unit,
-    onClockBackHaptic: () -> Unit,
-    onTickHaptic: () -> Unit
-) {
-    val isOver = abs(newOffset) >= thresholdPx
-    val currentNotch = (abs(newOffset) / intervalPx).toInt()
-    when {
-        isOver && !hasVibrated -> {
-            onPopHaptic()
-            setHasVibrated(true)
-            setLastNotch(currentNotch)
-        }
-        !isOver && hasVibrated -> {
-            onClockBackHaptic()
-            setHasVibrated(false)
-            setLastNotch(currentNotch)
-        }
-        !isOver && currentNotch != lastNotch -> {
-            val now = android.os.SystemClock.uptimeMillis()
-            if (now - lastTickTimeMs >= 16L) {
-                onTickHaptic()
-                setLastTickTimeMs(now)
-                setLastNotch(currentNotch)
-            }
-        }
+        onDragDelta(change.position.x - change.previousPosition.x, change.uptimeMillis)
     }
 }
 

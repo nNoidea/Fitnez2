@@ -1,6 +1,5 @@
 package com.nnoidea.fitnez2.ui.screens.timeline
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -15,19 +14,20 @@ import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.service.RecordService
 import com.nnoidea.fitnez2.ui.common.GlobalUiState
 import com.nnoidea.fitnez2.ui.common.UiSignal
+import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 import com.nnoidea.fitnez2.ui.components.recordlist.RecordDisplayItem
 import com.nnoidea.fitnez2.ui.components.recordlist.TimelineDragItem
 import com.nnoidea.fitnez2.ui.components.recordlist.TimelineDropResult
 import com.nnoidea.fitnez2.ui.components.recordlist.buildTimelineDragItems
 import com.nnoidea.fitnez2.ui.components.recordlist.prepareRecordDisplayItems
 import com.nnoidea.fitnez2.ui.components.recordlist.smoothScrollToTop
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.time.LocalDate
 
 @Stable
     interface RecordListState {
@@ -63,7 +63,7 @@ class RecordListStateImpl(
     private val scope: CoroutineScope,
     private val recordService: RecordService,
     private val globalUiState: GlobalUiState,
-    private val onHapticFeedback: (Int) -> Unit,
+    private val haptics: HapticEngine,
     val filterExerciseIds: List<String>? = null,
     private val useAlternatingColors: Boolean = true
 ) : RecordListState {
@@ -402,7 +402,7 @@ class RecordListStateImpl(
                 message = globalLocalization.labelRecordDeleted,
                 actionLabel = globalLocalization.labelUndo,
                 onActionPerformed = {
-                    onHapticFeedback(HapticFeedbackConstants.GESTURE_START)
+                    haptics.confirm()
                     scope.launch {
                         val restoredRecord = recordService.restoreRecord(recordSnapshot)
                         globalUiState.emitSignal(UiSignal.RecordInserted(restoredRecord.id))
@@ -423,7 +423,7 @@ class RecordListStateImpl(
                 message = globalLocalization.labelRecordsDeleted,
                 actionLabel = globalLocalization.labelUndo,
                 onActionPerformed = {
-                    onHapticFeedback(HapticFeedbackConstants.GESTURE_START)
+                    haptics.confirm()
                     scope.launch {
                         snapshotRecords.forEach {
                             val r = recordService.restoreRecord(it)

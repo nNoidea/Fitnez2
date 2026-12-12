@@ -18,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -74,7 +73,7 @@ fun FitnezApp(
             val drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Closed)
             var drawerPredictiveProgress by remember { mutableFloatStateOf(0f) }
 
-            val view = LocalView.current
+            val haptics = HapticEngine.current
             val isDrawerOpen = drawerState.isOpen && drawerState.targetValue == DrawerValue.Open
             LaunchedEffect(isDrawerOpen) {
                 globalUiState.isOverlayOpen = isDrawerOpen
@@ -106,9 +105,9 @@ fun FitnezApp(
                                 onVersionClick = {
                                     val unlocked = globalUiState.onVersionButtonTapped()
                                     if (unlocked) {
-                                        HapticEngine.performConfirm(view)
+                                        haptics.confirm()
                                     } else {
-                                        HapticEngine.performClockTick(view)
+                                        haptics.tick()
                                     }
                                 },
                                 onItemClick = { clickedRoute ->

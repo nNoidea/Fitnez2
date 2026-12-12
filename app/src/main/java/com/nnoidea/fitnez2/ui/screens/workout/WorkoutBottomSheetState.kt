@@ -5,7 +5,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.nnoidea.fitnez2.data.entities.Exercise
@@ -39,11 +38,10 @@ class WorkoutBottomSheetState(
     settingsService: SettingsService,
     keyboardController: androidx.compose.ui.platform.SoftwareKeyboardController?,
     focusManager: androidx.compose.ui.focus.FocusManager,
-    context: android.content.Context,
     maxOffset: Float,
     minOffset: Float,
     private val workoutId: String?,
-    onHapticFeedback: (Int) -> Unit,
+    haptics: HapticEngine,
     private val onShowMessage: (String) -> Unit = {},
     var onRecordCreated: (WorkoutRecordWithExercise) -> Unit
 ) : PredictiveBottomSheetState(
@@ -52,10 +50,9 @@ class WorkoutBottomSheetState(
     settingsService = settingsService,
     keyboardController = keyboardController,
     focusManager = focusManager,
-    context = context,
     maxOffset = maxOffset,
     minOffset = minOffset,
-    onHapticFeedback = onHapticFeedback
+    haptics = haptics
 ) {
 
     init {
@@ -111,7 +108,7 @@ class WorkoutBottomSheetState(
 
                 onRecordCreated(record)
 
-                onHapticFeedback(android.view.HapticFeedbackConstants.GESTURE_START)
+                haptics.confirm()
 
             } catch (e: CancellationException) {
                 throw e
@@ -125,7 +122,6 @@ fun rememberWorkoutBottomSheetState(
     workoutId: String? = null,
     onRecordCreated: (WorkoutRecordWithExercise) -> Unit
 ): PredictiveBottomSheetState {
-    val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val exerciseService = LocalExerciseService.current
@@ -135,9 +131,9 @@ fun rememberWorkoutBottomSheetState(
     val globalUiState = LocalGlobalUiState.current
     val scope = rememberCoroutineScope()
     val layoutParams = rememberBottomSheetLayoutParams()
-    val view = androidx.compose.ui.platform.LocalView.current
+    val haptics = HapticEngine.current
 
-    val state = remember(layoutParams, workoutId, globalUiState) {
+    val state = remember(layoutParams, workoutId, globalUiState, haptics) {
         WorkoutBottomSheetState(
             scope = scope,
             exerciseService = exerciseService,
@@ -146,11 +142,10 @@ fun rememberWorkoutBottomSheetState(
             settingsService = settingsService,
             keyboardController = keyboardController,
             focusManager = focusManager,
-            context = context,
             maxOffset = layoutParams.maxOffset,
             minOffset = layoutParams.minOffset,
             workoutId = workoutId,
-            onHapticFeedback = { HapticEngine.performViewFeedback(view, it) },
+            haptics = haptics,
             onShowMessage = { globalUiState.showSnackbar(it) },
             onRecordCreated = onRecordCreated
         )

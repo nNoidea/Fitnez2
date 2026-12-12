@@ -102,8 +102,6 @@ object RuStrings : EnStrings(
         "сгенерированных записей.\n\nЭтот процесс может занять минуту."
     override val devWipeAndGenerate = "Очистить и сгенерировать"
     override val devGeneratingData = "Генерация данных..."
-    override val devHapticsTest = "Тест виброотклика"
-    override val devMoveSlider = "Перемещайте ползунок, чтобы почувствовать разные вибрации"
 
     // Validation Errors
     override val errorSetsPositive = "Подходы должны быть больше 0"

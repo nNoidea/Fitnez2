@@ -42,7 +42,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -426,9 +425,9 @@ fun BatteryStyleChart(
     barTonalColor: Color,
     modifier: Modifier = Modifier,
     plotValue: (SessionPoint) -> Double = { it.rightValue },
-    prColor: Color = adaptiveGold(MaterialTheme.colorScheme.surfaceContainerHigh),
+    prColor: Color = adaptiveGold(MaterialTheme.colorScheme.surfaceContainer),
 ) {
-    val view = LocalView.current
+    val haptics = HapticEngine.current
     var selectedIndex by remember(sessions) { mutableStateOf<Int?>(null) }
     var touchX by remember { mutableFloatStateOf(0f) }
     val morph = rememberChartMorphState(sessions)
@@ -494,7 +493,7 @@ fun BatteryStyleChart(
                 selectedIndex = selectedIndex,
                 onHoveredIndexChanged = { hovered ->
                     selectedIndex = hovered
-                    HapticEngine.performClockTick(view)
+                    haptics.tick()
                 },
                 primaryColor = primaryColor,
                 gridColor = gridColor,

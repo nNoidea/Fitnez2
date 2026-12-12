@@ -29,7 +29,9 @@ import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.BuildConfig
 import com.nnoidea.fitnez2.core.TutorialId
+import com.nnoidea.fitnez2.core.TutorialStep
 import com.nnoidea.fitnez2.core.localization.DeStrings
 import com.nnoidea.fitnez2.core.localization.EnglishStrings
 import com.nnoidea.fitnez2.core.localization.FrStrings
@@ -93,18 +95,14 @@ class TutorialSystemTest {
     }
 
     @Test
-    fun tutorialVersions_keepLatestDismissalPerTutorialAndIgnoreInvalidKeys() {
-        val history = setOf("workout", "timeline", "timeline@501", "timeline@invalid", "timeline@403", "graph@600")
-        assertEquals(501, TutorialId.TIMELINE.dismissedVersion(history))
-        assertEquals(0, TutorialId.WORKOUT.dismissedVersion(history))
-        assertEquals(null, TutorialId.EXERCISE_PICKER.dismissedVersion(history))
-        TutorialId.entries.forEach { id ->
-            assertEquals(id.version, id.dismissedVersion(setOf(id.storageKey)))
+    fun tutorialSteps_belongToAReleasedVersion() {
+        TutorialStep.entries.forEach { step ->
+            assertTrue("$step must have a release version", step.version in 600..BuildConfig.VERSION_CODE)
         }
     }
 
     @Test
-    fun timelineTutorial_opensVisualDialog_andGotItHidesButtonForever() = runBlocking {
+    fun timelineTutorial_okKeepsHelpAndHidePersists() = runBlocking {
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
             Fitnez2Theme {
@@ -136,7 +134,7 @@ class TutorialSystemTest {
         composeRule.onNodeWithTag("tutorial_help_button_timeline").assertIsDisplayed()
         assertTrue(settingsService.dismissedTutorialsFlow.first().isEmpty())
 
-        // Re-opening and pressing Hide permanently hides the tutorial badge
+        // Re-opening and pressing Hide hides the tutorial badge
         composeRule.onNodeWithTag("tutorial_help_button_timeline").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("tutorial_hide_timeline").performClick()
@@ -146,11 +144,11 @@ class TutorialSystemTest {
         composeRule.onNodeWithText(EnglishStrings.titleTimelineTutorial).assertDoesNotExist()
 
         withTimeout(3000) {
-            while (!settingsService.dismissedTutorialsFlow.first().contains(TutorialId.TIMELINE.storageKey)) {
+            while (!settingsService.dismissedTutorialsFlow.first().contains(TutorialId.TIMELINE.tag)) {
                 delay(10)
             }
         }
-        assertTrue(settingsService.dismissedTutorialsFlow.first().contains(TutorialId.TIMELINE.storageKey))
+        assertTrue(settingsService.dismissedTutorialsFlow.first().contains(TutorialId.TIMELINE.tag))
     }
 
     @Test
@@ -189,12 +187,12 @@ class TutorialSystemTest {
         composeRule.onNodeWithTag("tutorial_hide_exercise_picker").performClick()
         composeRule.waitForIdle()
 
-        // Picker badge gone forever; timeline badge stays visible independently
+        // Hiding the picker keeps the timeline badge visible
         composeRule.onNodeWithTag("tutorial_help_button_exercise_picker").assertDoesNotExist()
         composeRule.onNodeWithTag("tutorial_help_button_timeline").assertIsDisplayed()
 
         withTimeout(3000) {
-            while (!settingsService.dismissedTutorialsFlow.first().contains(TutorialId.EXERCISE_PICKER.storageKey)) {
+            while (!settingsService.dismissedTutorialsFlow.first().contains(TutorialId.EXERCISE_PICKER.tag)) {
                 delay(10)
             }
         }
@@ -245,11 +243,11 @@ class TutorialSystemTest {
         composeRule.onNodeWithText(EnglishStrings.titleWorkoutTutorial).assertDoesNotExist()
 
         composeRule.waitUntil(3_000) {
-            runBlocking { settingsService.dismissedTutorialsFlow.first().contains(TutorialId.WORKOUT.storageKey) }
+            runBlocking { settingsService.dismissedTutorialsFlow.first().contains(TutorialId.WORKOUT.tag) }
         }
         val dismissed = settingsService.dismissedTutorialsFlow.first()
-        assertTrue(dismissed.contains(TutorialId.WORKOUT.storageKey))
-        assertTrue(!dismissed.contains(TutorialId.TIMELINE.storageKey))
+        assertTrue(dismissed.contains(TutorialId.WORKOUT.tag))
+        assertTrue(!dismissed.contains(TutorialId.TIMELINE.tag))
 
         composeRule.runOnUiThread {
             globalUiState.resetTutorials()
@@ -287,13 +285,13 @@ class TutorialSystemTest {
         composeRule.onNodeWithText(EnglishStrings.labelGraphOneRm).assertIsDisplayed()
         composeRule.onNodeWithText(EnglishStrings.tutorialGraphOneRmHint).assertIsDisplayed()
 
-        // Pressing OK closes without permanently hiding
+        // Pressing OK keeps help visible
         composeRule.onNodeWithTag("tutorial_ok_graph").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText(EnglishStrings.tutorialGraphOneRmHint).assertDoesNotExist()
         composeRule.onNodeWithTag("tutorial_help_button_graph").assertIsDisplayed()
 
-        // Pressing Hide dismisses TutorialId.GRAPH permanently until reset
+        // Pressing Hide dismisses TutorialId.GRAPH until the next tutorial update or reset
         composeRule.onNodeWithTag("tutorial_help_button_graph").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("tutorial_hide_graph").performClick()
@@ -301,11 +299,11 @@ class TutorialSystemTest {
 
         composeRule.onNodeWithTag("tutorial_help_button_graph").assertDoesNotExist()
         composeRule.waitUntil(3_000) {
-            runBlocking { settingsService.dismissedTutorialsFlow.first().contains(TutorialId.GRAPH.storageKey) }
+            runBlocking { settingsService.dismissedTutorialsFlow.first().contains(TutorialId.GRAPH.tag) }
         }
         val dismissed = settingsService.dismissedTutorialsFlow.first()
-        assertTrue(dismissed.contains(TutorialId.GRAPH.storageKey))
-        assertTrue(!dismissed.contains(TutorialId.TIMELINE.storageKey))
+        assertTrue(dismissed.contains(TutorialId.GRAPH.tag))
+        assertTrue(!dismissed.contains(TutorialId.TIMELINE.tag))
 
         composeRule.runOnUiThread {
             globalUiState.resetTutorials()

@@ -18,7 +18,6 @@ complexity:
     active: true
     threshold: 800
   CyclomaticComplexMethod:
-    # `when (mode)` dispatchers over haptic enums are long but flat, not branchy.
     active: true
     threshold: 20
   NestedBlockDepth:

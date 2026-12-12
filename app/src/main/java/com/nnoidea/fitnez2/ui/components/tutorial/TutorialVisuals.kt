@@ -39,10 +39,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import com.nnoidea.fitnez2.BuildConfig
 import com.nnoidea.fitnez2.core.TutorialId
 import com.nnoidea.fitnez2.core.TutorialStep
 import com.nnoidea.fitnez2.core.localization.globalLocalization
-import com.nnoidea.fitnez2.ui.components.SwipeHapticsConfig
+import com.nnoidea.fitnez2.ui.components.SWIPE_DELETE_THRESHOLD_FRACTION
 import com.nnoidea.fitnez2.ui.components.dialog.DialogDefaults
 import com.nnoidea.fitnez2.ui.components.heightDependentCornerShape
 import com.nnoidea.fitnez2.ui.components.recordlist.recordCardShape
@@ -158,8 +159,7 @@ private fun GraphCompareModeRow(
 
 @Composable
 private fun NewStepBadge(step: TutorialStep) {
-    val dismissed = LocalTutorialState.current?.dismissedVersion(step.tutorial) ?: return
-    if (step.version > dismissed) {
+    if (step.version == BuildConfig.VERSION_CODE) {
         Badge(modifier = Modifier.testTag("tutorial_new")) {
             Text(globalLocalization.labelTutorialNew)
         }
@@ -384,7 +384,7 @@ internal fun SwipeToDeleteVisualDemo() {
     val dragOffsetPx = -effectiveWidthPx * anim.swipeFraction
     val revealWidthDp = with(density) { (-dragOffsetPx).toDp() }
 
-    val isPastThreshold = anim.swipeFraction >= SwipeHapticsConfig.thresholdFraction && anim.itemAlpha > 0.05f
+    val isPastThreshold = anim.swipeFraction >= SWIPE_DELETE_THRESHOLD_FRACTION && anim.itemAlpha > 0.05f
     val upscaleCrispnessFactor = 2.0f
     val renderedIconSize = 20.dp * upscaleCrispnessFactor
     val targetGpuScale = (if (isPastThreshold) 2.0f else 1.25f) / upscaleCrispnessFactor

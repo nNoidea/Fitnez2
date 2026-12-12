@@ -45,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,7 +59,6 @@ import com.nnoidea.fitnez2.ui.components.tutorial.GraphTutorialButton
 import com.nnoidea.fitnez2.ui.screens.timeline.HomeBottomSheet
 import com.nnoidea.fitnez2.ui.screens.timeline.HomeBottomSheetState
 import com.nnoidea.fitnez2.ui.screens.timeline.rememberHomeBottomSheetState
-import com.nnoidea.fitnez2.ui.theme.adaptiveGold
 import com.nnoidea.fitnez2.ui.theme.adaptiveGreen
 import com.nnoidea.fitnez2.ui.theme.adaptiveRed
 import kotlin.math.atan2
@@ -124,7 +122,7 @@ fun GraphScreen(
     bottomSheetState: HomeBottomSheetState = rememberHomeBottomSheetState()
 ) {
     val state = rememberGraphState(bottomSheetState = bottomSheetState)
-    val view = LocalView.current
+    val haptics = HapticEngine.current
 
     val allDays = remember(state.records, state.nightModeHour) { state.allDays }
     val displayBars = remember(allDays, state.selectedRange, state.compareMetric) {
@@ -171,7 +169,7 @@ fun GraphScreen(
                         RangeSelectorRow(
                             selectedRange = state.selectedRange,
                             onSelectRange = { range ->
-                                HapticEngine.performClockTick(view)
+                                haptics.tick()
                                 state.selectRange(range)
                             }
                         )
@@ -182,7 +180,7 @@ fun GraphScreen(
                                 modifier = Modifier.weight(1f),
                                 metricLabel = state.compareMetric.label(),
                                 onClick = {
-                                    HapticEngine.performKeyboardTap(view)
+                                    haptics.tap()
                                     state.showMetricDialog = true
                                 }
                             )
@@ -426,10 +424,11 @@ private fun ChartSectionCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(260.dp),
+            .height(260.dp)
+            .testTag("graph_chart_card"),
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
         )
     ) {
         Box(
@@ -447,8 +446,7 @@ private fun ChartSectionCard(
                     primaryColor = MaterialTheme.colorScheme.primary,
                     gridColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f),
                     textColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    barTonalColor = MaterialTheme.colorScheme.secondaryContainer,
-                    prColor = adaptiveGold(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    barTonalColor = MaterialTheme.colorScheme.secondaryContainer
                 )
             }
         }

@@ -102,8 +102,6 @@ object PtStrings : EnStrings(
         "milhão de registros gerados.\n\nEste processo pode levar um minuto."
     override val devWipeAndGenerate = "Limpar e Gerar"
     override val devGeneratingData = "Gerando Dados..."
-    override val devHapticsTest = "Teste de Vibração"
-    override val devMoveSlider = "Mova o controle deslizante para sentir vibrações diferentes"
 
     // Validation Errors
     override val errorSetsPositive = "As séries devem ser maiores que 0"

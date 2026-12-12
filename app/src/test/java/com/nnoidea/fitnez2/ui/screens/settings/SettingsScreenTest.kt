@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +20,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.core.TutorialId
 import com.nnoidea.fitnez2.core.localization.EnglishStrings
 import com.nnoidea.fitnez2.core.localization.LocalizationManager
 import com.nnoidea.fitnez2.data.AppDatabase
@@ -90,8 +90,7 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun testSettingsPageScaffold_andSettingsGroupDsl_rendersAllItems() {
-        var switchChecked by mutableStateOf(false)
+    fun testSettingsPageScaffold_rendersGroupAndAction() {
         var actionClicked = false
 
         composeTestRule.setContent {
@@ -107,17 +106,6 @@ class SettingsScreenTest {
                             icon = Icons.Default.Palette,
                             onClick = { actionClicked = true }
                         )
-                        switchItem(
-                            label = "Dark Mode Override",
-                            checked = switchChecked,
-                            onCheckedChange = { switchChecked = it }
-                        )
-                    }
-
-                    SettingsGroup(title = "Custom Section") {
-                        custom {
-                            Text("Custom Slider Content")
-                        }
                     }
                 }
             }
@@ -127,15 +115,8 @@ class SettingsScreenTest {
         composeTestRule.onNodeWithText("General").assertIsDisplayed()
         composeTestRule.onNodeWithText("Color Palette").assertIsDisplayed()
         composeTestRule.onNodeWithText("View theme colors").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Dark Mode Override").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Custom Section").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Custom Slider Content").assertIsDisplayed()
-
         composeTestRule.onNodeWithText("Color Palette").performClick()
         assertTrue(actionClicked)
-
-        composeTestRule.onNodeWithText("Dark Mode Override").performClick()
-        assertTrue(switchChecked)
     }
 
     @Test
@@ -261,7 +242,11 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun testSettingsScreen_rendersInExpectedGroupsAndOrder() {
+    fun testSettingsScreen_rendersGroupsAndResetsAllHiddenTutorials() {
+        runBlocking {
+            settingsService.dismissTutorial(TutorialId.TIMELINE.tag)
+            settingsService.dismissTutorial(TutorialId.GRAPH.tag)
+        }
         composeTestRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
@@ -289,8 +274,15 @@ class SettingsScreenTest {
         composeTestRule.onNodeWithText("Import Data").performScrollTo().assertIsDisplayed()
 
         // Group 4: Reset tutorials visible, Developer Options hidden by default
-        composeTestRule.onNodeWithText(EnglishStrings.labelResetTutorials).performScrollTo().assertIsDisplayed()
+        val reset = composeTestRule.onNodeWithText(EnglishStrings.labelResetTutorials)
+        reset.performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText(EnglishStrings.labelDeveloperOptions).assertDoesNotExist()
+
+        reset.performClick()
+        composeTestRule.onNodeWithText(EnglishStrings.labelTutorialsReset).assertIsDisplayed()
+        composeTestRule.waitUntil(3_000) {
+            runBlocking { settingsService.dismissedTutorialsFlow.first().isEmpty() }
+        }
     }
 
     @Test

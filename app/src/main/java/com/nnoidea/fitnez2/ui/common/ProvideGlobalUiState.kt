@@ -89,7 +89,7 @@ fun ProvideGlobalUiState(
     ProvideAppServices(container = container) {
         val tutorialState = remember(state) {
             TutorialState(
-                dismissedVersion = state::dismissedTutorialVersion,
+                isHidden = { it.tag in state.dismissedTutorials },
                 onDismiss = state::dismissTutorial
             )
         }

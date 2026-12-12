@@ -102,8 +102,6 @@ object ArStrings : EnStrings(
         "سجل تم إنشاؤه.\n\nقد تستغرق هذه العملية دقيقة."
     override val devWipeAndGenerate = "مسح وإنشاء"
     override val devGeneratingData = "جاري إنشاء البيانات..."
-    override val devHapticsTest = "اختبار اللمس"
-    override val devMoveSlider = "حرك شريط التمرير للشعور بالاهتزازات المختلفة"
 
     // Validation Errors
     override val errorSetsPositive = "يجب أن تكون المجموعات أكبر من 0"

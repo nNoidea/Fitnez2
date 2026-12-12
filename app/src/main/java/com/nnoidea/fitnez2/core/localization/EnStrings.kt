@@ -141,8 +141,6 @@ sealed class EnStrings(
         "Changes are directly applied after every database change, don't worry."
     open fun labelAutoBackupFolder(folderName: String): String = "Current location: $folderName"
     open fun labelAutoBackupLastSaved(time: String): String = "Last saved: $time"
-    open val devHapticsTest: String = "Haptics Test"
-    open val devMoveSlider: String = "Move slider to feel different vibrations"
 
     // Validation Errors
     open val errorSetsPositive: String = "Sets must be greater than 0"

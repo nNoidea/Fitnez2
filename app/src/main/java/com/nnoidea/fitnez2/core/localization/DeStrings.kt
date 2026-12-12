@@ -102,8 +102,6 @@ object DeStrings : EnStrings(
         "generierte Datensätze ersetzt.\n\nDieser Vorgang kann eine Minute dauern."
     override val devWipeAndGenerate = "Löschen & Generieren"
     override val devGeneratingData = "Daten werden generiert..."
-    override val devHapticsTest = "Haptik-Test"
-    override val devMoveSlider = "Schieberegler bewegen, um verschiedene Vibrationen zu spüren"
 
     // Validation Errors
     override val errorSetsPositive = "Sätze müssen größer als 0 sein"

@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -269,9 +271,7 @@ class ScrollToTopUiTest {
         composeRule.waitForIdle()
         assertTrue(recordListState.listState.firstVisibleItemIndex >= 20)
 
-        composeRule.runOnUiThread {
-            uiScope.launch { recordListState.scrollToTop(null) }
-        }
+        composeRule.onNodeWithTag("scroll_to_top_button").performClick()
         composeRule.waitUntil(3_000) {
             recordListState.listState.firstVisibleItemIndex == 0 &&
                 recordListState.listState.firstVisibleItemScrollOffset == 0

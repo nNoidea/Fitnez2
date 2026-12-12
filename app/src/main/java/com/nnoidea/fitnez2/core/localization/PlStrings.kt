@@ -100,8 +100,6 @@ object PlStrings : EnStrings(
         "wygenerowanych rekordów.\n\nTen proces może potrwać minutę."
     override val devWipeAndGenerate = "Wyczyść i wygeneruj"
     override val devGeneratingData = "Generowanie danych..."
-    override val devHapticsTest = "Test haptyki"
-    override val devMoveSlider = "Przesuń suwak, aby poczuć różne wibracje"
     override val errorSetsPositive = "Serie muszą być większe niż 0"
     override val errorRepsPositive = "Powtórzenia muszą być większe niż 0"
     override val errorWeightInvalid = "Nieprawidłowa wartość ciężaru"

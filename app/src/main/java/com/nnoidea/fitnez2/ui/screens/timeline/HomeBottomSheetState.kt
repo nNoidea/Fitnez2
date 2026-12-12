@@ -9,17 +9,18 @@ import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.data.entities.Exercise
 import com.nnoidea.fitnez2.data.entities.Workout
 import com.nnoidea.fitnez2.data.models.WorkoutRecordWithExercise
-import com.nnoidea.fitnez2.ui.common.UiSignal
-import com.nnoidea.fitnez2.ui.components.bottomsheet.PredictiveBottomSheetState
 import com.nnoidea.fitnez2.service.ExerciseService
 import com.nnoidea.fitnez2.service.RecordService
 import com.nnoidea.fitnez2.service.SettingsService
 import com.nnoidea.fitnez2.service.WorkoutService
+import com.nnoidea.fitnez2.ui.common.UiSignal
+import com.nnoidea.fitnez2.ui.components.bottomsheet.PredictiveBottomSheetState
+import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.time.LocalDate
 
 /**
  * BottomSheet state for the Home screen: persists records to the database
@@ -34,10 +35,9 @@ class HomeBottomSheetState(
     settingsService: SettingsService,
     keyboardController: androidx.compose.ui.platform.SoftwareKeyboardController?,
     focusManager: androidx.compose.ui.focus.FocusManager,
-    context: android.content.Context,
     maxOffset: Float,
     minOffset: Float,
-    onHapticFeedback: (Int) -> Unit,
+    haptics: HapticEngine,
     private val onEmitSignal: suspend (UiSignal) -> Unit = {},
     private val onShowMessage: (String) -> Unit = {},
     private val getRolloverHour: () -> Int = { 0 }
@@ -47,10 +47,9 @@ class HomeBottomSheetState(
     settingsService = settingsService,
     keyboardController = keyboardController,
     focusManager = focusManager,
-    context = context,
     maxOffset = maxOffset,
     minOffset = minOffset,
-    onHapticFeedback = onHapticFeedback
+    haptics = haptics
 ) {
 
     var workouts by mutableStateOf<List<Workout>>(emptyList())
@@ -188,7 +187,7 @@ class HomeBottomSheetState(
         val inputs = validateAndDismissInput() ?: return
         val timestamps = resolveInsertTimestamps(1)
         if (timestamps == null) {
-            onHapticFeedback(android.view.HapticFeedbackConstants.REJECT)
+            haptics.reject()
             onShowMessage(globalLocalization.errorDailyRecordLimitReached)
             return
         }
@@ -202,7 +201,7 @@ class HomeBottomSheetState(
         )
         onEmitSignal(UiSignal.RecordInserted(newRecord.id))
         onEmitSignal(UiSignal.ScrollToRecord(newRecord.id))
-        onHapticFeedback(android.view.HapticFeedbackConstants.GESTURE_START)
+        haptics.confirm()
     }
 
     private suspend fun logSelectedWorkout(workout: Workout) {
@@ -210,14 +209,14 @@ class HomeBottomSheetState(
         selectedWorkoutRecords = freshRecords
         if (freshRecords.isEmpty()) {
             selectorPromptTrigger++
-            onHapticFeedback(android.view.HapticFeedbackConstants.REJECT)
+            haptics.reject()
             onShowMessage(globalLocalization.errorWorkoutEmpty)
             return
         }
         dismissInput()
         val timestamps = resolveInsertTimestamps(freshRecords.size)
         if (timestamps == null) {
-            onHapticFeedback(android.view.HapticFeedbackConstants.REJECT)
+            haptics.reject()
             onShowMessage(globalLocalization.errorDailyRecordLimitReached)
             return
         }
@@ -237,6 +236,6 @@ class HomeBottomSheetState(
             onEmitSignal(UiSignal.RecordInserted(lastInsertedId))
         }
         onEmitSignal(UiSignal.ScrollToRecord(lastInsertedId))
-        onHapticFeedback(android.view.HapticFeedbackConstants.GESTURE_START)
+        haptics.confirm()
     }
 }

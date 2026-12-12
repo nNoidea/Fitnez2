@@ -29,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -45,7 +44,7 @@ import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
 
 @Stable
 class TutorialState(
-    val dismissedVersion: (TutorialId) -> Int?,
+    val isHidden: (TutorialId) -> Boolean,
     val onDismiss: (TutorialId) -> Unit
 )
 
@@ -54,7 +53,7 @@ val LocalTutorialState = staticCompositionLocalOf<TutorialState?> { null }
 /**
  * Reusable Material 3 Expressive `?` badge button paired with a contextual [PredictiveContentDialog].
  * Tapping "OK" closes the dialog while keeping the `?` badge available to revisit; tapping "Hide"
- * hides [tutorialId] until a step changes or the user resets tutorials in Settings.
+ * hides [tutorialId] until the next tutorial update or the user resets tutorials in Settings.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -66,7 +65,7 @@ fun TutorialHelpButton(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val tutorialState = LocalTutorialState.current ?: return
-    val isVisible = (tutorialState.dismissedVersion(tutorialId) ?: -1) < tutorialId.version
+    val isVisible = !tutorialState.isHidden(tutorialId)
     var showDialog by remember { mutableStateOf(false) }
 
     AnimatedVisibility(
@@ -114,7 +113,7 @@ private fun ExpressiveHelpBadgeButton(
     tutorialId: TutorialId,
     onClick: () -> Unit
 ) {
-    val context = LocalContext.current
+    val haptics = HapticEngine.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -167,7 +166,7 @@ private fun ExpressiveHelpBadgeButton(
                 indication = ripple(bounded = false, radius = 24.dp),
                 role = Role.Button
             ) {
-                HapticEngine.performClick(context)
+                haptics.tap()
                 onClick()
             },
         contentAlignment = Alignment.Center
@@ -204,7 +203,7 @@ internal fun TutorialHelpButtonPreview() {
     Fitnez2Theme {
         CompositionLocalProvider(
             LocalTutorialState provides TutorialState(
-                dismissedVersion = { null },
+                isHidden = { false },
                 onDismiss = {}
             )
         ) {

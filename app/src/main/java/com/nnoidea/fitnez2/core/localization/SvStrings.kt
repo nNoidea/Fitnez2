@@ -102,8 +102,6 @@ object SvStrings : EnStrings(
         "miljon genererade poster.\n\nDenna process kan ta en minut."
     override val devWipeAndGenerate = "Rensa & Generera"
     override val devGeneratingData = "Genererar data..."
-    override val devHapticsTest = "Haptiktest"
-    override val devMoveSlider = "Flytta skjutreglaget för att känna olika vibrationer"
 
     // Validation Errors
     override val errorSetsPositive = "Set måste vara större än 0"

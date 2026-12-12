@@ -31,7 +31,6 @@ fun SettingsItem(
     shape: Shape = RoundedCornerShape(16.dp),
     containerColor: Color = Color.Transparent,
     showChevron: Boolean = false,
-    trailingContent: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
     Box(
@@ -94,10 +93,7 @@ fun SettingsItem(
                     )
                 }
             }
-            if (trailingContent != null) {
-                Spacer(modifier = Modifier.width(8.dp))
-                trailingContent()
-            } else if (showChevron) {
+            if (showChevron) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,

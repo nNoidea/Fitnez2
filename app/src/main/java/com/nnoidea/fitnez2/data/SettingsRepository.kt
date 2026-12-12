@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.nnoidea.fitnez2.core.TutorialStep
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -162,14 +163,19 @@ class SettingsRepository(private val context: Context) {
     }
 
     private val DISMISSED_TUTORIALS_KEY = stringSetPreferencesKey("dismissed_tutorials")
+    private val TUTORIAL_VERSION_KEY = intPreferencesKey("tutorial_version")
+    private val latestTutorialVersion = TutorialStep.entries.maxOf { it.version }
 
-    val dismissedTutorialsFlow: Flow<Set<String>> = context.dataStore.data
-        .map { preferences -> preferences[DISMISSED_TUTORIALS_KEY] ?: emptySet() }
+    // All hides expire together. The first Hide after an update replaces the old set.
+    private fun Preferences.hiddenTutorials(): Set<String> =
+        if (this[TUTORIAL_VERSION_KEY] == latestTutorialVersion) this[DISMISSED_TUTORIALS_KEY].orEmpty() else emptySet()
+
+    val dismissedTutorialsFlow: Flow<Set<String>> = context.dataStore.data.map { it.hiddenTutorials() }
 
     suspend fun dismissTutorial(id: String) {
         context.dataStore.edit { preferences ->
-            val current = preferences[DISMISSED_TUTORIALS_KEY] ?: emptySet()
-            preferences[DISMISSED_TUTORIALS_KEY] = current + id
+            preferences[DISMISSED_TUTORIALS_KEY] = preferences.hiddenTutorials() + id
+            preferences[TUTORIAL_VERSION_KEY] = latestTutorialVersion
         }
     }
 

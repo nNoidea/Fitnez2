@@ -1,12 +1,23 @@
 package com.nnoidea.fitnez2.ui
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -27,14 +38,20 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.BuildConfig
 import com.nnoidea.fitnez2.core.TutorialId
+import com.nnoidea.fitnez2.core.TutorialStep
 import com.nnoidea.fitnez2.core.localization.EnglishStrings
 import com.nnoidea.fitnez2.data.AppDatabase
+import com.nnoidea.fitnez2.data.dataStore
 import com.nnoidea.fitnez2.service.AppContainer
 import com.nnoidea.fitnez2.service.ExerciseService
 import com.nnoidea.fitnez2.service.RecordService
@@ -43,8 +60,10 @@ import com.nnoidea.fitnez2.ui.common.GlobalUiState
 import com.nnoidea.fitnez2.ui.common.ProvideGlobalUiState
 import com.nnoidea.fitnez2.ui.common.UiSignal
 import com.nnoidea.fitnez2.ui.common.rememberGlobalUiState
+import com.nnoidea.fitnez2.ui.components.SwipeToDeleteContainer
 import com.nnoidea.fitnez2.ui.components.navigation.PredictiveSidePanel
 import com.nnoidea.fitnez2.ui.components.navigation.rememberPredictiveDrawerState
+import com.nnoidea.fitnez2.ui.components.recordlist.RecordCardCollapsed
 import com.nnoidea.fitnez2.ui.components.tutorial.TimelineTutorialButton
 import com.nnoidea.fitnez2.ui.components.tutorial.WorkoutTutorialButton
 import com.nnoidea.fitnez2.ui.navigation.AppPage
@@ -321,6 +340,11 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
 
         // Drawer must still be closed after swiping right from center
         org.junit.Assert.assertTrue("Drawer must remain closed after swiping right from center on MonthlyScreen", drawerState.isClosed)
+
+        composeRule.onRoot().performTouchInput { swipeLeft(startX = right - 100f, endX = 100f) }
+        val today = composeRule.onNodeWithContentDescription(EnglishStrings.labelGoToCurrentMonth)
+        today.performClick()
+        today.assertDoesNotExist()
     }
 
     @Test
@@ -1070,11 +1094,99 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
 
 class WorkoutInteractionUiTest : WorkoutTrackerUiFixture() {
     @Test
-    fun updatedTutorial_reopensOnlyChangedHelpAndHighlightsNewSteps() {
-        runBlocking {
-            settingsService.dismissTutorial("timeline")
-            settingsService.dismissTutorial("workout")
+    fun collapsedRecord_clickProvidesOneTap() {
+        val feedback = RecordingHaptics()
+        var clicks = 0
+        composeRule.setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                RecordCardCollapsed(true, RoundedCornerShape(4.dp), Modifier.testTag("collapsed")) { clicks++ }
+            }
         }
+        composeRule.onNodeWithTag("collapsed").performClick()
+        assertEquals(1, clicks)
+        assertEquals(listOf(HapticFeedbackType.VirtualKey), feedback.events)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun chartScrub_ticksOnlyWhenEnteringAnotherBar() {
+        val feedback = RecordingHaptics()
+        val bars = List(2) { i ->
+            SessionPoint(date = i.toLong(), maxWeight = 50.0, totalSets = 1, totalReps = 5,
+                leftValue = 50.0, rightValue = 50.0, isLatest = i == 1)
+        }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                BatteryStyleChart(bars, "kg", Color.Red, Color.Transparent, Color.Black, Color.Red)
+            }
+        }
+        val chart = composeRule.onRoot()
+        chart.performTouchInput { down(Offset(width * 0.25f, centerY)) }
+        composeRule.mainClock.advanceTimeBy(600)
+        // Scrubbing updates the selected bar when the chart draws.
+        chart.captureToImage()
+        chart.performTouchInput { moveBy(Offset(width * 0.05f, 0f)) }
+        chart.captureToImage()
+        assertEquals(listOf(HapticFeedbackType.SegmentTick), feedback.events)
+        chart.performTouchInput { moveBy(Offset(width * 0.45f, 0f)) }
+        chart.captureToImage()
+        chart.performTouchInput { up() }
+        assertEquals(List(2) { HapticFeedbackType.SegmentTick }, feedback.events)
+    }
+
+    @Test
+    fun swipeHaptics_popOncePerCrossingAndDeleteOnlyOnRelease() {
+        val feedback = RecordingHaptics()
+        var deletions = 0
+        composeRule.setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                SwipeToDeleteContainer(
+                    onDelete = { deletions++ },
+                    modifier = Modifier.size(240.dp, 80.dp).testTag("swipe")
+                ) { Box(Modifier.size(240.dp, 80.dp)) }
+            }
+        }
+        val card = composeRule.onNodeWithTag("swipe")
+        card.performTouchInput {
+            down(centerRight)
+            moveBy(Offset(-width * 0.15f, 0f))
+            moveBy(Offset(-width * 0.05f, 0f), delayMillis = 4)
+            moveBy(Offset(-width * 0.25f, 0f))
+            moveBy(Offset(-width * 0.05f, 0f))
+            moveBy(Offset(width * 0.3f, 0f))
+            moveBy(Offset(-width * 0.25f, 0f))
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, deletions)
+        assertEquals(
+            listOf(
+                HapticFeedbackType.SegmentFrequentTick,
+                HapticFeedbackType.GestureThresholdActivate,
+                HapticFeedbackType.SegmentTick,
+                HapticFeedbackType.GestureThresholdActivate
+            ),
+            feedback.events
+        )
+        card.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertEquals(1, deletions)
+        assertEquals(4, feedback.events.size)
+    }
+
+    @Test
+    fun tutorialUpdate_restoresAllHelpAndKeepsReleaseBadgesAfterReset() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        runBlocking {
+            context.dataStore.edit {
+                it.clear()
+                it[stringSetPreferencesKey("dismissed_tutorials")] = setOf("timeline@500", "workout")
+            }
+        }
+        val timelineSteps = listOf(
+            TutorialStep.UNFOLD, TutorialStep.DELETE, TutorialStep.DRAG,
+            TutorialStep.DATE_HEADER, TutorialStep.MOVE_DAY, TutorialStep.TIMESTAMP
+        )
+        val expected = timelineSteps.count { it.version == BuildConfig.VERSION_CODE }
         lateinit var state: GlobalUiState
         composeRule.setContent {
             state = rememberGlobalUiState(settingsService)
@@ -1085,21 +1197,50 @@ class WorkoutInteractionUiTest : WorkoutTrackerUiFixture() {
                 }
             }
         }
-        composeRule.waitUntil(3000) { "workout" in state.dismissedTutorials }
-        composeRule.onNodeWithTag("tutorial_help_button_workout").assertDoesNotExist()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tutorial_help_button_workout").assertIsDisplayed()
         val help = composeRule.onNodeWithTag("tutorial_help_button_timeline")
         help.assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.onNodeWithTag("tutorial_hide_timeline").assertIsDisplayed()
-        composeRule.onAllNodesWithTag("tutorial_new", useUnmergedTree = true).assertCountEquals(4)
+        composeRule.onAllNodesWithTag("tutorial_new", useUnmergedTree = true).assertCountEquals(expected)
         composeRule.onNodeWithTag("tutorial_hide_timeline").performClick()
         help.assertDoesNotExist()
         composeRule.waitUntil(3000) {
-            runBlocking { TutorialId.TIMELINE.storageKey in settingsService.dismissedTutorialsFlow.first() }
+            runBlocking { settingsService.dismissedTutorialsFlow.first() == setOf(TutorialId.TIMELINE.tag) }
         }
         composeRule.runOnIdle { state.resetTutorials() }
         help.performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.onNodeWithTag("tutorial_hide_timeline").assertIsDisplayed()
-        composeRule.onAllNodesWithTag("tutorial_new", useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onAllNodesWithTag("tutorial_new", useUnmergedTree = true).assertCountEquals(expected)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun graphCard_matchesHeaderAndStaysDistinctFromPageAcrossThemes() {
+        val palettes = listOf(lightColorScheme(), darkColorScheme(), darkColorScheme(surfaceContainer = Color.Black))
+        val palette = mutableStateOf(palettes.first())
+        composeRule.setContent {
+            MaterialTheme(colorScheme = palette.value) {
+                ProvideGlobalUiState(container = container) {
+                    GraphScreen(onOpenDrawer = {})
+                }
+            }
+        }
+        composeRule.waitUntil(3000) {
+            composeRule.onAllNodesWithTag("graph_chart_card").fetchSemanticsNodes().isNotEmpty()
+        }
+        for (colors in palettes) {
+            composeRule.runOnIdle { palette.value = colors }
+            val header = composeRule.onNodeWithTag("tutorial_help_button_graph").fetchSemanticsNode().boundsInRoot
+            val chart = composeRule.onNodeWithTag("graph_chart_card").fetchSemanticsNode().boundsInRoot
+            val pixels = composeRule.onRoot().captureToImage().toPixelMap()
+            val x = pixels.width / 2
+            // Sample the top padding, clear of the chart labels and rounded corners.
+            val y = (chart.top + 6 * composeRule.density.density).toInt()
+            val headerColor = pixels[x, header.center.y.toInt()]
+            assertEquals(colors.surfaceContainer, headerColor)
+            assertEquals("Chart should match the header", headerColor, pixels[x, y])
+            assertEquals(colors.surfaceContainerLow, pixels[chart.left.toInt() / 2, y])
+        }
     }
 
     @Test
@@ -1129,6 +1270,7 @@ class WorkoutInteractionUiTest : WorkoutTrackerUiFixture() {
     @Test
     @Config(qualifiers = "w411dp-h915dp")
     fun timelineDrag_transfersGroupTitleBeforeRelease() {
+        val feedback = RecordingHaptics()
         runBlocking {
             val record = requireNotNull(recordService.getLatestRecord()).record
             recordService.createRecord(record.exerciseId, 2, 8, 80.0, record.date)
@@ -1137,7 +1279,9 @@ class WorkoutInteractionUiTest : WorkoutTrackerUiFixture() {
             val state = rememberGlobalUiState(settingsService)
             Fitnez2Theme {
                 ProvideGlobalUiState(container = container, state = state) {
-                    TimelineScreen(onOpenDrawer = {})
+                    CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                        TimelineScreen(onOpenDrawer = {})
+                    }
                 }
             }
         }
@@ -1158,6 +1302,11 @@ class WorkoutInteractionUiTest : WorkoutTrackerUiFixture() {
             cards.fetchSemanticsNodes().minBy { it.boundsInRoot.top }.id)
         assertEquals("Title must follow the new head during drag", draggedId, title.fetchSemanticsNode().id)
         composeRule.onRoot().performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(HapticFeedbackType.LongPress, HapticFeedbackType.SegmentTick, HapticFeedbackType.GestureEnd),
+            feedback.events
+        )
     }
 
     @Test

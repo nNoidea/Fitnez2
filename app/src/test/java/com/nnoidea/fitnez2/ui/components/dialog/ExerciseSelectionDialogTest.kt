@@ -1,6 +1,9 @@
 package com.nnoidea.fitnez2.ui.components.dialog
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -8,7 +11,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -20,8 +22,10 @@ import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.data.AppDatabase
 import com.nnoidea.fitnez2.data.entities.Exercise
 import com.nnoidea.fitnez2.service.ExerciseService
+import com.nnoidea.fitnez2.ui.RecordingHaptics
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -116,7 +120,7 @@ class ExerciseSelectionDialogTest {
         val containerWidth = containerBounds.right - containerBounds.left
         val lineWidth = lineBounds.right - lineBounds.left
         val expectedWidth = containerWidth * 0.5f
-        org.junit.Assert.assertEquals(expectedWidth.value, lineWidth.value, 1.0f)
+        assertEquals(expectedWidth.value, lineWidth.value, 1.0f)
 
         // 'Chest Press' also starts with C, so no extra divider for C
         composeTestRule.onAllNodesWithTag("exercise_letter_divider_C", useUnmergedTree = true).assertCountEquals(1)
@@ -127,43 +131,52 @@ class ExerciseSelectionDialogTest {
         val exercises = listOf(Exercise(id = "1", name = "Bench Press"))
         var selected: Exercise? = null
 
+        val feedback = RecordingHaptics()
         composeTestRule.setContent {
-            Fitnez2Theme {
-                ExerciseSelectionDialog(
-                    show = true,
-                    exercises = exercises,
-                    selectedExerciseId = null,
-                    exerciseService = exerciseService,
-                    onDismissRequest = {},
-                    onExerciseSelected = { selected = it }
-                )
+            CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                Fitnez2Theme {
+                    ExerciseSelectionDialog(
+                        show = true,
+                        exercises = exercises,
+                        selectedExerciseId = null,
+                        exerciseService = exerciseService,
+                        onDismissRequest = {},
+                        onExerciseSelected = { selected = it }
+                    )
+                }
             }
         }
 
         // Tap the exercise item
         composeTestRule.onNodeWithText("Bench Press").performClick()
-        org.junit.Assert.assertEquals("1", selected?.id)
+        assertEquals("1", selected?.id)
+        assertEquals(listOf(HapticFeedbackType.VirtualKey), feedback.events)
     }
 
     @Test
     fun testExerciseListRow_holdOpensEditDialog() {
         val exercises = listOf(Exercise(id = "1", name = "Bench Press"))
 
+        val feedback = RecordingHaptics()
         composeTestRule.setContent {
-            Fitnez2Theme {
-                ExerciseSelectionDialog(
-                    show = true,
-                    exercises = exercises,
-                    selectedExerciseId = null,
-                    exerciseService = exerciseService,
-                    onDismissRequest = {},
-                    onExerciseSelected = {}
-                )
+            CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                Fitnez2Theme {
+                    ExerciseSelectionDialog(
+                        show = true,
+                        exercises = exercises,
+                        selectedExerciseId = null,
+                        exerciseService = exerciseService,
+                        onDismissRequest = {},
+                        onExerciseSelected = {}
+                    )
+                }
             }
         }
 
         // Long press (hold) on the exercise item
         composeTestRule.onNodeWithText("Bench Press").performTouchInput { longClick() }
+
+        assertEquals(listOf(HapticFeedbackType.LongPress), feedback.events)
 
         // Edit dialog appears
         composeTestRule.onNodeWithText(globalLocalization.labelEditExercise).assertIsDisplayed()

@@ -76,8 +76,6 @@ class GlobalUiState(
     var developerOptionsEnabled by mutableStateOf(false)
     private var versionTapCount = 0
 
-    fun dismissedTutorialVersion(id: TutorialId): Int? = id.dismissedVersion(dismissedTutorials)
-
     fun resetVersionTapCount() {
         versionTapCount = 0
     }
@@ -119,9 +117,9 @@ class GlobalUiState(
     }
 
     fun dismissTutorial(id: TutorialId) {
-        dismissedTutorials = dismissedTutorials + id.storageKey
+        dismissedTutorials = dismissedTutorials + id.tag
         scope.launch {
-            settingsService.dismissTutorial(id.storageKey)
+            settingsService.dismissTutorial(id.tag)
         }
     }
 

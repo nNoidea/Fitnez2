@@ -102,8 +102,6 @@ object DaStrings : EnStrings(
         "genererede optegnelser.\n\nDenne proces kan tage et minut."
     override val devWipeAndGenerate = "Ryd & Generer"
     override val devGeneratingData = "Genererer data..."
-    override val devHapticsTest = "Haptisk test"
-    override val devMoveSlider = "Flyt skyderen for at mærke forskellige vibrationer"
 
     // Validation Errors
     override val errorSetsPositive = "Sæt skal være større end 0"

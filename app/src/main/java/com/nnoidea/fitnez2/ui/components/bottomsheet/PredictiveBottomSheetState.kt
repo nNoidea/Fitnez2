@@ -44,10 +44,9 @@ abstract class PredictiveBottomSheetState(
     protected val settingsService: SettingsService,
     protected val keyboardController: SoftwareKeyboardController?,
     protected val focusManager: FocusManager,
-    protected val context: android.content.Context,
     val maxOffset: Float,
     val minOffset: Float,
-    protected val onHapticFeedback: (Int) -> Unit
+    protected val haptics: HapticEngine
 ) {
 
     // ── Form Fields ──────────────────────────────────────────────────────
@@ -183,7 +182,7 @@ abstract class PredictiveBottomSheetState(
 
     protected fun promptExerciseSelection(onShowMessage: (String) -> Unit) {
         selectorPromptTrigger++
-        onHapticFeedback(android.view.HapticFeedbackConstants.REJECT)
+        haptics.reject()
         val message = if (exercises.isEmpty()) {
             globalLocalization.labelNoExercises
         } else {
@@ -270,7 +269,7 @@ abstract class PredictiveBottomSheetState(
         val willCollapse = velocity > 1000f || (velocity >= 0 && offsetY.value > (maxOffset + minOffset) / 2f)
         val targetOffset = if (willCollapse) maxOffset else minOffset
         if (kotlin.math.abs(offsetY.value - targetOffset) > 1f) {
-            HapticEngine.performClick(context, 0.5f)
+            haptics.gestureEnd()
         }
         offsetY.animateTo(
             targetValue = targetOffset,

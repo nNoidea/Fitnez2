@@ -102,8 +102,6 @@ object HiStrings : EnStrings(
         "से बदल देगा।\n\nइस प्रक्रिया में एक मिनट लग सकता है।"
     override val devWipeAndGenerate = "मिटाएं और उत्पन्न करें"
     override val devGeneratingData = "डेटा उत्पन्न किया जा रहा है..."
-    override val devHapticsTest = "हैप्टिक्स टेस्ट"
-    override val devMoveSlider = "विभिन्न कंपनों को महसूस करने के लिए स्लाइडर को हिलाएं"
 
     // Validation Errors
     override val errorSetsPositive = "सेट 0 से अधिक होने चाहिए"

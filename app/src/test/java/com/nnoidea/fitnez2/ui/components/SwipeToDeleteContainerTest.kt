@@ -6,11 +6,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -21,19 +26,18 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
-import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.data.models.RecordWithExercise
+import com.nnoidea.fitnez2.ui.RecordingHaptics
 import com.nnoidea.fitnez2.ui.components.navigation.PredictiveDrawerState
 import com.nnoidea.fitnez2.ui.components.navigation.PredictiveNavigationDrawer
 import com.nnoidea.fitnez2.ui.components.navigation.rememberPredictiveDrawerState
 import com.nnoidea.fitnez2.ui.components.recordlist.RecordCard
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -189,7 +193,7 @@ class SwipeToDeleteContainerTest {
             swipeLeft()
         }
         composeTestRule.waitForIdle()
-        org.junit.Assert.assertEquals(1, deleteCount)
+        assertEquals(1, deleteCount)
         assertFalse(isItemPresent)
 
         // 2. Undo
@@ -204,7 +208,7 @@ class SwipeToDeleteContainerTest {
         composeTestRule.waitForIdle()
 
         // Verify it was deleted a second time!
-        org.junit.Assert.assertEquals(2, deleteCount)
+        assertEquals(2, deleteCount)
         assertFalse(isItemPresent)
     }
 
@@ -242,82 +246,6 @@ class SwipeToDeleteContainerTest {
     }
 
     @Test
-    fun testSwipeHapticsConfig_allPopModesExecuteSafely() {
-        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        val dummyView = android.view.View(context)
-
-        for (mode in PopHapticMode.entries) {
-            SwipeHapticsConfig.popMode = mode
-            // Ensure calling performPop doesn't crash in any mode
-            SwipeHapticsConfig.performPop(context, dummyView)
-            SwipeHapticsConfig.performPop(context, null)
-        }
-
-        // Reset to default
-        SwipeHapticsConfig.popMode = PopHapticMode.SPRING_SNAP
-    }
-
-    @Test
-    fun testSwipeHapticsConfig_allSliderTickModesExecuteSafely() {
-        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        val dummyView = android.view.View(context)
-
-        for (mode in SliderTickMode.entries) {
-            SwipeHapticsConfig.sliderTickMode = mode
-            // Ensure calling performSliderTick doesn't crash in any mode
-            SwipeHapticsConfig.performSliderTick(context, dummyView)
-            SwipeHapticsConfig.performSliderTick(context, null)
-        }
-
-        // Reset to default
-        SwipeHapticsConfig.sliderTickMode = SliderTickMode.PRIMITIVE_LOW_TICK
-    }
-
-    @Test
-    fun testSwipeHapticsConfig_configurableValues() {
-        SwipeHapticsConfig.thresholdFraction = 0.40f
-        org.junit.Assert.assertEquals(0.40f, SwipeHapticsConfig.thresholdFraction, 0.001f)
-
-        SwipeHapticsConfig.tickIntervalDp = 4.dp
-        org.junit.Assert.assertEquals(4.dp, SwipeHapticsConfig.tickIntervalDp)
-
-        SwipeHapticsConfig.popScale = 0.85f
-        org.junit.Assert.assertEquals(0.85f, SwipeHapticsConfig.popScale, 0.001f)
-
-        SwipeHapticsConfig.swipeTickScale = 0.35f
-        org.junit.Assert.assertEquals(0.35f, SwipeHapticsConfig.swipeTickScale, 0.001f)
-
-        SwipeHapticsConfig.popVibrationDurationMs = 65L
-        org.junit.Assert.assertEquals(65L, SwipeHapticsConfig.popVibrationDurationMs)
-
-        SwipeHapticsConfig.popVibrationAmplitude = 200
-        org.junit.Assert.assertEquals(200, SwipeHapticsConfig.popVibrationAmplitude)
-
-        // Reset to defaults
-        SwipeHapticsConfig.resetToDefaults()
-        org.junit.Assert.assertEquals(0.35f, SwipeHapticsConfig.thresholdFraction, 0.001f)
-        org.junit.Assert.assertEquals(2.dp, SwipeHapticsConfig.tickIntervalDp)
-        org.junit.Assert.assertEquals(1.0f, SwipeHapticsConfig.popScale, 0.001f)
-        org.junit.Assert.assertEquals(0.20f, SwipeHapticsConfig.swipeTickScale, 0.001f)
-        org.junit.Assert.assertEquals(50L, SwipeHapticsConfig.popVibrationDurationMs)
-        org.junit.Assert.assertEquals(255, SwipeHapticsConfig.popVibrationAmplitude)
-    }
-
-    @Test
-    fun testSwipeHapticsConfig_clockBackExecutesSafely() {
-        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        val dummyView = android.view.View(context)
-
-        SwipeHapticsConfig.clockBackHapticsEnabled = true
-        SwipeHapticsConfig.performClockBack(context)
-        SwipeHapticsConfig.performClockBack(context)
-
-        SwipeHapticsConfig.clockBackHapticsEnabled = false
-        SwipeHapticsConfig.performClockBack(context)
-        SwipeHapticsConfig.clockBackHapticsEnabled = true
-    }
-
-    @Test
     fun testSwipeToDelete_defaultRoundedCornerShape() {
         composeTestRule.setContent {
             Fitnez2Theme {
@@ -343,19 +271,19 @@ class SwipeToDeleteContainerTest {
         // 1. Tall card (e.g. 84dp): uses full 28dp radius
         val tallSize = androidx.compose.ui.geometry.Size(width = 300f, height = 84f)
         val tallRadius = shape.topStart.toPx(tallSize, density)
-        org.junit.Assert.assertEquals(28f, tallRadius, 0.01f)
+        assertEquals(28f, tallRadius, 0.01f)
 
         // 2. Extra tall card (e.g. 120dp): capped at 28dp maxRadius
         val extraTallSize = androidx.compose.ui.geometry.Size(width = 300f, height = 120f)
         val extraTallRadius = shape.topStart.toPx(extraTallSize, density)
-        org.junit.Assert.assertEquals(28f, extraTallRadius, 0.01f)
+        assertEquals(28f, extraTallRadius, 0.01f)
 
         // 3. Compact card (e.g. 48dp): scales down to 16dp (1/3 of height)
         // With 16dp radius on 48dp height: 48 - (2 * 16) = 16dp straight vertical side.
         // It is strictly LESS than 24dp (half height), so sides are NEVER fully circled!
         val compactSize = androidx.compose.ui.geometry.Size(width = 300f, height = 48f)
         val compactRadius = shape.topStart.toPx(compactSize, density)
-        org.junit.Assert.assertEquals(16f, compactRadius, 0.01f)
+        assertEquals(16f, compactRadius, 0.01f)
         org.junit.Assert.assertTrue(
             "Radius must be strictly less than half height to avoid capsule pill",
             compactRadius < compactSize.height / 2f
@@ -364,12 +292,12 @@ class SwipeToDeleteContainerTest {
         // 4. Short card (e.g. 30dp): scales down to 10dp
         val shortSize = androidx.compose.ui.geometry.Size(width = 300f, height = 30f)
         val shortRadius = shape.topStart.toPx(shortSize, density)
-        org.junit.Assert.assertEquals(10f, shortRadius, 0.01f)
+        assertEquals(10f, shortRadius, 0.01f)
 
         // 5. Zero height: returns 0
         val zeroSize = androidx.compose.ui.geometry.Size(width = 300f, height = 0f)
         val zeroRadius = shape.topStart.toPx(zeroSize, density)
-        org.junit.Assert.assertEquals(0f, zeroRadius, 0.01f)
+        assertEquals(0f, zeroRadius, 0.01f)
     }
 
     @Test
@@ -411,7 +339,7 @@ class SwipeToDeleteContainerTest {
                 swipeLeft(startX = centerX, endX = centerX - 600f)
             }
             composeTestRule.waitForIdle()
-            org.junit.Assert.assertEquals(
+            assertEquals(
                 "Swiping left starting on input chip '$value' must trigger onDelete",
                 index + 1,
                 deleteCount
@@ -424,31 +352,34 @@ class SwipeToDeleteContainerTest {
         var deleted = false
         var updatedRecord: Record? = null
 
+        val feedback = RecordingHaptics()
         composeTestRule.setContent {
-            Fitnez2Theme {
-                SwipeToDeleteContainer(
-                    onDelete = { deleted = true },
-                    modifier = Modifier.testTag("swipe_container")
-                ) {
-                    RecordCard(
-                        recordItem = RecordWithExercise(
-                            record = Record(
-                                id = "r1",
-                                exerciseId = "e1",
-                                sets = 3,
-                                reps = 10,
-                                weight = 82.5,
-                                date = 1000L
+            CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                Fitnez2Theme {
+                    SwipeToDeleteContainer(
+                        onDelete = { deleted = true },
+                        modifier = Modifier.testTag("swipe_container")
+                    ) {
+                        RecordCard(
+                            recordItem = RecordWithExercise(
+                                record = Record(
+                                    id = "r1",
+                                    exerciseId = "e1",
+                                    sets = 3,
+                                    reps = 10,
+                                    weight = 82.5,
+                                    date = 1000L
+                                ),
+                                exerciseName = "Squat"
                             ),
-                            exerciseName = "Squat"
-                        ),
-                        timestamp = null,
-                        isLight = true,
-                        showTitle = true,
-                        weightUnit = "kg",
-                        shape = RoundedCornerShape(24.dp),
-                        onUpdateRequest = { updatedRecord = it }
-                    )
+                            timestamp = null,
+                            isLight = true,
+                            showTitle = true,
+                            weightUnit = "kg",
+                            shape = RoundedCornerShape(24.dp),
+                            onUpdateRequest = { updatedRecord = it }
+                        )
+                    }
                 }
             }
         }
@@ -464,7 +395,15 @@ class SwipeToDeleteContainerTest {
         composeTestRule.waitForIdle()
 
         assertFalse("Tapping and editing input field must not trigger swipe delete", deleted)
-        org.junit.Assert.assertEquals(5, updatedRecord?.sets)
+        assertEquals(5, updatedRecord?.sets)
+        assertEquals(2, feedback.events.count { it == HapticFeedbackType.VirtualKey })
+        assertEquals(1, feedback.events.count { it == HapticFeedbackType.Confirm })
+
+        composeTestRule.onNode(hasSetTextAction() and hasText("")).performTextInput("0")
+        composeTestRule.onNode(hasSetTextAction() and hasText("82.5")).performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(1, feedback.events.count { it == HapticFeedbackType.Reject })
+        assertEquals(10, updatedRecord?.reps)
     }
 
     @Test

@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -130,7 +131,9 @@ class BatteryChartFontTest {
                 }
             }
 
-            composeRule.waitForIdle()
+            composeRule.waitUntil(3_000) {
+                composeRule.onAllNodesWithTag("graph_hero_progress_card").fetchSemanticsNodes().isNotEmpty()
+            }
             val initialHeight = composeRule.onNodeWithTag("graph_hero_progress_card")
                 .getUnclippedBoundsInRoot()
                 .let { it.bottom - it.top }

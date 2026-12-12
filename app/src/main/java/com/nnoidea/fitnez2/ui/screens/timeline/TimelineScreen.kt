@@ -35,7 +35,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -247,7 +246,7 @@ private fun DayEditModePill(
     onExit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val view = LocalView.current
+    val haptics = HapticEngine.current
     val rolloverHour = LocalGlobalUiState.current.nightModeHour
     val currentLocale = globalLocalization.appLocale
 
@@ -291,7 +290,7 @@ private fun DayEditModePill(
                 )
                 IconButton(
                     onClick = {
-                        HapticEngine.performClick(view.context, scale = 0.4f)
+                        haptics.tap()
                         onExit()
                     },
                     modifier = Modifier

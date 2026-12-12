@@ -1,6 +1,5 @@
 package com.nnoidea.fitnez2.ui.components.dialog
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -43,7 +42,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,7 +73,7 @@ fun MoveDayDialog(
 ) {
     if (!show) return
 
-    val view = LocalView.current
+    val haptics = HapticEngine.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val maxDate = remember(rolloverHour) {
@@ -110,7 +108,7 @@ fun MoveDayDialog(
             modifier = Modifier.testTag("move_day_save_button"),
             onClick = {
                 if (isSameDay) {
-                    HapticEngine.performViewFeedback(view, HapticFeedbackConstants.REJECT)
+                    haptics.reject()
                     val msg = globalLocalization.errorCannotExtendSameDay
                     scope.launch {
                         snackbarHostState.currentSnackbarData?.dismiss()
@@ -135,13 +133,13 @@ fun MoveDayDialog(
                 selectedDate = selectedDate,
                 maxDate = maxDate,
                 onPreviousDay = {
-                    HapticEngine.performClockTick(view)
+                    haptics.tick()
                     selectedDate = selectedDate.minusDays(1)
                     snackbarHostState.currentSnackbarData?.dismiss()
                 },
                 onNextDay = {
                     if (selectedDate.isBefore(maxDate)) {
-                        HapticEngine.performClockTick(view)
+                        haptics.tick()
                         selectedDate = selectedDate.plusDays(1)
                         snackbarHostState.currentSnackbarData?.dismiss()
                     }
@@ -154,7 +152,7 @@ fun MoveDayDialog(
                 selectedDate = selectedDate,
                 placement = placement,
                 onSelect = { chosen ->
-                    HapticEngine.performClockTick(view)
+                    haptics.tick()
                     placement = chosen
                 }
             )

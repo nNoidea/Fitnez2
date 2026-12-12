@@ -1,7 +1,5 @@
 package com.nnoidea.fitnez2.ui.components
 
-import android.content.Context
-import android.os.VibrationEffect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -37,7 +35,6 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
@@ -116,7 +113,7 @@ internal fun computeAutoScrollDeltaPx(
 class ReorderableListState internal constructor(
     private val lazyListState: LazyListState,
     private val scope: CoroutineScope,
-    private val context: Context,
+    private val haptics: HapticEngine,
     private val headerItemCount: Int,
     private val isDraggableKey: (Any) -> Boolean,
     private val isSwapTargetKeyState: State<(Any) -> Boolean>,
@@ -182,7 +179,7 @@ class ReorderableListState internal constructor(
 
         onDragStartKeyState.value?.invoke(item.key)
         onDragStartState.value.invoke()
-        HapticEngine.performSpringSnap(context, scale = 0.7f)
+        haptics.longPress()
     }
 
     internal fun onDragBy(deltaY: Float, pointerY: Float) {
@@ -213,7 +210,7 @@ class ReorderableListState internal constructor(
         draggingKey = null
         expectedLazyIndex = null
         onDragEndState.value.invoke()
-        HapticEngine.performClick(context, scale = 0.4f)
+        haptics.gestureEnd()
 
         if (abs(startOffset) > 0.5f) {
             settlingKey = activeKey
@@ -321,11 +318,7 @@ class ReorderableListState internal constructor(
 
         expectedLazyIndex = targetLazyIndex
         onMoveState.value.invoke(fromDomain, toDomain)
-        HapticEngine.playPrimitive(
-            context,
-            VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
-            scale = 0.55f
-        )
+        haptics.tick()
     }
 
     private fun findVisibleItemByKey(key: Any): LazyListItemInfo? =
@@ -344,17 +337,17 @@ fun rememberReorderableListState(
     onDragEnd: () -> Unit = {}
 ): ReorderableListState {
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
+    val haptics = HapticEngine.current
     val isSwapTargetKeyState = rememberUpdatedState(isSwapTargetKey)
     val onMoveState = rememberUpdatedState(onMove)
     val onDragStartKeyState = rememberUpdatedState(onDragStartKey)
     val onDragStartState = rememberUpdatedState(onDragStart)
     val onDragEndState = rememberUpdatedState(onDragEnd)
-    return remember(lazyListState, scope, context, headerItemCount, isDraggableKey) {
+    return remember(lazyListState, scope, haptics, headerItemCount, isDraggableKey) {
         ReorderableListState(
             lazyListState = lazyListState,
             scope = scope,
-            context = context,
+            haptics = haptics,
             headerItemCount = headerItemCount,
             isDraggableKey = isDraggableKey,
             isSwapTargetKeyState = isSwapTargetKeyState,

@@ -98,8 +98,6 @@ object KoStrings : EnStrings(
     override val devStressTestConfirmMessage = "⚠️ 경고: 이렇게 하면 모든 기존 데이터가 영구적으로 삭제되고 생성된 약 100만 개의 레코드로 대체됩니다.\n\n이 프로세스는 1분 정도 걸릴 수 있습니다."
     override val devWipeAndGenerate = "초기화 및 생성"
     override val devGeneratingData = "데이터 생성 중..."
-    override val devHapticsTest = "햅틱 테스트"
-    override val devMoveSlider = "슬라이더를 움직여 다양한 진동을 느껴보세요"
 
     // Validation Errors
     override val errorSetsPositive = "세트는 0보다 커야 합니다"

@@ -318,6 +318,11 @@ class PastWorkoutEditingUiTest {
         // Next-day button must be disabled on today (no future dates allowed)
         composeRule.onNodeWithTag("timestamp_dialog_next_day").assertIsNotEnabled()
 
+        // Return to today once to check the forward step and its upper bound.
+        composeRule.onNodeWithTag("timestamp_dialog_prev_day").performClick()
+        composeRule.onNodeWithTag("timestamp_dialog_next_day").performClick()
+        composeRule.onNodeWithTag("timestamp_dialog_next_day").assertIsNotEnabled()
+
         // Step back 1 day and save -> both records move to yesterday
         composeRule.onNodeWithTag("timestamp_dialog_prev_day").performClick()
         composeRule.onNodeWithTag("timestamp_dialog_save_button").performClick()
@@ -399,7 +404,7 @@ class PastWorkoutEditingUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("tutorial_hide_monthly").performClick()
         composeRule.waitUntil(3_000) {
-            runBlocking { settingsService.dismissedTutorialsFlow.first().contains(TutorialId.MONTHLY.storageKey) }
+            runBlocking { settingsService.dismissedTutorialsFlow.first().contains(TutorialId.MONTHLY.tag) }
         }
     }
 

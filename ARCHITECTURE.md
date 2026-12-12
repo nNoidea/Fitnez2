@@ -75,7 +75,7 @@ Every screen follows the same structure:
    - Transient banners/errors/undo prompts go through `LocalGlobalUiState.current.showSnackbar(...)` rendered by the single root `SnackbarHost` inside `ProvideGlobalUiState`.
    - Dialog form validation errors render inline via Material 3 `TextField` `isError` + `supportingText`.
    - **`Toast.makeText` is forbidden.**
-3. **Haptics**: All haptic actuation goes through `HapticEngine` (`ui/components/haptics/HapticEngine.kt`). Raw `view.performHapticFeedback(...)` outside `HapticEngine.kt` is forbidden.
+3. **Haptics** — Route explicit feedback through `HapticEngine` (`ui/components/haptics/HapticEngine.kt`), which maps interactions to Compose `HapticFeedbackType` using `LocalHapticFeedback`. Let Compose controls such as `combinedClickable` provide their own long-press feedback. Leave hardware support and user settings to the platform. Do not use View feedback constants, vibrator APIs, or the vibration permission.
 4. **Settings**: DataStore keys live in `SettingsRepository`, exposed through `SettingsService`, and bound to UI via `GlobalUiState` or `<Feature>State`. Use typed constants/enums (`RotationMode`, `FontMode`) while preserving existing DataStore wire values for user upgrade compatibility.
 5. **Localization**: All user-facing strings live in `EnStrings` and all language overrides in `core/localization/`.
 6. **Material 3 Expressive**: `Fitnez2Theme` uses stable Material 3 `1.5.0` (`MaterialExpressiveTheme` + `MotionScheme.expressive()`). Prefer native Expressive components (`LinearWavyProgressIndicator`, `CircularWavyProgressIndicator`, `ButtonGroupDefaults`, `ToggleButton`) over hand-rolled equivalents.

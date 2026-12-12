@@ -519,6 +519,16 @@ class PastWorkoutEdgeCasesUiTest {
             globalUiState.snackbarHostState.currentSnackbarData?.visuals?.message ==
                 com.nnoidea.fitnez2.core.localization.EnglishStrings.errorDailyRecordLimitReached
         }
+        composeRule.runOnIdle { globalUiState.snackbarHostState.currentSnackbarData?.dismiss() }
+        composeRule.waitForIdle()
+        val workout = container.workoutService.createWorkout("Sample Workout")
+        container.workoutService.addRecordToWorkout(workout.id, squat.id, 3, 10, 80.0)
+        composeRule.waitUntil(3_000) { bottomSheetState.workouts.any { it.id == workout.id } }
+        composeRule.runOnIdle { bottomSheetState.onWorkoutSelected(workout, closeDialog = true) }
+        composeRule.onNodeWithTag("add_record_button").performClick()
+        composeRule.waitUntil(3_000) {
+            globalUiState.snackbarHostState.currentSnackbarData?.visuals?.message == EnglishStrings.errorDailyRecordLimitReached
+        }
         assertEquals(MAX_RECORDS_PER_DAY, container.recordService.getTotalRecordCount())
     }
 

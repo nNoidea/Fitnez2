@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,22 +34,7 @@ interface SettingsGroupScope {
         iconTint: Color? = null,
         iconContainerColor: Color? = null,
         showChevron: Boolean = false,
-        trailingContent: (@Composable () -> Unit)? = null,
         onClick: () -> Unit
-    )
-
-    /**
-     * Adds a settings toggle switch item.
-     */
-    fun switchItem(
-        label: String,
-        checked: Boolean,
-        onCheckedChange: (Boolean) -> Unit,
-        value: String = "",
-        icon: ImageVector? = null,
-        iconTint: Color? = null,
-        iconContainerColor: Color? = null,
-        enabled: Boolean = true
     )
 
     /**
@@ -71,11 +54,6 @@ interface SettingsGroupScope {
         labelProvider: (T) -> String = { it?.toString() ?: "" },
         onSelected: (T) -> Unit
     )
-
-    /**
-     * Adds custom composable content inside the group card.
-     */
-    fun custom(content: @Composable () -> Unit)
 }
 
 internal class SettingsGroupScopeImpl(
@@ -90,7 +68,6 @@ internal class SettingsGroupScopeImpl(
         iconTint: Color?,
         iconContainerColor: Color?,
         showChevron: Boolean,
-        trailingContent: (@Composable () -> Unit)?,
         onClick: () -> Unit
     ) {
         items.add { shape ->
@@ -103,44 +80,7 @@ internal class SettingsGroupScopeImpl(
                 shape = shape,
                 containerColor = containerColor,
                 showChevron = showChevron,
-                trailingContent = trailingContent,
                 onClick = onClick
-            )
-        }
-    }
-
-    override fun switchItem(
-        label: String,
-        checked: Boolean,
-        onCheckedChange: (Boolean) -> Unit,
-        value: String,
-        icon: ImageVector?,
-        iconTint: Color?,
-        iconContainerColor: Color?,
-        enabled: Boolean
-    ) {
-        items.add { shape ->
-            SettingsItem(
-                label = label,
-                value = value,
-                icon = icon,
-                iconTint = iconTint,
-                iconContainerColor = iconContainerColor,
-                shape = shape,
-                containerColor = containerColor,
-                showChevron = false,
-                trailingContent = {
-                    Switch(
-                        checked = checked,
-                        onCheckedChange = onCheckedChange,
-                        enabled = enabled
-                    )
-                },
-                onClick = {
-                    if (enabled) {
-                        onCheckedChange(!checked)
-                    }
-                }
             )
         }
     }
@@ -185,18 +125,6 @@ internal class SettingsGroupScopeImpl(
                 labelProvider = labelProvider,
                 bodyText = bodyText
             )
-        }
-    }
-
-    override fun custom(content: @Composable () -> Unit) {
-        items.add { shape ->
-            Surface(
-                shape = shape,
-                color = containerColor,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                content()
-            }
         }
     }
 }

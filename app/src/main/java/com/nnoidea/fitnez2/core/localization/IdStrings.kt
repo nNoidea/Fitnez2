@@ -102,8 +102,6 @@ object IdStrings : EnStrings(
         "rekor yang dihasilkan.\n\nProses ini mungkin memakan waktu satu menit."
     override val devWipeAndGenerate = "Hapus & Hasilkan"
     override val devGeneratingData = "Menghasilkan Data..."
-    override val devHapticsTest = "Tes Haptik"
-    override val devMoveSlider = "Gerakkan slider untuk merasakan getaran yang berbeda"
 
     // Validation Errors
     override val errorSetsPositive = "Set harus lebih besar dari 0"

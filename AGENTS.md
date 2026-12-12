@@ -28,7 +28,7 @@ navigation, haptics, or feedback. Key invariants (mechanically enforced by
 3. **One way only**:
    - Navigation via `AppPage` route builders & callbacks in `FitnezApp` (never `Intent(..., MainActivity::class.java)` in `ui/`).
    - User feedback via `LocalGlobalUiState.current.showSnackbar(...)` or inline M3 `supportingText` (never `Toast.makeText`).
-   - Haptics via `HapticEngine` (never raw `view.performHapticFeedback(...)`).
+   - Use `HapticEngine` with Compose `LocalHapticFeedback` for explicit haptics. Avoid duplicating built-in feedback on standard controls. Never use raw View or vibrator APIs.
    - Room `exportSchema = true` with explicit `Migration`s (never `fallbackToDestructiveMigration`).
 4. **Keep docs & guards in sync**: Whenever an architectural boundary or convention intentionally
    changes, update `ARCHITECTURE.md`, `AGENTS.md`, and `ArchitectureGuardTest.kt` in the same commit.

@@ -15,9 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import com.nnoidea.fitnez2.core.localization.globalLocalization
+import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 
 /**
  * Standard selection dialog with vertical scroll containment (Level 3C).
@@ -91,13 +91,13 @@ private fun RadioOption(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val view = LocalView.current
+    val haptics = HapticEngine.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .clickable {
-                DialogDefaults.performItemClickHaptic(view)
+                haptics.tap()
                 onClick()
             }
             .padding(vertical = 12.dp, horizontal = 8.dp),

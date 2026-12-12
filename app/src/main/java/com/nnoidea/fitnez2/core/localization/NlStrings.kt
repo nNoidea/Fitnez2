@@ -102,8 +102,6 @@ object NlStrings : EnStrings(
         "miljoen gegenereerde records.\n\nDit proces kan een minuut duren."
     override val devWipeAndGenerate = "Wissen & genereren"
     override val devGeneratingData = "Gegevens genereren..."
-    override val devHapticsTest = "Haptics-test"
-    override val devMoveSlider = "Beweeg de schuifregelaar om verschillende trillingen te voelen"
 
     // Validation Errors
     override val errorSetsPositive = "Sets moeten groter zijn dan 0"

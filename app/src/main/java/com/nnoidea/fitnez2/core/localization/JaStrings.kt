@@ -98,8 +98,6 @@ object JaStrings : EnStrings(
     override val devStressTestConfirmMessage = "⚠️ 警告: これにより、既存のデータがすべて完全に削除され、生成された約100万件のレコードに置き換えられます。\n\nこのプロセスには1分ほどかかる場合があります。"
     override val devWipeAndGenerate = "クリアして生成"
     override val devGeneratingData = "データを生成中..."
-    override val devHapticsTest = "触覚テスト"
-    override val devMoveSlider = "スライダーを動かして異なる振動を感じてください"
 
     // Validation Errors
     override val errorSetsPositive = "セット数は0より大きい必要があります"

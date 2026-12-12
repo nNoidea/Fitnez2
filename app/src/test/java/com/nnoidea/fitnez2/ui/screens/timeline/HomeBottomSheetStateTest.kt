@@ -9,7 +9,9 @@ import com.nnoidea.fitnez2.service.ExerciseService
 import com.nnoidea.fitnez2.service.RecordService
 import com.nnoidea.fitnez2.service.SettingsService
 import com.nnoidea.fitnez2.service.WorkoutService
+import com.nnoidea.fitnez2.ui.RecordingHaptics
 import com.nnoidea.fitnez2.ui.common.GlobalUiState
+import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -73,10 +75,9 @@ class HomeBottomSheetStateTest {
             settingsService = settingsService,
             keyboardController = null,
             focusManager = dummyFocusManager,
-            context = context,
             maxOffset = 1000f,
             minOffset = 0f,
-            onHapticFeedback = {}
+            haptics = HapticEngine(RecordingHaptics())
         )
     }
 

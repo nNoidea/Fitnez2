@@ -33,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -68,7 +67,7 @@ fun RecordDateTimeDialog(
 ) {
     if (!show) return
 
-    val view = LocalView.current
+    val haptics = HapticEngine.current
     val zone = remember { ZoneId.systemDefault() }
     val initialZoned = remember(initialTimestampMillis) {
         Instant.ofEpochMilli(initialTimestampMillis).atZone(zone)
@@ -133,12 +132,12 @@ fun RecordDateTimeDialog(
                 selectedDate = selectedDate,
                 maxDate = maxDate,
                 onPreviousDay = {
-                    HapticEngine.performClockTick(view)
+                    haptics.tick()
                     selectedDate = selectedDate.minusDays(1)
                 },
                 onNextDay = {
                     if (selectedDate.isBefore(maxDate)) {
-                        HapticEngine.performClockTick(view)
+                        haptics.tick()
                         selectedDate = selectedDate.plusDays(1)
                     }
                 },

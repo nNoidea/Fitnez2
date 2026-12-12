@@ -10,7 +10,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.platform.LocalView
 import com.nnoidea.fitnez2.ui.common.LocalExerciseService
 import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
 import com.nnoidea.fitnez2.ui.common.LocalRecordService
@@ -31,7 +30,7 @@ fun rememberRecordListState(
     val exerciseService = LocalExerciseService.current
     val settingsService = LocalSettingsService.current
     val globalUiState = LocalGlobalUiState.current
-    val view = LocalView.current
+    val haptics = HapticEngine.current
 
     val weightUnit by settingsService.weightUnitFlow.collectAsState(initial = "kg")
     val exercisesList by exerciseService.getAllExercisesFlow().collectAsState(initial = null)
@@ -40,12 +39,12 @@ fun rememberRecordListState(
         exercisesList.orEmpty().associate { it.id to it.name }
     }
 
-    val state = remember(filterExerciseIds, useAlternatingColors) {
+    val state = remember(filterExerciseIds, useAlternatingColors, haptics) {
         RecordListStateImpl(
             scope = scope,
             recordService = recordService,
             globalUiState = globalUiState,
-            onHapticFeedback = { HapticEngine.performViewFeedback(view, it) },
+            haptics = haptics,
             filterExerciseIds = filterExerciseIds,
             useAlternatingColors = useAlternatingColors
         )

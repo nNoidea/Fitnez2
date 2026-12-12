@@ -1,6 +1,5 @@
 package com.nnoidea.fitnez2.ui.components.dialog
 
-import android.view.View
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
@@ -77,23 +75,6 @@ object DialogDefaults {
 
     /** Scale reduction factor during predictive back gesture. */
     const val PredictiveScaleFactor: Float = 0.20f
-
-    // ── Haptic Feedback Tokens ──────────────────────────────────────────
-
-    /** Haptic feedback on dialog affirmative/confirm action. */
-    fun performConfirmHaptic(view: View? = null) {
-        HapticEngine.performConfirm(view)
-    }
-
-    /** Haptic feedback on dialog cancel/dismiss action. */
-    fun performDismissHaptic(view: View? = null) {
-        view?.let { HapticEngine.performClick(it.context, scale = 0.35f) }
-    }
-
-    /** Haptic feedback on dialog item/chip selection. */
-    fun performItemClickHaptic(view: View? = null) {
-        view?.let { HapticEngine.performClick(it.context, scale = 0.5f) }
-    }
 }
 
 /**
@@ -187,7 +168,7 @@ internal fun DialogConfirmButton(
     colors: ButtonColors? = null,
     onConfirm: () -> Unit
 ) {
-    val view = LocalView.current
+    val haptics = HapticEngine.current
     val resolvedColors = colors ?: when {
         muted -> ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
@@ -201,7 +182,7 @@ internal fun DialogConfirmButton(
     }
     Button(
         onClick = {
-            if (!muted) DialogDefaults.performConfirmHaptic(view)
+            if (!muted) haptics.confirm()
             onConfirm()
         },
         modifier = modifier,
@@ -219,10 +200,10 @@ internal fun DialogDismissButton(
     enabled: Boolean = true,
     onDismiss: () -> Unit
 ) {
-    val view = LocalView.current
+    val haptics = HapticEngine.current
     TextButton(
         onClick = {
-            DialogDefaults.performDismissHaptic(view)
+            haptics.tap()
             onDismiss()
         },
         modifier = modifier,
@@ -239,10 +220,10 @@ internal fun DialogDestructiveButton(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    val view = LocalView.current
+    val haptics = HapticEngine.current
     TextButton(
         onClick = {
-            DialogDefaults.performDismissHaptic(view)
+            haptics.tap()
             onClick()
         },
         modifier = modifier,

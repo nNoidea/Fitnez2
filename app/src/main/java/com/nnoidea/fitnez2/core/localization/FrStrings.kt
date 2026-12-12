@@ -102,8 +102,6 @@ object FrStrings : EnStrings(
         "million d'enregistrements générés.\n\nCe processus peut prendre une minute."
     override val devWipeAndGenerate = "Effacer et générer"
     override val devGeneratingData = "Génération des données..."
-    override val devHapticsTest = "Test de retour haptique"
-    override val devMoveSlider = "Déplacez le curseur pour ressentir différentes vibrations"
 
     // Validation Errors
     override val errorSetsPositive = "Les séries doivent être supérieures à 0"

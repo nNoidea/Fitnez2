@@ -15,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,7 +92,7 @@ private fun ExerciseSelectorButton(
     state: PredictiveBottomSheetState,
     modifier: Modifier = Modifier
 ) {
-    val view = LocalView.current
+    val haptics = HapticEngine.current
     val isEmptyCatalog = state.selectedExerciseName == null && state.exercises.isEmpty()
     val promptScale = remember { Animatable(1f) }
 
@@ -135,7 +134,7 @@ private fun ExerciseSelectorButton(
 
     FilledTonalButton(
         onClick = {
-            HapticEngine.performClick(view.context)
+            haptics.tap()
             state.toggleExerciseSelection(true)
         },
         modifier = modifier

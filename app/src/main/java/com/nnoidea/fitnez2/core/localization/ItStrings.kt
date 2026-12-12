@@ -102,8 +102,6 @@ object ItStrings : EnStrings(
         "di record generati.\n\nQuesto processo potrebbe richiedere un minuto."
     override val devWipeAndGenerate = "Cancella e genera"
     override val devGeneratingData = "Generazione dati..."
-    override val devHapticsTest = "Test aptico"
-    override val devMoveSlider = "Muovi lo slider per sentire vibrazioni diverse"
 
     // Validation Errors
     override val errorSetsPositive = "Le serie devono essere maggiori di 0"

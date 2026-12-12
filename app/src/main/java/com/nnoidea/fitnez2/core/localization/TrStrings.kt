@@ -102,8 +102,6 @@ object TrStrings : EnStrings(
         "rastgele kayıt (2000-2025) ekleyecektir.\n\nBu işlem bir dakika sürebilir."
     override val devWipeAndGenerate = "Sil ve Oluştur"
     override val devGeneratingData = "Veri Oluşturuluyor..."
-    override val devHapticsTest = "Dokunsal Test"
-    override val devMoveSlider = "Farklı titreşimleri hissetmek için kaydırıcıyı hareket ettirin"
 
     // Validation Errors
     override val errorSetsPositive = "Setler 0'dan büyük olmalıdır"

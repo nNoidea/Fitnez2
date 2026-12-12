@@ -4,8 +4,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,9 +19,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,20 +29,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import android.os.VibrationEffect
-import androidx.compose.ui.platform.LocalContext
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.data.entities.Exercise
 import com.nnoidea.fitnez2.data.entities.Workout
 import com.nnoidea.fitnez2.service.ExerciseService
 import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 import com.nnoidea.fitnez2.ui.components.tutorial.ExercisePickerTutorialButton
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -252,36 +243,7 @@ private fun SelectionItemRow(
     onEdit: (() -> Unit)? = null,
     testTag: String? = null
 ) {
-    val context = LocalContext.current
-    val view = LocalView.current
-    val scope = rememberCoroutineScope()
-    val interactionSource = remember { MutableInteractionSource() }
-
-    LaunchedEffect(interactionSource, onEdit) {
-        var chargeupJob: Job? = null
-        interactionSource.interactions.collect { interaction ->
-            when (interaction) {
-                is PressInteraction.Press -> {
-                    if (onEdit != null) {
-                        chargeupJob?.cancel()
-                        chargeupJob = scope.launch {
-                            delay(100)
-                            HapticEngine.playPrimitive(
-                                context,
-                                VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
-                                0.7f
-                            )
-                        }
-                    }
-                }
-                is PressInteraction.Release, is PressInteraction.Cancel -> {
-                    chargeupJob?.cancel()
-                    chargeupJob = null
-                }
-            }
-        }
-    }
-
+    val haptics = HapticEngine.current
     val containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
     val contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
 
@@ -292,19 +254,11 @@ private fun SelectionItemRow(
             .clip(RoundedCornerShape(12.dp))
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .combinedClickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(),
                 onClick = {
-                    DialogDefaults.performItemClickHaptic(view)
+                    haptics.tap()
                     onSelect()
                 },
-                onLongClick = if (onEdit != null) {
-                    {
-                        HapticEngine.performSpringSnap(context)
-                        HapticEngine.performConfirm(view)
-                        onEdit()
-                    }
-                } else null,
+                onLongClick = onEdit,
                 onLongClickLabel = if (onEdit != null) globalLocalization.labelEdit(name) else null
             )
             .padding(vertical = 12.dp, horizontal = 12.dp),
@@ -366,11 +320,11 @@ private fun CreateActionRow(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val view = LocalView.current
+    val haptics = HapticEngine.current
     Row(
         modifier = modifier
             .clickable {
-                DialogDefaults.performItemClickHaptic(view)
+                haptics.tap()
                 onClick()
             }
             .padding(vertical = 12.dp, horizontal = 8.dp),

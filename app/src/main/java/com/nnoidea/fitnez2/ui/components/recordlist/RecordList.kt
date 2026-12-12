@@ -38,7 +38,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nnoidea.fitnez2.core.localization.globalLocalization
@@ -257,7 +257,7 @@ private fun ScrollToTopButton(
     modifier: Modifier = Modifier
 ) {
     val globalUiState = LocalGlobalUiState.current
-    val view = LocalView.current
+    val haptics = HapticEngine.current
     val showButton by remember(hasNewer) {
         derivedStateOf { hasNewer || listState.firstVisibleItemIndex > 3 }
     }
@@ -280,8 +280,9 @@ private fun ScrollToTopButton(
         modifier = modifier.padding(bottom = animatedBottomPadding)
     ) {
         FloatingActionButton(
+            modifier = Modifier.testTag("scroll_to_top_button"),
             onClick = {
-                HapticEngine.performGestureStart(view)
+                haptics.tap()
                 onClick()
             },
             containerColor = MaterialTheme.colorScheme.tertiary,

@@ -48,7 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -61,7 +60,6 @@ import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
 import com.nnoidea.fitnez2.ui.components.ReorderableItemBox
 import com.nnoidea.fitnez2.ui.components.ReorderableListState
-import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 import com.nnoidea.fitnez2.ui.components.rememberReorderableListState
 import com.nnoidea.fitnez2.ui.screens.timeline.computeAdjacentDragDays
 import java.time.LocalDate
@@ -553,7 +551,6 @@ internal fun RecordDateHeader(
     isEditing: Boolean = false,
     onLongPress: (() -> Unit)? = null
 ) {
-    val view = LocalView.current
     val globalUiState = LocalGlobalUiState.current
     val currentLocale = globalLocalization.appLocale
     val rolloverHour = globalUiState.nightModeHour
@@ -583,10 +580,7 @@ internal fun RecordDateHeader(
     val interactiveModifier = if (onLongPress != null) {
         Modifier.combinedClickable(
             onClick = {},
-            onLongClick = {
-                HapticEngine.performConfirm(view)
-                onLongPress()
-            }
+            onLongClick = onLongPress
         )
     } else {
         Modifier

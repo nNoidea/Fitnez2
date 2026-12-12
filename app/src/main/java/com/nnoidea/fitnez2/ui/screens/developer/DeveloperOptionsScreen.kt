@@ -5,7 +5,6 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,12 +16,8 @@ import androidx.compose.runtime.setValue
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
 import com.nnoidea.fitnez2.ui.common.LocalStressTestService
-import com.nnoidea.fitnez2.ui.components.PopHapticMode
 import com.nnoidea.fitnez2.ui.components.SettingsGroup
-import com.nnoidea.fitnez2.ui.components.SettingsGroupScope
 import com.nnoidea.fitnez2.ui.components.SettingsPageScaffold
-import com.nnoidea.fitnez2.ui.components.SliderTickMode
-import com.nnoidea.fitnez2.ui.components.SwipeHapticsConfig
 import com.nnoidea.fitnez2.ui.components.dialog.LoadingDialog
 import com.nnoidea.fitnez2.ui.components.dialog.PredictiveConfirmationDialog
 import kotlinx.coroutines.launch
@@ -54,16 +49,6 @@ fun DeveloperOptionsScreen(onBack: () -> Unit) {
                 iconTint = colorScheme.onPrimaryContainer,
                 onClick = { showColorPalette = true }
             )
-        }
-
-        SettingsGroup(title = "Swipe Haptics Studio") {
-            swipeHapticsStudioItems(colorScheme)
-        }
-
-        SettingsGroup(title = globalLocalization.devHapticsTest) {
-            custom {
-                SystemHapticsStepSlider()
-            }
         }
 
         SettingsGroup(title = globalLocalization.devDatabase) {
@@ -128,50 +113,6 @@ fun DeveloperOptionsScreen(onBack: () -> Unit) {
         },
         onDismissLoadingShowcase = { showLoadingShowcase = false }
     )
-}
-
-private fun SettingsGroupScope.swipeHapticsStudioItems(colorScheme: ColorScheme) {
-    radioItem(
-        label = "Threshold POP Vibration",
-        value = SwipeHapticsConfig.popMode.displayName,
-        icon = Icons.Default.Star,
-        iconContainerColor = colorScheme.tertiaryContainer,
-        iconTint = colorScheme.onTertiaryContainer,
-        options = PopHapticMode.entries,
-        selected = SwipeHapticsConfig.popMode,
-        onSelected = { SwipeHapticsConfig.popMode = it },
-        labelProvider = { it.displayName },
-        bodyText = "Select the sensation fired when swiping crosses the delete threshold."
-    )
-
-    radioItem(
-        label = "Drag Slider Ticks",
-        value = SwipeHapticsConfig.sliderTickMode.displayName,
-        icon = Icons.Default.Palette,
-        iconContainerColor = colorScheme.primaryContainer,
-        iconTint = colorScheme.onPrimaryContainer,
-        options = SliderTickMode.entries,
-        selected = SwipeHapticsConfig.sliderTickMode,
-        onSelected = { SwipeHapticsConfig.sliderTickMode = it },
-        labelProvider = { it.displayName },
-        bodyText = "Select the tactile vibration ticks felt continuously while dragging horizontally."
-    )
-
-    switchItem(
-        label = "Continuous Drag Ticks",
-        checked = SwipeHapticsConfig.sliderTicksEnabled,
-        onCheckedChange = { SwipeHapticsConfig.sliderTicksEnabled = it }
-    )
-
-    switchItem(
-        label = "Clock-Back Reset Haptic",
-        checked = SwipeHapticsConfig.clockBackHapticsEnabled,
-        onCheckedChange = { SwipeHapticsConfig.clockBackHapticsEnabled = it }
-    )
-
-    custom {
-        SwipeHapticsLabControls()
-    }
 }
 
 @Composable

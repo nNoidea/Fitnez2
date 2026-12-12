@@ -19,7 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalView
+import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 
 /**
  * Core validated input logic. Handles:
@@ -61,7 +61,7 @@ internal fun <T> SmartValidatedInput(
     val focusManager = LocalFocusManager.current
     val density = LocalDensity.current
     val isKeyboardVisible = WindowInsets.ime.getBottom(density) > 0
-    val view = LocalView.current
+    val haptics = HapticEngine.current
 
     // Clear focus when keyboard dismissed
     LaunchedEffect(isKeyboardVisible) {
@@ -84,7 +84,7 @@ internal fun <T> SmartValidatedInput(
     LaunchedEffect(isFocused) {
         if (isFocused) {
             // Focus gained - save and clear
-            InputDefaults.performFocusHaptic(view)
+            haptics.tap()
             savedValue = textFieldState.text.toString()
             textFieldState.clearText()
             wasFocused = true
@@ -115,12 +115,12 @@ internal fun <T> SmartValidatedInput(
                 // Valid -> commit
                 textFieldState.setTextAndPlaceCursorAtEnd(effectiveValue)
                 if (effectiveValue != value) {
-                    InputDefaults.performCommitHaptic(view)
+                    haptics.confirm()
                     currentOnValidChange(validated)
                 }
             } else {
                 // Invalid -> revert (tooltip already shown by ValidateAndCorrect)
-                InputDefaults.performErrorHaptic(view)
+                haptics.reject()
                 textFieldState.setTextAndPlaceCursorAtEnd(savedValue)
             }
         }
