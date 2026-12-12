@@ -253,7 +253,10 @@ class ScrollToTopUiTest {
             }
         }
 
-        composeRule.waitUntil(3_000) { recordListState.uiItems.size > 30 }
+        composeRule.waitUntil(3_000) {
+            composeRule.waitForIdle()
+            recordListState.uiItems.size > 30
+        }
         composeRule.waitForIdle()
 
         // Already at top: no-op

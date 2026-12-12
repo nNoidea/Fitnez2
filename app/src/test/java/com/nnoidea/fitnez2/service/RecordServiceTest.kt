@@ -1,9 +1,11 @@
 package com.nnoidea.fitnez2.service
 
 import android.content.Context
+import androidx.paging.asItemSnapshotListFlow
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nnoidea.fitnez2.data.AppDatabase
+import com.nnoidea.fitnez2.data.entities.Record
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -17,6 +19,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+
+// Compare displayed pages against an independent, complete database query in small test fixtures.
+internal suspend fun RecordService.getLatestRecords(limit: Int = 100) =
+    getRecordsByDateRange(Long.MIN_VALUE, Long.MAX_VALUE).take(limit)
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -93,7 +99,7 @@ class RecordServiceTest {
         val flowRecords = recordService.getRecordsByExerciseIdFlow(testExerciseId).first()
         assertEquals(1, flowRecords.size)
 
-        val multiRecords = recordService.getRecordsByExerciseIds(listOf(testExerciseId, ex2.id))
+        val multiRecords = recordService.history(listOf(testExerciseId, ex2.id)).asItemSnapshotListFlow().first().items
         assertEquals(2, multiRecords.size)
     }
 
@@ -165,11 +171,11 @@ class RecordServiceTest {
         val rec = recordService.createRecord(testExerciseId, 3, 10, 100.0, 50000L)
         val snapshot = recordService.getRecordById(rec.id)!!
 
-        recordService.deleteRecord(rec.id)
+        recordService.deleteRecords(setOf(rec.id))
         assertNull(recordService.getRecordById(rec.id))
         assertEquals(0, recordService.getTotalRecordCount())
 
-        recordService.restoreRecord(snapshot)
+        recordService.restoreRecords(listOf(snapshot))
         val restored = recordService.getRecordById(rec.id)
         assertNotNull(restored)
         assertEquals(rec.id, restored?.id)
@@ -178,27 +184,25 @@ class RecordServiceTest {
     }
 
     @Test
-    fun deleteRecord_nonExistent_throwsException() = runBlocking {
+    fun deleteRecords_missingId_rollsBackTheWholeGroup() = runBlocking {
+        val existing = recordService.createRecord(testExerciseId, 2, 8, 40.0, 1000L)
         try {
-            recordService.deleteRecord("invalid_id")
+            recordService.deleteRecords(linkedSetOf(existing.id, "invalid_id"))
             fail("Expected exception for deleting non-existent record")
         } catch (e: IllegalArgumentException) {
             assertTrue(e.message!!.isNotEmpty())
         }
+        assertEquals(existing, recordService.getRecordById(existing.id))
     }
 
     @Test
-    fun pagination_getOlderRecordsAfterAndNewerRecordsBefore() = runBlocking {
-        val date = 1000L
-        val r1 = recordService.createRecord(testExerciseId, 1, 5, 50.0, date)
-        recordService.createRecord(testExerciseId, 1, 5, 60.0, date)
-        val r3 = recordService.createRecord(testExerciseId, 1, 5, 70.0, date)
-
-        val olderAfter = recordService.getOlderRecordsAfter(date = r3.date, orderNumber = r3.orderNumber, id = r3.id, limit = 10)
-        assertEquals(2, olderAfter.size)
-
-        val newerBefore = recordService.getNewerRecordsBefore(date = r1.date, orderNumber = r1.orderNumber, id = r1.id, limit = 10)
-        assertEquals(2, newerBefore.size)
+    fun history_ordersTiedDatesByOrderNumberThenId() = runBlocking {
+        val records = List(3) { recordService.createRecord(testExerciseId, 1, 5, 50.0, 1000L) }
+        val tied = records.mapIndexed { i, record -> record.copy(orderNumber = i / 2) }
+        recordService.updateRecordDates(tied)
+        val rows = recordService.history().asItemSnapshotListFlow().first().items
+        val newestFirst = compareByDescending<Record> { it.orderNumber }.thenByDescending { it.id }
+        assertEquals(tied.sortedWith(newestFirst), rows)
     }
 
     @Test

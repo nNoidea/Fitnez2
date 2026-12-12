@@ -2,6 +2,7 @@ package com.nnoidea.fitnez2.ui.screens.timeline
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,7 +17,11 @@ import com.nnoidea.fitnez2.ui.common.LocalRecordService
 import com.nnoidea.fitnez2.ui.common.LocalSettingsService
 import com.nnoidea.fitnez2.ui.common.UiSignal
 import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
+import com.nnoidea.fitnez2.ui.components.recordlist.RecordDisplayItem
+import com.nnoidea.fitnez2.ui.components.recordlist.TIMELINE_ROW_KEY_PREFIX
 import java.time.LocalDate
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun rememberRecordListState(
@@ -34,85 +39,76 @@ fun rememberRecordListState(
 
     val weightUnit by settingsService.weightUnitFlow.collectAsState(initial = "kg")
     val exercisesList by exerciseService.getAllExercisesFlow().collectAsState(initial = null)
-    val exercisesLoaded = exercisesList != null
     val exerciseMap = remember(exercisesList) {
-        exercisesList.orEmpty().associate { it.id to it.name }
+        exercisesList?.associate { it.id to it.name }
     }
 
-    val state = remember(filterExerciseIds, useAlternatingColors, haptics) {
+    var routeTargetDateConsumed by rememberSaveable(targetDate) { mutableStateOf(false) }
+    val state = remember(filterExerciseIds, useAlternatingColors, haptics, targetDate) {
         RecordListStateImpl(
             scope = scope,
             recordService = recordService,
             globalUiState = globalUiState,
             haptics = haptics,
             filterExerciseIds = filterExerciseIds,
+            targetDate = targetDate.takeUnless { routeTargetDateConsumed },
             useAlternatingColors = useAlternatingColors
         )
     }
 
-    LaunchedEffect(state, editingDay) {
-        state.setEditingDay(editingDay)
+    LaunchedEffect(state) { state.collectHistory() }
+    SideEffect {
+        state.exerciseMap = exerciseMap
+        state.activeEditingDay = editingDay
+        state.weightUnit = weightUnit
     }
 
-    var routeTargetDateConsumed by rememberSaveable(targetDate) { mutableStateOf(false) }
-
-    LaunchedEffect(state, exerciseMap, exercisesLoaded, targetDate) {
-        state.updateExerciseMap(exerciseMap)
-        if (!exercisesLoaded) return@LaunchedEffect
-        if (targetDate != null && !routeTargetDateConsumed) {
+    LaunchedEffect(state) {
+        if (state.targetDay != null && !routeTargetDateConsumed) {
+            snapshotFlow { state.initialLoadDone }.first { it }
+            state.scrollToDate(state.targetDay)
             routeTargetDateConsumed = true
-            state.setEditingDay(editingDay)
-            state.loadUntilDate(targetDate)
-        } else if (!state.initialLoadDone && (exerciseMap.isNotEmpty() || editingDay != null)) {
-            state.loadInitial()
+        }
+
+        snapshotFlow {
+            if (globalUiState.isDragReorderActive) null else state.visibleRecordIndex()
+        }.collect { index ->
+            if (index != null) state.accessRecord(index)
         }
     }
-
-    LaunchedEffect(state, weightUnit) { (state as RecordListStateImpl).updateWeightUnit(weightUnit) }
 
     LaunchedEffect(state, globalUiState) {
-        snapshotFlow { globalUiState.nightModeHour }.collect {
-            state.rebuildItems()
-        }
-    }
-
-    LaunchedEffect(state.listState) {
-        snapshotFlow {
-            val layout = state.listState.layoutInfo
-            Triple(
-                layout.visibleItemsInfo.firstOrNull()?.index ?: 0,
-                layout.visibleItemsInfo.lastOrNull()?.index ?: 0,
-                layout.totalItemsCount
-            )
-        }.collect { (firstVisible, lastVisible, total) ->
-            if (total > 0 && state.uiItems.isNotEmpty() && state.listState.isScrollInProgress) {
-                val impl = state as RecordListStateImpl
-                if (firstVisible <= 3) impl.loadNewer()
-                if (lastVisible >= total - 5) impl.loadMore()
+        globalUiState.signalFlow.collectLatest { signal ->
+            when (signal) {
+                is UiSignal.ScrollToRecord -> state.scrollToTop(signal.recordId)
+                is UiSignal.DatabaseSeeded -> state.resetToLatest()
             }
         }
     }
-
-    LaunchedEffect(state, globalUiState) {
-        val impl = state as RecordListStateImpl
-        globalUiState.signalFlow.collect { signal ->
-            handleRecordListSignal(impl, signal)
-        }
-    }
-
     return state
 }
 
-private suspend fun handleRecordListSignal(
-    state: RecordListStateImpl,
-    signal: UiSignal
-) {
-    when (signal) {
-        is UiSignal.ScrollToRecord -> state.scrollToTop(signal.recordId)
-        is UiSignal.RecordInserted -> state.handleSignalInsert(signal.recordId)
-        is UiSignal.RecordUpdated -> state.handleSignalUpdate(signal.record)
-        is UiSignal.RecordsUpdated -> state.handleSignalBatchUpdate(signal.records)
-        is UiSignal.RecordDeleted -> state.handleSignalDelete(signal.recordId)
-        is UiSignal.DatabaseSeeded -> state.loadInitial()
+// Headers and collapsed groups break the one-to-one mapping between lazy rows and records.
+// Match keys so a previous layout (including the loading indicator) cannot fetch the next page.
+private fun RecordListStateImpl.visibleRecordIndex(): Int? {
+    val layout = listState.layoutInfo
+    val visible = layout.visibleItemsInfo
+    val keys = visible.mapNotNull {
+        val key = it.key as? String
+        key?.takeIf { id -> id.startsWith(TIMELINE_ROW_KEY_PREFIX) }?.removePrefix(TIMELINE_ROW_KEY_PREFIX)
     }
+    if (keys.isEmpty()) return null
+    val rows = pages.items
+    val first = rows.indexOfFirst { it.id == keys.first() }
+    val last = rows.indexOfLast { it.id == keys.last() }
+    if (first < 0 || last < 0) return null
+    val lastGroup = uiItems.lastOrNull { it is RecordDisplayItem.RecordGroup } as? RecordDisplayItem.RecordGroup
+    val atEnd = visible.last().index == layout.totalItemsCount - 1 &&
+        (last == rows.lastIndex || keys.last() == lastGroup?.records?.first()?.record?.id)
+    val index = when {
+        atEnd -> rows.lastIndex
+        listState.lastScrolledBackward -> first
+        else -> last
+    }
+    return pages.placeholdersBefore + index
 }

@@ -36,9 +36,11 @@ import com.nnoidea.fitnez2.data.entities.Workout
 import com.nnoidea.fitnez2.service.AppContainer
 import com.nnoidea.fitnez2.service.ExerciseService
 import com.nnoidea.fitnez2.service.SettingsService
+import com.nnoidea.fitnez2.service.getLatestRecords
 import com.nnoidea.fitnez2.ui.common.GlobalUiState
 import com.nnoidea.fitnez2.ui.common.ProvideGlobalUiState
 import com.nnoidea.fitnez2.ui.common.rememberGlobalUiState
+import com.nnoidea.fitnez2.ui.components.bottomsheet.PredictiveBottomSheetState
 import com.nnoidea.fitnez2.ui.components.dialog.ExerciseSelectionDialog
 import com.nnoidea.fitnez2.ui.components.recordlist.RecordCardIsLightKey
 import com.nnoidea.fitnez2.ui.screens.timeline.HomeBottomSheet
@@ -91,6 +93,37 @@ class WorkoutScreenUiTest {
     @After
     fun tearDown() {
         database.close()
+    }
+
+    @Test
+    fun workoutSheet_historySwitchesToSelectedExercise() = runBlocking {
+        val a = exerciseService.createExercise("Exercise A")
+        val b = exerciseService.createExercise("Exercise B")
+        container.recordService.createRecord(a.id, 2, 8, 40.0, 1000L)
+        container.recordService.createRecord(b.id, 2, 8, 40.0, 2000L)
+        lateinit var sheet: PredictiveBottomSheetState
+        composeRule.setContent {
+            val global = rememberGlobalUiState(settingsService)
+            Fitnez2Theme {
+                ProvideGlobalUiState(container = container, state = global) {
+                    sheet = rememberWorkoutBottomSheetState { }
+                    WorkoutBottomSheet(sheet)
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            sheet.onExerciseSelected(a, closeDialog = false)
+            sheet.onDragDelta(-10_000f)
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("record_card_Exercise A").fetchSemanticsNodes().size == 1
+        }
+        composeRule.runOnIdle { sheet.onExerciseSelected(b, closeDialog = false) }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("record_card_Exercise B").fetchSemanticsNodes().size == 1
+        }
+        composeRule.onAllNodesWithTag("record_card_Exercise A").assertCountEquals(0)
+        Unit
     }
 
     @Test

@@ -229,7 +229,7 @@ class AutoBackupServiceTest {
             val sizeWithTwoRecords = dailyFile.length()
 
             // Shrink DB: overwrite same daily file cleanly without corrupt trailing bytes
-            recordService.deleteRecord(r2.id)
+            recordService.deleteRecords(setOf(r2.id))
             withTimeout(5000) {
                 while (dailyFile.length() >= sizeWithTwoRecords) delay(20)
             }

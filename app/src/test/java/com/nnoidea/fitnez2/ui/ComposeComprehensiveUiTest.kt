@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -33,6 +34,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -47,15 +49,18 @@ import androidx.navigation.compose.rememberNavController
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nnoidea.fitnez2.BuildConfig
+import com.nnoidea.fitnez2.core.TimeUtils
 import com.nnoidea.fitnez2.core.TutorialId
 import com.nnoidea.fitnez2.core.TutorialStep
 import com.nnoidea.fitnez2.core.localization.EnglishStrings
 import com.nnoidea.fitnez2.data.AppDatabase
 import com.nnoidea.fitnez2.data.dataStore
+import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.service.AppContainer
 import com.nnoidea.fitnez2.service.ExerciseService
 import com.nnoidea.fitnez2.service.RecordService
 import com.nnoidea.fitnez2.service.SettingsService
+import com.nnoidea.fitnez2.service.getLatestRecords
 import com.nnoidea.fitnez2.ui.common.GlobalUiState
 import com.nnoidea.fitnez2.ui.common.ProvideGlobalUiState
 import com.nnoidea.fitnez2.ui.common.UiSignal
@@ -64,6 +69,8 @@ import com.nnoidea.fitnez2.ui.components.SwipeToDeleteContainer
 import com.nnoidea.fitnez2.ui.components.navigation.PredictiveSidePanel
 import com.nnoidea.fitnez2.ui.components.navigation.rememberPredictiveDrawerState
 import com.nnoidea.fitnez2.ui.components.recordlist.RecordCardCollapsed
+import com.nnoidea.fitnez2.ui.components.recordlist.RecordDisplayItem
+import com.nnoidea.fitnez2.ui.components.recordlist.RecordList
 import com.nnoidea.fitnez2.ui.components.tutorial.TimelineTutorialButton
 import com.nnoidea.fitnez2.ui.components.tutorial.WorkoutTutorialButton
 import com.nnoidea.fitnez2.ui.navigation.AppPage
@@ -71,7 +78,9 @@ import com.nnoidea.fitnez2.ui.screens.graph.BatteryStyleChart
 import com.nnoidea.fitnez2.ui.screens.graph.GraphScreen
 import com.nnoidea.fitnez2.ui.screens.graph.SessionPoint
 import com.nnoidea.fitnez2.ui.screens.monthly.MonthlyScreen
+import com.nnoidea.fitnez2.ui.screens.timeline.RecordListState
 import com.nnoidea.fitnez2.ui.screens.timeline.TimelineScreen
+import com.nnoidea.fitnez2.ui.screens.timeline.rememberRecordListState
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -507,14 +516,13 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
 
         // Insert first back-to-back record
         runBlocking {
-            val rec2 = recordService.createRecord(
+            recordService.createRecord(
                 exerciseId = squatId,
                 sets = 3,
                 reps = 10,
                 weight = 100.0,
                 date = System.currentTimeMillis()
             )
-            globalUiState.emitSignal(UiSignal.RecordInserted(rec2.id))
         }
         composeRule.waitForIdle()
 
@@ -525,14 +533,13 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
 
         // Insert second back-to-back record
         runBlocking {
-            val rec3 = recordService.createRecord(
+            recordService.createRecord(
                 exerciseId = squatId,
                 sets = 3,
                 reps = 10,
                 weight = 100.0,
                 date = System.currentTimeMillis() + 100
             )
-            globalUiState.emitSignal(UiSignal.RecordInserted(rec3.id))
         }
         composeRule.waitForIdle()
 
@@ -754,14 +761,14 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
     fun testRecordDeleteAndUndo_restoresExactOriginalOrderWithoutMergingAtTop() {
         val today = System.currentTimeMillis()
         lateinit var squat: com.nnoidea.fitnez2.data.entities.Exercise
-        lateinit var rec1: com.nnoidea.fitnez2.data.entities.Record
-        lateinit var rec2: com.nnoidea.fitnez2.data.entities.Record
-        lateinit var rec3: com.nnoidea.fitnez2.data.entities.Record
+        lateinit var rec1: Record
+        lateinit var rec2: Record
+        lateinit var rec3: Record
 
         runBlocking {
             squat = exerciseService.getExerciseByName("Squat")!!
             val initialRecords = recordService.getLatestRecords()
-            initialRecords.forEach { recordService.deleteRecord(it.id) }
+            recordService.deleteRecords(initialRecords.map { it.id }.toSet())
 
             rec1 = recordService.createRecord(squat.id, sets = 1, reps = 5, weight = 60.0, date = today)
             rec2 = recordService.createRecord(squat.id, sets = 1, reps = 5, weight = 80.0, date = today)
@@ -790,16 +797,13 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
 
         // Delete the bottom record (rec1 = 60kg) and show undo snackbar
         runBlocking {
-            val snapshot = recordService.getRecordById(rec1.id)!!
-            recordService.deleteRecord(rec1.id)
-            globalUiState.emitSignal(UiSignal.RecordDeleted(rec1.id))
+            val deleted = recordService.deleteRecords(setOf(rec1.id))
             globalUiState.showSnackbar(
                 message = EnglishStrings.labelRecordDeleted,
                 actionLabel = EnglishStrings.labelUndo,
                 onActionPerformed = {
                     kotlinx.coroutines.runBlocking {
-                        val restored = recordService.restoreRecord(snapshot)
-                        globalUiState.emitSignal(UiSignal.RecordInserted(restored.id))
+                        recordService.restoreRecords(deleted)
                     }
                 }
             )
@@ -1094,6 +1098,27 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
 
 class WorkoutInteractionUiTest : WorkoutTrackerUiFixture() {
     @Test
+    fun timeline_observesRoomWritesWithoutManualUiSignals() = runBlocking {
+        val exercise = exerciseService.createExercise("Exercise B")
+        composeRule.setContent {
+            Fitnez2Theme {
+                ProvideGlobalUiState(container = container, state = rememberGlobalUiState(settingsService)) {
+                    TimelineScreen(onOpenDrawer = {})
+                }
+            }
+        }
+        val timeline = hasAnyAncestor(hasTestTag("main_timeline_record_list"))
+        fun cards(name: String) = composeRule.onAllNodes(timeline and hasTestTag("record_card_$name"))
+        composeRule.waitUntil(5_000) { cards("Squat").fetchSemanticsNodes().isNotEmpty() }
+        val inserted = recordService.createRecord(exercise.id, 2, 8, 40.0, System.currentTimeMillis())
+        composeRule.waitUntil(5_000) { cards("Exercise B").fetchSemanticsNodes().size == 1 }
+        recordService.deleteRecords(setOf(inserted.id))
+        composeRule.waitUntil(5_000) { cards("Exercise B").fetchSemanticsNodes().isEmpty() }
+        cards("Squat").assertCountEquals(1)
+        Unit
+    }
+
+    @Test
     fun collapsedRecord_clickProvidesOneTap() {
         val feedback = RecordingHaptics()
         var clicks = 0
@@ -1337,5 +1362,99 @@ class WorkoutInteractionUiTest : WorkoutTrackerUiFixture() {
             gap = if (pixels[x, y] == Color.Red) 0 else gap + 1
             assertTrue("Unexpected hole at x=$x, width=$gap", gap <= 8 * composeRule.density.density)
         }
+    }
+}
+
+class HistoryPagingUiTest : WorkoutTrackerUiFixture() {
+    private lateinit var history: RecordListState
+    private lateinit var global: GlobalUiState
+
+    private fun mount(filterIds: List<String>? = null, targetDate: Long? = null) {
+        composeRule.setContent {
+            Fitnez2Theme {
+                global = rememberGlobalUiState(settingsService)
+                ProvideGlobalUiState(container = container, state = global) {
+                    history = rememberRecordListState(filterExerciseIds = filterIds, targetDate = targetDate)
+                    RecordList(
+                        items = history.uiItems,
+                        weightUnit = history.weightUnit,
+                        modifier = Modifier.testTag("history"),
+                        listState = history.listState,
+                        expandedRecordIds = history.expandedRecordIds,
+                        hasNewer = history.hasNewer,
+                        onScrollToTopClick = { history.scrollToTop(null) },
+                        onTimelineDrop = if (filterIds == null) history::onTimelineDrop else null
+                    )
+                }
+            }
+        }
+        awaitRows { it.isNotEmpty() }
+    }
+
+    private fun rows() = history.uiItems.filterIsInstance<RecordDisplayItem.RecordGroup>()
+        .flatMap { item -> item.records.map { it.record.id } }
+
+    private fun awaitRows(condition: (List<String>) -> Boolean) {
+        composeRule.waitUntil(5_000) {
+            composeRule.waitForIdle()
+            condition(rows())
+        }
+    }
+
+    @Test
+    fun filteredHistory_scrollThroughGroupsBeyondWindowAndBackToLatest() = runBlocking {
+        val exercise = exerciseService.createExercise("Exercise A")
+        val records = List(421) { i ->
+            Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - (i / 3) * 86_400_000L - i)
+        }
+        database.recordDao().insertAll(records)
+        mount(listOf(exercise.id))
+        assertEquals(100, rows().size)
+        val seen = linkedSetOf<String>()
+        seen.addAll(rows())
+        while (rows().last() != records.last().id) {
+            val last = rows().last()
+            composeRule.onNode(hasScrollToIndexAction() and hasAnyAncestor(hasTestTag("history")))
+                .performScrollToIndex(history.uiItems.size)
+            awaitRows { it.lastOrNull() != last }
+            val loaded = rows()
+            assertEquals(loaded.distinct(), loaded)
+            assertTrue("No new page after $last", seen.addAll(loaded))
+        }
+        assertEquals(records.map { it.id }, seen.toList())
+        assertTrue(history.hasNewer)
+        composeRule.onNodeWithTag("scroll_to_top_button").performClick()
+        awaitRows { it.firstOrNull() == "r0" && history.listState.firstVisibleItemIndex == 0 }
+    }
+
+    @Test
+    fun newRecordWhileReadingOlderPages_returnsToActualNewestRecord() = runBlocking {
+        val exercise = exerciseService.createExercise("Exercise A")
+        val records = List(400) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 86_400_000L) }
+        database.recordDao().insertAll(records)
+        mount(listOf(exercise.id))
+        composeRule.onNode(hasScrollToIndexAction() and hasAnyAncestor(hasTestTag("history")))
+            .performScrollToIndex(190)
+        awaitRows { "r120" in it }
+        val added = recordService.createRecord(exercise.id, 3, 10, 50.0, System.currentTimeMillis())
+        global.emitSignal(UiSignal.ScrollToRecord(added.id))
+        awaitRows { it.firstOrNull() == added.id && history.listState.firstVisibleItemIndex == 0 }
+    }
+
+    @Test
+    fun calendarJump_keepsDistantDayVisibleOnRoomRefresh() = runBlocking {
+        val exercise = exerciseService.createExercise("Exercise A")
+        val records = List(600) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 86_400_000L) }
+        database.recordDao().insertAll(records)
+        val target = records[410]
+        val tag = "date_header_${TimeUtils.getWorkoutLocalDate(target.date)}"
+        mount(targetDate = target.date)
+        composeRule.onNodeWithTag(tag).assertIsDisplayed()
+        val added = recordService.createRecord(exercise.id, 3, 10, 50.0, target.date - 1)
+        awaitRows { added.id in it }
+        composeRule.onNodeWithTag(tag).assertIsDisplayed()
+        assertTrue(history.hasNewer)
+        global.emitSignal(UiSignal.DatabaseSeeded)
+        awaitRows { !history.hasNewer && "r0" in it }
     }
 }

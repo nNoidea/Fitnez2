@@ -25,6 +25,7 @@ import com.nnoidea.fitnez2.data.AppDatabase
 import com.nnoidea.fitnez2.data.dataStore
 import com.nnoidea.fitnez2.service.AppContainer
 import com.nnoidea.fitnez2.service.SettingsService
+import com.nnoidea.fitnez2.service.getLatestRecords
 import com.nnoidea.fitnez2.ui.common.GlobalUiState
 import com.nnoidea.fitnez2.ui.common.rememberGlobalUiState
 import kotlinx.coroutines.runBlocking

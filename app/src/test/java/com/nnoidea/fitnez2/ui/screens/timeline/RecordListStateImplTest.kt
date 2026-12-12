@@ -1,7 +1,9 @@
 package com.nnoidea.fitnez2.ui.screens.timeline
 
 import android.content.Context
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nnoidea.fitnez2.core.localization.globalLocalization
@@ -10,6 +12,7 @@ import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.service.ExerciseService
 import com.nnoidea.fitnez2.service.RecordService
 import com.nnoidea.fitnez2.service.SettingsService
+import com.nnoidea.fitnez2.service.getLatestRecords
 import com.nnoidea.fitnez2.ui.RecordingHaptics
 import com.nnoidea.fitnez2.ui.common.GlobalUiState
 import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
@@ -19,7 +22,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -28,6 +30,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -36,6 +39,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class RecordListStateImplTest {
+
+    @get:Rule val composeRule = createComposeRule()
 
     private val feedback = RecordingHaptics()
     private lateinit var context: Context
@@ -65,33 +70,75 @@ class RecordListStateImplTest {
         database.close()
     }
 
-    private fun createRecordListState(filterExerciseIds: List<String>? = null): RecordListStateImpl {
+    private fun createRecordListState(filterExerciseIds: List<String>? = null, targetDate: Long? = null): RecordListStateImpl {
         return RecordListStateImpl(
             scope = testScope,
             recordService = recordService,
             globalUiState = globalUiState,
             haptics = HapticEngine(feedback),
-            filterExerciseIds = filterExerciseIds
+            filterExerciseIds = filterExerciseIds,
+            targetDate = targetDate
         )
     }
 
     private suspend fun loadHistory(records: List<Record>, filterIds: List<String>? = null): RecordListStateImpl {
         database.recordDao().insertAll(records)
         val state = createRecordListState(filterIds)
-        state.updateExerciseMap(records.associate { it.exerciseId to it.exerciseId })
-        state.loadInitial()
-        withTimeout(5_000) { while (!state.initialLoadDone) delay(10) }
+        state.exerciseMap = records.associate { it.exerciseId to it.exerciseId }
+        collectHistory(state)
         return state
     }
 
     private fun RecordListStateImpl.visibleIds() = uiItems.filterIsInstance<RecordDisplayItem.RecordGroup>()
         .flatMap { group -> group.records.map { it.record.id } }
 
-    private suspend fun awaitUpdate(action: () -> Unit) {
-        val scopeJob = testScope.coroutineContext.job
-        val initialJobs = scopeJob.children.toSet()
-        action()
-        withTimeout(5_000) { scopeJob.children.filterNot { it in initialJobs }.forEach { it.join() } }
+    private fun waitForPage(condition: () -> Boolean) {
+        composeRule.waitUntil(5_000) {
+            composeRule.waitForIdle()
+            condition()
+        }
+    }
+
+    private fun collectHistory(state: RecordListStateImpl) {
+        composeRule.setContent {
+            LaunchedEffect(state) { state.collectHistory() }
+        }
+        waitForPage { state.initialLoadDone }
+    }
+
+    private fun RecordListStateImpl.page(older: Boolean = true) {
+        val before = pages
+        val index = before.placeholdersBefore + if (older) before.items.lastIndex else 0
+        composeRule.runOnIdle { accessRecord(index) }
+        waitForPage {
+            val after = pages
+            if (older) after.placeholdersAfter < before.placeholdersAfter
+            else after.placeholdersBefore < before.placeholdersBefore
+        }
+    }
+
+    @Test
+    fun failedRoomPage_offersRetryAndRecovers() = checkHistoryRetry(null)
+
+    @Test
+    fun failedCalendarLookup_offersRetryAndRecovers() = checkHistoryRetry(1_700_000_000_000L)
+
+    private fun checkHistoryRetry(targetDate: Long?) = runBlocking {
+        val exercise = exerciseService.createExercise("Exercise A")
+        val row = recordService.createRecord(exercise.id, 2, 8, 40.0, 1_700_000_000_000L)
+        val state = createRecordListState(targetDate = targetDate)
+        state.exerciseMap = mapOf(exercise.id to exercise.name)
+        // Temporarily make the query fail on this test's disposable in-memory database.
+        val db = database.openHelper.writableDatabase
+        db.execSQL("ALTER TABLE record RENAME COLUMN date TO unavailable")
+        composeRule.setContent { LaunchedEffect(state) { state.collectHistory() } }
+        waitForPage { globalUiState.snackbarHostState.currentSnackbarData != null }
+        val snackbar = requireNotNull(globalUiState.snackbarHostState.currentSnackbarData)
+        assertEquals(globalLocalization.errorHistoryLoad, snackbar.visuals.message)
+        assertEquals(globalLocalization.labelRetry, snackbar.visuals.actionLabel)
+        db.execSQL("ALTER TABLE record RENAME COLUMN unavailable TO date")
+        snackbar.performAction()
+        waitForPage { state.visibleIds() == listOf(row.id) }
     }
 
     @Test
@@ -99,9 +146,10 @@ class RecordListStateImplTest {
         val exercise = exerciseService.createExercise("Exercise A")
         val records = List(401) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i / 3, 400 - i) }
         val state = loadHistory(records, listOf(exercise.id))
-        repeat(7) { awaitUpdate { state.loadMore() } }
-        assertEquals(300, state.visibleIds().distinct().size)
-        assertEquals(records.takeLast(300).map { it.id }, state.visibleIds())
+        repeat(7) { state.page() }
+        val retained = state.visibleIds()
+        assertTrue(retained.size in 200..300)
+        assertEquals(records.takeLast(retained.size).map { it.id }, retained)
     }
 
     @Test
@@ -111,9 +159,10 @@ class RecordListStateImplTest {
         val records = List(350) { i -> Record("r$i", selected[i % 2], 2, 8, 40.0, 1_700_000_000_000L - i * 2L) }
         val unrelated = records.map { it.copy(id = "other-${it.id}", exerciseId = other.id, date = it.date + 1) }
         val state = loadHistory(records + unrelated, selected)
-        repeat(5) { awaitUpdate { state.loadMore() } }
+        repeat(5) { state.page() }
         assertTrue(state.hasNewer)
-        awaitUpdate { state.loadNewer() }
+        // Paging may evict the entire 100-row initial page, then prepend 50 rows at a time.
+        while (state.hasNewer) state.page(older = false)
         assertEquals(300, state.visibleIds().size)
         assertEquals(records.take(300).map { it.id }, state.visibleIds())
     }
@@ -126,9 +175,10 @@ class RecordListStateImplTest {
         val state = loadHistory(records)
         assertEquals(100, state.visibleIds().size)
         val target = records.last().date - day
-        awaitUpdate { state.onEditRecordsTimestamp(listOf(records.first()), target) }
+        state.onEditRecordsTimestamp(listOf(records.first()), target)
+        waitForPage { state.visibleIds().firstOrNull() == "r1" }
         assertEquals(target, recordService.getRecordById("r0")?.date)
-        repeat(2) { awaitUpdate { state.loadMore() } }
+        state.page()
         assertEquals(150, recordService.getTotalRecordCount())
         assertEquals(150, state.visibleIds().size)
         assertEquals(recordService.getLatestRecords(150).map { it.id }, state.visibleIds())
@@ -139,11 +189,13 @@ class RecordListStateImplTest {
         val exercise = exerciseService.createExercise("Exercise A")
         val records = List(350) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 86_400_000L) }
         val state = loadHistory(records)
-        repeat(5) { awaitUpdate { state.loadMore() } }
+        repeat(5) { state.page() }
         assertTrue(state.hasNewer)
-        awaitUpdate { state.onEditRecordsTimestamp(listOf(records.last()), records.first().date + 1000) }
-        repeat(2) { awaitUpdate { state.loadNewer() } }
-        assertEquals(recordService.getLatestRecords(300).map { it.id }, state.visibleIds())
+        composeRule.runOnIdle { state.accessRecord(records.lastIndex) }
+        state.onEditRecordsTimestamp(listOf(records.last()), records.first().date + 1000)
+        waitForPage { state.visibleIds().lastOrNull() == "r348" }
+        while (state.hasNewer) state.page(older = false)
+        assertEquals(recordService.getLatestRecords(state.visibleIds().size).map { it.id }, state.visibleIds())
     }
 
     @Test
@@ -151,13 +203,12 @@ class RecordListStateImplTest {
         val exercise = exerciseService.createExercise("Exercise A")
         val records = List(101) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 86_400_000L) }
         val state = loadHistory(records)
-        val earlier = recordService.createRecord(exercise.id, 2, 8, 40.0, records.last().date - 1000)
-        awaitUpdate { state.handleSignalInsert(earlier.id) }
+        recordService.createRecord(exercise.id, 2, 8, 40.0, records.last().date - 1000)
+        waitForPage { state.pages.size == 102 }
         assertEquals(100, state.visibleIds().size)
-        val moved = recordService.updateRecordDates(listOf(records.last().copy(date = records.first().date - 1000)))
-        state.handleSignalBatchUpdate(moved)
-        assertEquals(records.last().id, state.visibleIds()[1])
-        awaitUpdate { state.loadMore() }
+        recordService.updateRecordDates(listOf(records.last().copy(date = records.first().date - 1000)))
+        waitForPage { state.visibleIds().getOrNull(1) == records.last().id }
+        state.page()
         assertEquals(recordService.getLatestRecords(102).map { it.id }, state.visibleIds())
     }
 
@@ -166,8 +217,8 @@ class RecordListStateImplTest {
         val exercise = exerciseService.createExercise("Exercise A")
         val records = List(101) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 1000L) }
         val state = loadHistory(records)
-        val moved = recordService.updateRecordDates(records.take(99).map { it.copy(date = it.date - 86_400_000L) })
-        awaitUpdate { state.handleSignalBatchUpdate(moved) }
+        recordService.updateRecordDates(records.take(99).map { it.copy(date = it.date - 86_400_000L) })
+        waitForPage { state.visibleIds().firstOrNull() == "r99" }
         assertEquals(listOf("r99", "r100"), state.visibleIds().take(2))
     }
 
@@ -176,9 +227,8 @@ class RecordListStateImplTest {
         val exercise = exerciseService.createExercise("Exercise A")
         val records = List(101) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 1000L) }
         val state = loadHistory(records)
-        val moved = recordService.updateRecordDates(records.take(100).map { it.copy(date = it.date - 86_400_000L) })
-        state.handleSignalBatchUpdate(moved)
-        withTimeout(5_000) { while (state.visibleIds().isEmpty()) delay(10) }
+        recordService.updateRecordDates(records.take(100).map { it.copy(date = it.date - 86_400_000L) })
+        waitForPage { state.visibleIds().firstOrNull() == "r100" }
         assertEquals(recordService.getLatestRecords(100).map { it.id }, state.visibleIds())
     }
 
@@ -187,9 +237,9 @@ class RecordListStateImplTest {
         val exercise = exerciseService.createExercise("Exercise A")
         val records = List(301) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 1000L) }
         val state = loadHistory(records)
-        repeat(5) { awaitUpdate { state.loadMore() } }
-        val moved = recordService.updateRecordDates(records.drop(2).map { it.copy(date = it.date + 86_400_000L) })
-        awaitUpdate { state.handleSignalBatchUpdate(moved) }
+        repeat(5) { state.page() }
+        recordService.updateRecordDates(records.drop(2).map { it.copy(date = it.date + 86_400_000L) })
+        waitForPage { state.visibleIds().lastOrNull() == "r1" }
         assertEquals(listOf("r0", "r1"), state.visibleIds().takeLast(2))
     }
 
@@ -219,8 +269,8 @@ class RecordListStateImplTest {
         recordService.createRecord(squat.id, sets = 3, reps = 10, weight = 105.0, date = 2000L)
 
         val state = createRecordListState()
-        state.updateExerciseMap(mapOf(squat.id to squat.name))
-        state.loadInitial()
+        state.exerciseMap = mapOf(squat.id to squat.name)
+        collectHistory(state)
 
         withTimeout(3000) {
             while (state.uiItems.isEmpty()) {
@@ -255,6 +305,32 @@ class RecordListStateImplTest {
         }
 
         assertEquals(0, recordService.getTotalRecordCount())
+    }
+
+    @Test
+    fun staleGroupDelete_keepsRemainingRecordsAndReportsFailure() = checkFailedDeletion(undo = false)
+
+    @Test
+    fun undoAfterExerciseDeletion_reportsFailureWithoutRestoringOrphans() = checkFailedDeletion(undo = true)
+
+    private fun checkFailedDeletion(undo: Boolean) = runBlocking {
+        val exercise = exerciseService.createExercise("Exercise A")
+        val row = Record("current", exercise.id, 2, 8, 40.0, 1_700_000_000_000L)
+        val state = loadHistory(listOf(row))
+        if (undo) {
+            state.onDeleteRequest(row)
+            waitForPage { globalUiState.snackbarHostState.currentSnackbarData != null }
+            exerciseService.deleteExercise(exercise.id)
+            globalUiState.snackbarHostState.currentSnackbarData!!.performAction()
+        } else {
+            state.onDeleteGroupRequest(listOf(row, row.copy(id = "already-deleted")))
+        }
+        waitForPage {
+            globalUiState.snackbarHostState.currentSnackbarData?.visuals?.message == globalLocalization.errorHistoryUpdate
+        }
+        val expected = if (undo) emptyList() else listOf(row.id)
+        waitForPage { state.visibleIds() == expected }
+        assertEquals(expected.size, recordService.getTotalRecordCount())
     }
 
     @Test
@@ -300,8 +376,8 @@ class RecordListStateImplTest {
         recordService.createRecord(bench.id, sets = 3, reps = 10, weight = 80.0, date = 2000L)
 
         val state = createRecordListState()
-        state.updateExerciseMap(mapOf(squat.id to squat.name, bench.id to bench.name))
-        state.loadInitial()
+        state.exerciseMap = mapOf(squat.id to squat.name, bench.id to bench.name)
+        collectHistory(state)
 
         withTimeout(3000) {
             while (state.uiItems.size < 3) {
@@ -311,7 +387,7 @@ class RecordListStateImplTest {
 
         // Delete squat: database cascades deletion, and exerciseMap updates without squat
         exerciseService.deleteExercise(squat.id)
-        state.updateExerciseMap(mapOf(bench.id to bench.name))
+        state.exerciseMap = mapOf(bench.id to bench.name)
 
         // uiItems must immediately exclude squat records without reloading/restarting
         val recordGroups = state.uiItems.filterIsInstance<RecordDisplayItem.RecordGroup>()

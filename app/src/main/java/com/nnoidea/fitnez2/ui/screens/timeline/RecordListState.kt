@@ -2,18 +2,25 @@ package com.nnoidea.fitnez2.ui.screens.timeline
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.paging.LoadState
+import androidx.paging.CombinedLoadStates
+import androidx.paging.ItemSnapshotList
+import androidx.paging.PagingData
+import androidx.paging.PagingDataEvent
+import androidx.paging.PagingDataPresenter
 import com.nnoidea.fitnez2.core.TimeUtils
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.service.RecordService
 import com.nnoidea.fitnez2.ui.common.GlobalUiState
-import com.nnoidea.fitnez2.ui.common.UiSignal
 import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 import com.nnoidea.fitnez2.ui.components.recordlist.RecordDisplayItem
 import com.nnoidea.fitnez2.ui.components.recordlist.TimelineDragItem
@@ -24,13 +31,17 @@ import com.nnoidea.fitnez2.ui.components.recordlist.smoothScrollToTop
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 @Stable
-    interface RecordListState {
+interface RecordListState {
     val listState: LazyListState
     val uiItems: List<RecordDisplayItem>
     val weightUnit: String
@@ -50,12 +61,8 @@ import kotlinx.coroutines.withTimeoutOrNull
         onMoved: () -> Unit = {}
     )
     suspend fun hasRecordsOnDay(day: LocalDate): Boolean
-    fun setEditingDay(day: LocalDate?)
     fun showTimestampFor(recordId: String)
     suspend fun scrollToTop(recordId: String?)
-    fun loadInitial()
-    suspend fun loadUntilDate(targetDate: Long)
-    fun updateExerciseMap(map: Map<String, String>)
 }
 
 @Stable
@@ -64,145 +71,85 @@ class RecordListStateImpl(
     private val recordService: RecordService,
     private val globalUiState: GlobalUiState,
     private val haptics: HapticEngine,
-    val filterExerciseIds: List<String>? = null,
+    private val filterExerciseIds: List<String>?,
+    targetDate: Long?,
     private val useAlternatingColors: Boolean = true
 ) : RecordListState {
 
     override val listState = LazyListState()
     override var weightUnit by mutableStateOf("kg")
-    override var uiItems by mutableStateOf<List<RecordDisplayItem>>(emptyList())
-    override var initialLoadDone by mutableStateOf(false)
     override val expandedRecordIds = mutableStateMapOf<String, Boolean>()
     override val timestampTokens = mutableStateMapOf<String, Long>()
-
-    private var loadedRecords by mutableStateOf<List<Record>>(emptyList())
-    private var hasMore by mutableStateOf(true)
-    override var hasNewer by mutableStateOf(false)
-    private var isLoading by mutableStateOf(false)
-    private var activeEditingDay by mutableStateOf<LocalDate?>(null)
+    var activeEditingDay by mutableStateOf<LocalDate?>(null)
+    var exerciseMap by mutableStateOf<Map<String, String>?>(null)
     private val newestFirst = compareByDescending<Record> { it.date }
         .thenByDescending { it.orderNumber }
         .thenByDescending { it.id }
 
-    var exerciseMap by mutableStateOf<Map<String, String>>(emptyMap())
-
-    companion object {
-        private const val INITIAL_LOAD = 100
-        private const val PAGE_SIZE = 50
-        private const val WINDOW_SIZE = 300
+    val targetDay = targetDate?.let { TimeUtils.getWorkoutLocalDate(it, globalUiState.nightModeHour) }
+    private fun historyFor(day: LocalDate?): Flow<PagingData<Record>> = recordService.history(
+        filterExerciseIds, day?.let { TimeUtils.getWorkoutDayEndEpochMillis(it, globalUiState.nightModeHour) }
+    ).catch {
+        // The calendar position query runs before Paging owns the load.
+        showHistoryRetry { history = historyFor(day) }
     }
 
-    private val olderCursor get(): Triple<Long, Int, String>? {
-        val last = loadedRecords.lastOrNull() ?: return null
-        return Triple(last.date, last.orderNumber, last.id)
-    }
-
-    private val newerCursor get(): Triple<Long, Int, String>? {
-        val first = loadedRecords.firstOrNull() ?: return null
-        return Triple(first.date, first.orderNumber, first.id)
-    }
-
-    override fun loadInitial() {
-        scope.launch {
-            try {
-                loadedRecords = if (filterExerciseIds == null) {
-                    recordService.getLatestRecords(INITIAL_LOAD)
-                } else {
-                    recordService.getRecordsByExerciseIds(filterExerciseIds, INITIAL_LOAD)
-                }
-                hasMore = loadedRecords.size >= INITIAL_LOAD
-                hasNewer = false
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                loadedRecords = emptyList()
-                hasMore = false
-            }
-            rebuildItems()
-            initialLoadDone = true
-            listState.scrollToItem(0)
+    private var history by mutableStateOf(historyFor(targetDay))
+    var pages by mutableStateOf(ItemSnapshotList<Record>(0, 0, emptyList()), referentialEqualityPolicy())
+        private set
+    private var loads by mutableStateOf<CombinedLoadStates?>(null)
+    private val presenter = object : PagingDataPresenter<Record>(scope.coroutineContext.minusKey(Job)) {
+        override suspend fun presentPagingDataEvent(event: PagingDataEvent<Record>) {
+            pages = snapshot()
+        }
+    }.apply {
+        addLoadStateListener { states ->
+            if (states.hasError && loads?.hasError != true) showHistoryRetry(::retry)
+            loads = states
         }
     }
 
-    fun loadMore() {
-        if (!hasMore || isLoading) return
-        scope.launch {
-            isLoading = true
-            try {
-                val cursor = olderCursor ?: return@launch
-                val more = recordService.getOlderRecordsAfter(cursor.first, cursor.second, cursor.third, PAGE_SIZE, filterExerciseIds)
-                if (more.isEmpty()) {
-                    hasMore = false
-                } else {
-                    var updated = loadedRecords + more
-                    if (updated.size > WINDOW_SIZE) {
-                        updated = updated.drop(updated.size - WINDOW_SIZE)
-                        hasNewer = true
-                    }
-                    loadedRecords = updated
-                    hasMore = more.size >= PAGE_SIZE
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                hasMore = false
-            } finally {
-                isLoading = false
-                rebuildItems()
-            }
-        }
+    private fun showHistoryRetry(retry: () -> Unit) {
+        globalUiState.showSnackbar(globalLocalization.errorHistoryLoad, globalLocalization.labelRetry, onActionPerformed = retry)
     }
 
-    fun loadNewer() {
-        if (!hasNewer || isLoading) return
-        scope.launch {
-            isLoading = true
-            try {
-                val cursor = newerCursor ?: return@launch
-                val more = recordService.getNewerRecordsBefore(cursor.first, cursor.second, cursor.third, PAGE_SIZE, filterExerciseIds)
-                if (more.isEmpty()) {
-                    hasNewer = false
-                } else {
-                    var updated = more.reversed() + loadedRecords
-                    if (updated.size > WINDOW_SIZE) {
-                        updated = updated.take(WINDOW_SIZE)
-                        hasMore = true
-                    }
-                    loadedRecords = updated
-                    hasNewer = more.size >= PAGE_SIZE
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                hasNewer = false
-            } finally {
-                isLoading = false
-                rebuildItems()
-            }
-        }
+    suspend fun collectHistory() {
+        snapshotFlow { history }.collectLatest { flow -> flow.collectLatest(presenter::collectFrom) }
     }
 
-    override suspend fun loadUntilDate(targetDate: Long) {
+    fun accessRecord(index: Int) {
+        if (index in 0 until presenter.size) presenter[index]
+    }
+
+    private val pendingDeletes = mutableStateMapOf<String, Unit>()
+    override val initialLoadDone: Boolean
+        get() = exerciseMap != null && loads?.refresh is LoadState.NotLoading
+    override val hasNewer: Boolean
+        get() = pages.placeholdersBefore > 0
+
+    // Group only the loaded slice. Placeholder counts still locate it within Room's full result.
+    override val uiItems by derivedStateOf {
+        val records = pages.items
+        val names = exerciseMap.orEmpty()
+        val groups = prepareRecordDisplayItems(
+            records = records.filter { it.exerciseId in names && it.id !in pendingDeletes },
+            exerciseMap = names,
+            useAlternatingColors = useAlternatingColors,
+            rolloverHour = globalUiState.nightModeHour,
+            extraDays = if (filterExerciseIds == null) setOfNotNull(activeEditingDay) else emptySet()
+        )
+        if (loads?.append is LoadState.Loading || (groups.isEmpty() && loads?.refresh is LoadState.Loading)) {
+            groups + RecordDisplayItem.LoadingMore
+        } else groups
+    }
+
+    fun resetToLatest() {
+        history = historyFor(null)
+        listState.requestScrollToItem(0)
+    }
+
+    suspend fun scrollToDate(targetLocalDate: LocalDate) {
         val rolloverHour = globalUiState.nightModeHour
-        val targetLocalDate = TimeUtils.getWorkoutLocalDate(targetDate, rolloverHour)
-        try {
-            val endOfDay = TimeUtils.getWorkoutDayEndEpochMillis(targetLocalDate, rolloverHour)
-            val onOrBefore = recordService.getRecordsOnOrBeforeDate(endOfDay, limit = 100)
-            val newer = recordService.getRecordsAfterDate(endOfDay, limit = 50)
-
-            loadedRecords = newer.reversed() + onOrBefore
-            hasNewer = newer.size >= 50
-            hasMore = onOrBefore.size >= 100
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            loadedRecords = emptyList()
-            hasMore = false
-            hasNewer = false
-        }
-        rebuildItems()
-        initialLoadDone = true
-
         val flattened = buildTimelineDragItems(
             items = uiItems,
             showHeaders = true,
@@ -223,36 +170,6 @@ class RecordListStateImpl(
             }
         }
         listState.scrollToItem(targetLazyIndex)
-    }
-
-    override fun setEditingDay(day: LocalDate?) {
-        if (activeEditingDay == day) return
-        activeEditingDay = day
-        rebuildItems()
-    }
-
-    internal fun rebuildItems() {
-        val eligibleRecords = loadedRecords.filter {
-            exerciseMap.containsKey(it.exerciseId) &&
-            (filterExerciseIds == null || it.exerciseId in filterExerciseIds)
-        }
-        val extraDays = if (filterExerciseIds == null && activeEditingDay != null) {
-            setOfNotNull(activeEditingDay)
-        } else {
-            emptySet()
-        }
-        val items = prepareRecordDisplayItems(
-            records = eligibleRecords,
-            exerciseMap = exerciseMap,
-            useAlternatingColors = useAlternatingColors,
-            rolloverHour = globalUiState.nightModeHour,
-            extraDays = extraDays
-        )
-        uiItems = if (isLoading) {
-            items + RecordDisplayItem.LoadingMore
-        } else {
-            items
-        }
     }
 
     override fun onTimelineDrop(result: TimelineDropResult) {
@@ -279,9 +196,7 @@ class RecordListStateImpl(
                     return@launch
                 }
                 if (plan.updates.isEmpty()) return@launch
-                val persisted = recordService.updateRecordDates(plan.updates)
-                updateRecordsInList(persisted)
-                globalUiState.emitSignal(UiSignal.RecordsUpdated(persisted))
+                recordService.updateRecordDates(plan.updates)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -322,9 +237,7 @@ class RecordListStateImpl(
                     return@launch
                 }
                 if (plan.updates.isEmpty()) return@launch
-                val persisted = recordService.updateRecordDates(plan.updates)
-                updateRecordsInList(persisted)
-                globalUiState.emitSignal(UiSignal.RecordsUpdated(persisted))
+                recordService.updateRecordDates(plan.updates)
                 onMoved()
             } catch (e: CancellationException) {
                 throw e
@@ -366,9 +279,7 @@ class RecordListStateImpl(
                     return@launch
                 }
                 if (plan.updates.isEmpty()) return@launch
-                val persisted = recordService.updateRecordDates(plan.updates)
-                updateRecordsInList(persisted)
-                globalUiState.emitSignal(UiSignal.RecordsUpdated(persisted))
+                recordService.updateRecordDates(plan.updates)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -377,120 +288,49 @@ class RecordListStateImpl(
         }
     }
 
-    override fun onUpdateRequest(record: Record) {
+    private fun launchRecordChange(change: suspend () -> Unit) {
         scope.launch {
             try {
-                recordService.updateRecord(record.id, record.sets, record.reps, record.weight)
-                updateRecordsInList(listOf(record))
-                globalUiState.emitSignal(UiSignal.RecordUpdated(record))
-            } catch (e: CancellationException) { throw e } catch (_: Exception) {}
-        }
-    }
-
-    override fun onDeleteRequest(record: Record) {
-        val optimisticSnapshot = loadedRecords.firstOrNull { it.id == record.id } ?: record
-        removeRecordFromList(record.id)
-        scope.launch {
-            val recordSnapshot = recordService.getRecordById(record.id) ?: optimisticSnapshot
-            recordService.deleteRecord(record.id)
-            globalUiState.emitSignal(UiSignal.RecordDeleted(record.id))
-            globalUiState.showSnackbar(
-                message = globalLocalization.labelRecordDeleted,
-                actionLabel = globalLocalization.labelUndo,
-                onActionPerformed = {
-                    haptics.confirm()
-                    scope.launch {
-                        val restoredRecord = recordService.restoreRecord(recordSnapshot)
-                        globalUiState.emitSignal(UiSignal.RecordInserted(restoredRecord.id))
-                    }
-                }
-            )
-        }
-    }
-
-    override fun onDeleteGroupRequest(records: List<Record>) {
-        if (records.isEmpty()) return
-        val snapshotRecords = records.toList()
-        removeRecordsFromList(snapshotRecords.mapTo(HashSet()) { it.id })
-        scope.launch {
-            snapshotRecords.forEach { recordService.deleteRecord(it.id) }
-            globalUiState.emitSignal(UiSignal.RecordDeleted(snapshotRecords.last().id))
-            globalUiState.showSnackbar(
-                message = globalLocalization.labelRecordsDeleted,
-                actionLabel = globalLocalization.labelUndo,
-                onActionPerformed = {
-                    haptics.confirm()
-                    scope.launch {
-                        snapshotRecords.forEach {
-                            val r = recordService.restoreRecord(it)
-                            globalUiState.emitSignal(UiSignal.RecordInserted(r.id))
-                        }
-                    }
-                }
-            )
-        }
-    }
-
-    private fun updateRecordsInList(records: List<Record>) {
-        if (records.isEmpty()) return
-        // Paging starts at the first and last displayed records. A move past either
-        // unloaded edge must leave the intervening records reachable by scrolling.
-        val newest = loadedRecords.firstOrNull()?.takeIf { hasNewer }
-        val oldest = loadedRecords.lastOrNull()?.takeIf { hasMore }
-        val changedIds = records.mapTo(mutableSetOf()) { it.id }
-        val updated = loadedRecords.filterNot { it.id in changedIds } + records.filter {
-            (newest == null || newestFirst.compare(it, newest) >= 0) &&
-                (oldest == null || newestFirst.compare(it, oldest) <= 0)
-        }
-        val sorted = updated.sortedWith(newestFirst)
-        if (sorted == loadedRecords) return
-        val needsRefill = sorted.size < loadedRecords.size && sorted.size < PAGE_SIZE
-        loadedRecords = sorted
-        rebuildItems()
-        // After a large move the list may be too short to trigger scroll paging.
-        if (needsRefill) {
-            when {
-                sorted.isEmpty() -> loadInitial()
-                hasMore -> loadMore()
-                else -> loadNewer()
+                change()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                globalUiState.showSnackbar(globalLocalization.errorHistoryUpdate)
             }
         }
     }
 
-    private fun removeRecordFromList(recordId: String) {
-        loadedRecords = loadedRecords.filter { it.id != recordId }
-        rebuildItems()
+    override fun onUpdateRequest(record: Record) {
+        launchRecordChange { recordService.updateRecord(record.id, record.sets, record.reps, record.weight) }
     }
 
-    private fun removeRecordsFromList(recordIds: Set<String>) {
-        if (recordIds.isEmpty()) return
-        loadedRecords = loadedRecords.filter { it.id !in recordIds }
-        rebuildItems()
-    }
+    override fun onDeleteRequest(record: Record) = delete(listOf(record), globalLocalization.labelRecordDeleted)
 
-    fun handleSignalInsert(recordId: String) {
-        if (loadedRecords.any { it.id == recordId }) return
-        scope.launch {
-            val record = recordService.getRecordById(recordId) ?: return@launch
-            if (loadedRecords.none { it.id == record.id }) handleSignalUpdate(record)
+    override fun onDeleteGroupRequest(records: List<Record>) = delete(records, globalLocalization.labelRecordsDeleted)
+
+    private fun delete(records: List<Record>, message: String) {
+        if (records.isEmpty()) return
+        val ids = records.map { it.id }.toSet()
+        ids.forEach { pendingDeletes[it] = Unit }
+        launchRecordChange {
+            try {
+                val deleted = recordService.deleteRecords(ids)
+                globalUiState.showSnackbar(
+                    message = message,
+                    actionLabel = globalLocalization.labelUndo,
+                    onActionPerformed = {
+                        haptics.confirm()
+                        launchRecordChange { recordService.restoreRecords(deleted) }
+                    }
+                )
+                // Keep the swipe optimistic until Room publishes the deletion.
+                withTimeoutOrNull(2_000) {
+                    snapshotFlow { pages.items }.first { rows -> rows.none { it.id in ids } }
+                }
+            } finally {
+                ids.forEach { pendingDeletes.remove(it) }
+            }
         }
-    }
-
-    fun handleSignalUpdate(record: Record) = handleSignalBatchUpdate(listOf(record))
-
-    fun handleSignalBatchUpdate(records: List<Record>) {
-        val relevant = if (filterExerciseIds != null) {
-            records.filter { it.exerciseId in filterExerciseIds }
-        } else {
-            records
-        }
-        if (relevant.isEmpty()) return
-        updateRecordsInList(relevant)
-    }
-
-    fun handleSignalDelete(recordId: String) {
-        if (loadedRecords.none { it.id == recordId }) return
-        removeRecordFromList(recordId)
     }
 
     override fun showTimestampFor(recordId: String) {
@@ -505,12 +345,13 @@ class RecordListStateImpl(
     override suspend fun scrollToTop(recordId: String?) {
         if (recordId == null) {
             if (hasNewer) {
-                loadInitial()
+                resetToLatest()
             } else {
                 listState.smoothScrollToTop()
             }
             return
         }
+        if (hasNewer && activeEditingDay == null) resetToLatest()
         withTimeoutOrNull(2000) {
             snapshotFlow { uiItems }.first { items ->
                 items.any { it is RecordDisplayItem.RecordGroup && it.records.any { r -> r.record.id == recordId } }
@@ -541,18 +382,4 @@ class RecordListStateImpl(
             listState.scrollToItem(0)
         }
     }
-
-    override fun updateExerciseMap(map: Map<String, String>) {
-        val prevMap = this.exerciseMap
-        this.exerciseMap = map
-        if ((loadedRecords.isNotEmpty() || activeEditingDay != null) && prevMap != map) {
-            val filtered = loadedRecords.filter { it.exerciseId in map.keys }
-            if (filtered.size != loadedRecords.size) {
-                loadedRecords = filtered
-            }
-            rebuildItems()
-        }
-    }
-
-    fun updateWeightUnit(unit: String) { this.weightUnit = unit }
 }

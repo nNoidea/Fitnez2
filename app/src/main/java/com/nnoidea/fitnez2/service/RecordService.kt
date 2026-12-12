@@ -1,5 +1,8 @@
 package com.nnoidea.fitnez2.service
 
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
 import androidx.room.withTransaction
 import com.nnoidea.fitnez2.data.AppDatabase
 import com.nnoidea.fitnez2.data.entities.Record
@@ -7,6 +10,8 @@ import com.nnoidea.fitnez2.data.models.RecordWithExercise
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.verification.RecordVerifier
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 
 class RecordService(private val database: AppDatabase) {
 
@@ -14,7 +19,17 @@ class RecordService(private val database: AppDatabase) {
 
     suspend fun getRecordById(recordId: String): Record? = dao.getRecordById(recordId)
 
-    suspend fun getLatestRecords(limit: Int = 100): List<Record> = dao.getLatestRecords(limit)
+    fun history(exerciseIds: List<String>? = null, dayEnd: Long? = null): Flow<PagingData<Record>> = flow {
+        val config = PagingConfig(pageSize = 50, initialLoadSize = 100, prefetchDistance = 10, maxSize = 300)
+        // Calendar navigation opens the full timeline with context on both sides of the target.
+        val start = if (dayEnd != null && exerciseIds == null) {
+            (dao.countRecordsAfter(dayEnd) - config.initialLoadSize / 2).coerceAtLeast(0)
+        } else 0
+        val pager = Pager(config, initialKey = start) {
+            if (exerciseIds == null) dao.history() else dao.historyForExercises(exerciseIds)
+        }
+        emitAll(pager.flow)
+    }
 
     suspend fun getRecordsByExerciseId(exerciseId: String, limit: Int = 100): List<Record> =
         dao.getRecordsByExerciseId(exerciseId, limit)
@@ -22,23 +37,10 @@ class RecordService(private val database: AppDatabase) {
     fun getRecordsByExerciseIdFlow(exerciseId: String): Flow<List<Record>> =
         dao.getRecordsByExerciseIdFlow(exerciseId)
 
-    suspend fun getRecordsByExerciseIds(exerciseIds: List<String>, limit: Int = 100): List<Record> =
-        dao.getRecordsByExerciseIds(exerciseIds, limit)
-
     suspend fun getLatestRecord(): RecordWithExercise? = dao.getLatestRecord()
 
     suspend fun getLatestRecordByExerciseId(exerciseId: String): RecordWithExercise? =
         dao.getLatestRecordByExerciseId(exerciseId)
-
-    suspend fun getOlderRecordsAfter(
-        date: Long, orderNumber: Int, id: String, limit: Int = 50, exerciseIds: List<String>? = null
-    ): List<Record> =
-        dao.getOlderRecordsAfter(date, orderNumber, id, limit, exerciseIds == null, exerciseIds.orEmpty())
-
-    suspend fun getNewerRecordsBefore(
-        date: Long, orderNumber: Int, id: String, limit: Int = 50, exerciseIds: List<String>? = null
-    ): List<Record> =
-        dao.getNewerRecordsBefore(date, orderNumber, id, limit, exerciseIds == null, exerciseIds.orEmpty())
 
     suspend fun getTotalRecordCount(): Int = dao.getTotalRecordCount()
 
@@ -47,12 +49,6 @@ class RecordService(private val database: AppDatabase) {
 
     suspend fun getRecordsByDateRange(startDate: Long, endDate: Long): List<Record> =
         dao.getRecordsByDateRange(startDate, endDate)
-
-    suspend fun getRecordsOnOrBeforeDate(date: Long, limit: Int = 100): List<Record> =
-        dao.getRecordsOnOrBeforeDate(date, limit)
-
-    suspend fun getRecordsAfterDate(date: Long, limit: Int = 50): List<Record> =
-        dao.getRecordsAfterDate(date, limit)
 
     suspend fun createRecord(exerciseId: String, sets: Int, reps: Int, weight: Double, date: Long): Record {
         RecordVerifier.validateRecord(sets, reps, weight)
@@ -91,15 +87,16 @@ class RecordService(private val database: AppDatabase) {
         }
     }
 
-    suspend fun deleteRecord(id: String) {
-        val record = dao.getRecordById(id)
-            ?: throw IllegalArgumentException(globalLocalization.errorRecordNotFoundById(id))
-        dao.deleteRecord(record)
+    suspend fun deleteRecords(ids: Set<String>): List<Record> = database.withTransaction {
+        ids.map { id ->
+            val record = dao.getRecordById(id) ?: throw IllegalArgumentException(globalLocalization.errorRecordNotFoundById(id))
+            dao.deleteRecord(record)
+            record
+        }
     }
 
-    suspend fun restoreRecord(record: Record): Record {
-        RecordVerifier.validateRecord(record.sets, record.reps, record.weight)
-        dao.insertRecord(record)
-        return record
+    suspend fun restoreRecords(records: List<Record>) {
+        records.forEach { RecordVerifier.validateRecord(it.sets, it.reps, it.weight) }
+        dao.insertAll(records)
     }
 }

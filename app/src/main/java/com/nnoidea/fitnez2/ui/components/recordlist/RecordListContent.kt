@@ -342,7 +342,7 @@ private fun LazyListScope.standardRecordItems(
         key = { _, model ->
             when (model) {
                 is RecordDisplayItem.DateHeader -> "header_${model.date}"
-                is RecordDisplayItem.RecordGroup -> "record_group_${model.records.first().record.id}"
+                is RecordDisplayItem.RecordGroup -> "$TIMELINE_ROW_KEY_PREFIX${model.records.first().record.id}"
                 is RecordDisplayItem.LoadingMore -> "loading_more"
             }
         },

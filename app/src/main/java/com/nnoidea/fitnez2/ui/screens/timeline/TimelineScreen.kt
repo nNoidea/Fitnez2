@@ -30,7 +30,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,7 +50,6 @@ import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 import com.nnoidea.fitnez2.ui.components.recordlist.RecordDisplayItem
 import com.nnoidea.fitnez2.ui.components.recordlist.RecordList
 import com.nnoidea.fitnez2.ui.components.tutorial.TimelineTutorialButton
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 @Composable
@@ -62,7 +60,6 @@ fun TimelineScreen(
     onNavigateToWorkout: ((String?) -> Unit)? = null,
     bottomSheetState: HomeBottomSheetState = rememberHomeBottomSheetState()
 ) {
-    val scope = rememberCoroutineScope()
     val globalUiState = LocalGlobalUiState.current
     var editingTimestampRecords by remember { mutableStateOf<List<Record>?>(null) }
     var movingDay by remember { mutableStateOf<LocalDate?>(null) }
@@ -121,9 +118,7 @@ fun TimelineScreen(
                     .testTag("main_timeline_record_list"),
                 extraBottomPadding = bottomSheetState.currentPeekHeightDp.dp + navBarPadding,
                 enableAutoHide = true,
-                onScrollToTopClick = {
-                    scope.launch { recordListState.scrollToTop(null) }
-                },
+                onScrollToTopClick = { recordListState.scrollToTop(null) },
                 onUpdateRequest = { recordListState.onUpdateRequest(it) },
                 onDeleteRequest = { recordListState.onDeleteRequest(it) },
                 onDeleteGroupRequest = { recordListState.onDeleteGroupRequest(it) },

@@ -30,6 +30,7 @@ navigation, haptics, or feedback. Key invariants (mechanically enforced by
    - User feedback via `LocalGlobalUiState.current.showSnackbar(...)` or inline M3 `supportingText` (never `Toast.makeText`).
    - Use `HapticEngine` with Compose `LocalHapticFeedback` for explicit haptics. Avoid duplicating built-in feedback on standard controls. Never use raw View or vibrator APIs.
    - Room `exportSchema = true` with explicit `Migration`s (never `fallbackToDestructiveMigration`).
+   - Timeline and exercise history use Room PagingSources through RecordService. Let Paging 3 refresh on writes. Keep scroll requests separate from record data.
 4. **Keep docs & guards in sync**: Whenever an architectural boundary or convention intentionally
    changes, update `ARCHITECTURE.md`, `AGENTS.md`, and `ArchitectureGuardTest.kt` in the same commit.
    Never silence a guard test or re-introduce `detekt-baseline.xml` to bypass a rule.

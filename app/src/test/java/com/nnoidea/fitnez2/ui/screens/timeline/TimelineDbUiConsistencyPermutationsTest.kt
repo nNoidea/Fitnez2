@@ -16,6 +16,7 @@ import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.data.entities.Workout
 import com.nnoidea.fitnez2.service.AppContainer
 import com.nnoidea.fitnez2.service.SettingsService
+import com.nnoidea.fitnez2.service.getLatestRecords
 import com.nnoidea.fitnez2.ui.common.GlobalUiState
 import com.nnoidea.fitnez2.ui.common.ProvideGlobalUiState
 import com.nnoidea.fitnez2.ui.common.rememberGlobalUiState
@@ -80,6 +81,14 @@ class TimelineDbUiConsistencyPermutationsTest {
         database.close()
     }
 
+    private fun awaitHistory(condition: () -> Boolean) {
+        // Paging posts presentation events to the main looper, which Robolectric pauses.
+        composeRule.waitUntil(3_000) {
+            composeRule.waitForIdle()
+            condition()
+        }
+    }
+
     private fun mountTimelineHarness() {
         composeRule.setContent {
             val gState = rememberGlobalUiState(settingsService)
@@ -109,7 +118,7 @@ class TimelineDbUiConsistencyPermutationsTest {
                 }
             }
         }
-        composeRule.waitUntil(3_000) {
+        awaitHistory {
             ::recordListState.isInitialized && recordListState.initialLoadDone
         }
     }
@@ -379,7 +388,7 @@ class TimelineDbUiConsistencyPermutationsTest {
             weight = rng.nextInt(0, 40) * 2.5
         )
         composeRule.runOnUiThread { recordListState.onUpdateRequest(updated) }
-        composeRule.waitUntil(3_000) {
+        awaitHistory {
             runBlocking {
                 val dbRec = container.recordService.getRecordById(target.id)
                 dbRec == updated && uiRecords().any { it == updated }
@@ -425,7 +434,7 @@ class TimelineDbUiConsistencyPermutationsTest {
                 )
             )
         }
-        composeRule.waitUntil(3_000) {
+        awaitHistory {
             runBlocking {
                 val persistedOrder = recordsOnDay(destDay).map { it.id }
                 persistedOrder == existingOnDest.map { it.id } &&
@@ -449,7 +458,7 @@ class TimelineDbUiConsistencyPermutationsTest {
         composeRule.runOnUiThread {
             recordListState.onEditRecordsTimestamp(listOf(target), chosenMillis)
         }
-        composeRule.waitUntil(3_000) {
+        awaitHistory {
             runBlocking {
                 val fresh = container.recordService.getRecordById(target.id) ?: return@runBlocking false
                 fresh.date != originalDate && uiRecords() == container.recordService.getLatestRecords(500)
@@ -471,7 +480,7 @@ class TimelineDbUiConsistencyPermutationsTest {
         composeRule.runOnUiThread {
             recordListState.onMoveDay(src, dest, placement)
         }
-        composeRule.waitUntil(3_000) {
+        awaitHistory {
             runBlocking {
                 val srcEmpty = recordsOnDay(src).isEmpty()
                 val synced = uiRecords() == container.recordService.getLatestRecords(500)
@@ -500,7 +509,7 @@ class TimelineDbUiConsistencyPermutationsTest {
         .flatMap { g -> g.records.map { it.record } }
 
     private fun awaitDbAndUiCount(expectedCount: Int) {
-        composeRule.waitUntil(3_000) {
+        awaitHistory {
             runBlocking {
                 val db = container.recordService.getLatestRecords(500)
                 db.size == expectedCount && uiRecords() == db
@@ -511,7 +520,7 @@ class TimelineDbUiConsistencyPermutationsTest {
 
     private fun awaitUiMatchesDb(contextLabel: String) {
         try {
-            composeRule.waitUntil(3_000) {
+            awaitHistory {
                 runBlocking {
                     val rollover = globalUiState.nightModeHour
                     val db = container.recordService.getLatestRecords(500)
@@ -549,7 +558,7 @@ class TimelineDbUiConsistencyPermutationsTest {
     }
 
     private fun awaitOrderOnDay(day: LocalDate, expectedExerciseIdsDesc: List<String>) {
-        composeRule.waitUntil(3_000) {
+        awaitHistory {
             runBlocking {
                 val onDay = recordsOnDay(day)
                 onDay.map { it.exerciseId } == expectedExerciseIdsDesc &&

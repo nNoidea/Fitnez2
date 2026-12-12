@@ -55,6 +55,8 @@ fun WorkoutBottomSheet(
                         items = historyState.uiItems,
                         weightUnit = historyState.weightUnit,
                         listState = historyState.listState,
+                        hasNewer = historyState.hasNewer,
+                        onScrollToTopClick = { historyState.scrollToTop(null) },
                         expandedRecordIds = historyState.expandedRecordIds,
                         timestampTokens = historyState.timestampTokens,
                         onShowTimestamp = { historyState.showTimestampFor(it) },

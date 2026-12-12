@@ -77,6 +77,8 @@ fun HomeBottomSheet(
                         items = recordListState.uiItems,
                         weightUnit = recordListState.weightUnit,
                         listState = recordListState.listState,
+                        hasNewer = recordListState.hasNewer,
+                        onScrollToTopClick = { recordListState.scrollToTop(null) },
                         expandedRecordIds = recordListState.expandedRecordIds,
                         timestampTokens = recordListState.timestampTokens,
                         onShowTimestamp = { recordListState.showTimestampFor(it) },

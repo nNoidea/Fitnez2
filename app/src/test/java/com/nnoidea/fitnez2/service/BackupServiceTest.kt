@@ -164,8 +164,8 @@ class BackupServiceTest {
                 assertTrue(backupService.exportData(uri).isSuccess)
                 val initialLength = tempFile.length()
 
-                recordService.deleteRecord(r2.id)
-                recordService.deleteRecord(r3.id)
+                recordService.deleteRecords(setOf(r2.id))
+                recordService.deleteRecords(setOf(r3.id))
                 assertTrue(backupService.exportData(uri).isSuccess)
                 assertTrue(
                     "Shrunk backup file should be smaller than initial file",

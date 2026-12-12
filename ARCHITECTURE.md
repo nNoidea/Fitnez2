@@ -82,6 +82,8 @@ Every screen follows the same structure:
 7. **Database Safety**:
    - `AppDatabase` MUST set `exportSchema = true` with schemas committed under `app/schemas/`.
    - **Never** use `fallbackToDestructiveMigration`. Every schema version bump MUST include a tested Room `Migration`.
+   - Timeline and filtered history share the Paging 3 configuration in `RecordService.history`. Room provides ordered `PagingSource` queries and invalidates them on writes. `UiSignal` carries scroll and reset requests only.
+   - `RecordListStateImpl` uses `PagingDataPresenter` to group the loaded records into workout days. Match visible card keys to record positions before reporting access to Paging, since headers and collapsed groups change list indices.
 8. **Quality Gates (`make test`)**:
    - Kotlin compiler **`-Werror`** (`allWarningsAsErrors = true` across all Kotlin compile tasks — debug, release, and unit tests).
    - `./gradlew detekt` with **zero baseline** (no `app/detekt-baseline.xml`), including `coroutines`, `potential-bugs`, and **`io.nlopez.compose.rules:detekt`** Compose correctness/performance checks.

@@ -183,7 +183,7 @@ fun RecordList(
     onDeleteRequest: ((Record) -> Unit)? = null,
     onDeleteGroupRequest: ((List<Record>) -> Unit)? = null,
     onReorderRequest: ((fromIndex: Int, toIndex: Int) -> Unit)? = null,
-    onScrollToTopClick: (() -> Unit)? = null,
+    onScrollToTopClick: (suspend () -> Unit)? = null,
     editingDay: LocalDate? = null,
     onDateHeaderLongPress: ((LocalDate) -> Unit)? = null,
     onTimestampLongPress: ((List<Record>) -> Unit)? = null,

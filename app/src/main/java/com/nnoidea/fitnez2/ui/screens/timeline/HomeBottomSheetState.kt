@@ -88,7 +88,6 @@ class HomeBottomSheetState(
         if (plan.limitReached) return null
         if (plan.shiftedExisting.isNotEmpty()) {
             recordService.updateRecordDates(plan.shiftedExisting)
-            onEmitSignal(UiSignal.RecordsUpdated(plan.shiftedExisting))
         }
         return plan.newDates
     }
@@ -199,7 +198,6 @@ class HomeBottomSheetState(
             weight = inputs.weight,
             date = timestamps.first()
         )
-        onEmitSignal(UiSignal.RecordInserted(newRecord.id))
         onEmitSignal(UiSignal.ScrollToRecord(newRecord.id))
         haptics.confirm()
     }
@@ -233,7 +231,6 @@ class HomeBottomSheetState(
                 date = timestamps[idx]
             )
             lastInsertedId = record.id
-            onEmitSignal(UiSignal.RecordInserted(lastInsertedId))
         }
         onEmitSignal(UiSignal.ScrollToRecord(lastInsertedId))
         haptics.confirm()

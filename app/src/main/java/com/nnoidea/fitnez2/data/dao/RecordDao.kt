@@ -1,5 +1,6 @@
 package com.nnoidea.fitnez2.data.dao
 
+import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
@@ -28,17 +29,20 @@ interface RecordDao {
     @Query("SELECT * FROM record WHERE id = :recordId")
     suspend fun getRecordById(recordId: String): Record?
 
-    @Query("SELECT * FROM record ORDER BY date DESC, orderNumber DESC, id DESC LIMIT :limit")
-    suspend fun getLatestRecords(limit: Int = 100): List<Record>
+    @Query("SELECT * FROM record ORDER BY date DESC, orderNumber DESC, id DESC")
+    fun history(): PagingSource<Int, Record>
+
+    @Query("SELECT * FROM record WHERE exerciseId IN (:exerciseIds) ORDER BY date DESC, orderNumber DESC, id DESC")
+    fun historyForExercises(exerciseIds: List<String>): PagingSource<Int, Record>
+
+    @Query("SELECT COUNT(*) FROM record WHERE date > :date")
+    suspend fun countRecordsAfter(date: Long): Int
 
     @Query("SELECT * FROM record WHERE exerciseId = :exerciseId ORDER BY date DESC, orderNumber DESC, id DESC LIMIT :limit")
     suspend fun getRecordsByExerciseId(exerciseId: String, limit: Int = 100): List<Record>
 
     @Query("SELECT * FROM record WHERE exerciseId = :exerciseId ORDER BY date ASC LIMIT 2000")
     fun getRecordsByExerciseIdFlow(exerciseId: String): Flow<List<Record>>
-
-    @Query("SELECT * FROM record WHERE exerciseId IN (:exerciseIds) ORDER BY date DESC, orderNumber DESC, id DESC LIMIT :limit")
-    suspend fun getRecordsByExerciseIds(exerciseIds: List<String>, limit: Int = 100): List<Record>
 
     @Query("""
         SELECT record.*, exercise.name as exerciseName 
@@ -59,36 +63,6 @@ interface RecordDao {
     """)
     suspend fun getLatestRecordByExerciseId(exerciseId: String): RecordWithExercise?
 
-    @Query(
-        """
-        SELECT * FROM record
-        WHERE (:allExercises OR exerciseId IN (:exerciseIds))
-          AND ((date < :date)
-           OR (date = :date AND orderNumber < :orderNumber)
-           OR (date = :date AND orderNumber = :orderNumber AND id < :id))
-        ORDER BY date DESC, orderNumber DESC, id DESC
-        LIMIT :limit
-        """
-    )
-    suspend fun getOlderRecordsAfter(
-        date: Long, orderNumber: Int, id: String, limit: Int, allExercises: Boolean, exerciseIds: List<String>
-    ): List<Record>
-
-    @Query(
-        """
-        SELECT * FROM record
-        WHERE (:allExercises OR exerciseId IN (:exerciseIds))
-          AND ((date > :date)
-           OR (date = :date AND orderNumber > :orderNumber)
-           OR (date = :date AND orderNumber = :orderNumber AND id > :id))
-        ORDER BY date ASC, orderNumber ASC, id ASC
-        LIMIT :limit
-        """
-    )
-    suspend fun getNewerRecordsBefore(
-        date: Long, orderNumber: Int, id: String, limit: Int, allExercises: Boolean, exerciseIds: List<String>
-    ): List<Record>
-
     @Query("SELECT COUNT(*) FROM record")
     suspend fun getTotalRecordCount(): Int
 
@@ -103,12 +77,6 @@ interface RecordDao {
 
     @Query("SELECT COALESCE(MAX(orderNumber), -1) FROM record WHERE exerciseId = :exerciseId AND date = :date")
     suspend fun getMaxOrderNumberForDate(exerciseId: String, date: Long): Int
-
-    @Query("SELECT * FROM record WHERE date <= :date ORDER BY date DESC, orderNumber DESC, id DESC LIMIT :limit")
-    suspend fun getRecordsOnOrBeforeDate(date: Long, limit: Int = 100): List<Record>
-
-    @Query("SELECT * FROM record WHERE date > :date ORDER BY date ASC, orderNumber ASC, id ASC LIMIT :limit")
-    suspend fun getRecordsAfterDate(date: Long, limit: Int = 50): List<Record>
 
     @Query("DELETE FROM record")
     suspend fun deleteAllRecords()

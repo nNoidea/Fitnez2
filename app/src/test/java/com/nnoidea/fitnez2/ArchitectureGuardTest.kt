@@ -140,6 +140,17 @@ class ArchitectureGuardTest {
     }
 
     @Test
+    fun history_usesRoomPagingWithoutManualRecordNotifications() {
+        val dao = stripComments(File(mainSrcDir, "data/dao/RecordDao.kt").readText())
+        val service = stripComments(File(mainSrcDir, "service/RecordService.kt").readText())
+        val signals = stripComments(File(mainSrcDir, "ui/common/UiSignal.kt").readText())
+        assertTrue(dao.contains("PagingSource<Int, Record>"))
+        assertTrue(service.contains("Pager("))
+        assertFalse(signals.contains("data.entities.Record"))
+        assertFalse(Regex("class Record(Inserted|Updated|Deleted)|class RecordsUpdated").containsMatchIn(signals))
+    }
+
+    @Test
     fun haptics_useComposeWithoutVibrationPermission() {
         val manifest = File(rootDir, "app/src/main/AndroidManifest.xml")
         assertFalse(manifest.readText().contains("android.permission.VIBRATE"))

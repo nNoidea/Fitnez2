@@ -30,9 +30,9 @@ import com.nnoidea.fitnez2.data.AppDatabase
 import com.nnoidea.fitnez2.data.dataStore
 import com.nnoidea.fitnez2.service.AppContainer
 import com.nnoidea.fitnez2.service.SettingsService
+import com.nnoidea.fitnez2.service.getLatestRecords
 import com.nnoidea.fitnez2.ui.common.GlobalUiState
 import com.nnoidea.fitnez2.ui.common.ProvideGlobalUiState
-import com.nnoidea.fitnez2.ui.common.UiSignal
 import com.nnoidea.fitnez2.ui.common.rememberGlobalUiState
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
 import kotlinx.coroutines.runBlocking
@@ -810,10 +810,9 @@ class PastWorkoutEdgeCasesUiTest {
             movedTuesdayY < movedDeadliftY && movedDeadliftY < movedBenchY && movedBenchY < movedMondayY && movedMondayY < movedSquatY
         )
 
-        // Also guard the single-record UiSignal.RecordUpdated path when ONLY date changes (same sets/reps/weight).
+        // Room also needs to refresh when only the date changes.
         val reverted = moved.copy(date = tuesday0130)
         container.recordService.updateRecordDates(listOf(reverted))
-        capturedGlobalUiState!!.emitSignal(UiSignal.RecordUpdated(reverted))
         composeRule.waitUntil(3_000) {
             composeRule.onNode(mondayHeader).getUnclippedBoundsInRoot().top <
                 composeRule.onNode(benchCard).getUnclippedBoundsInRoot().top
