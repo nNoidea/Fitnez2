@@ -37,7 +37,7 @@ Use F-Droid to easily update the app on your phone!
 
 ### GitHub
 
-> All release APKs provided on the GitHub Releases page are built entirely in the open by GitHub Actions.
+All release APKs provided on the GitHub Releases page are built entirely in the open by GitHub Actions.
 
 <a href="https://github.com/nNoidea/Fitnez2/releases">
   <img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="80">
