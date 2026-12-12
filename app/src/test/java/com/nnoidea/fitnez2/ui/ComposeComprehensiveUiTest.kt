@@ -19,9 +19,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
@@ -40,6 +42,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -82,6 +86,7 @@ import com.nnoidea.fitnez2.ui.screens.timeline.RecordListState
 import com.nnoidea.fitnez2.ui.screens.timeline.TimelineScreen
 import com.nnoidea.fitnez2.ui.screens.timeline.rememberRecordListState
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
+import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -354,6 +359,80 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
         val today = composeRule.onNodeWithContentDescription(EnglishStrings.labelGoToCurrentMonth)
         today.performClick()
         today.assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w375dp-h812dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun monthlyTitle_fitsLongMonthsOnOneLineAndRestoresFullSizeForShortMonths() {
+        val now = LocalDate.now()
+        val may = "May ${now.year - 1}"
+        var fullMayWidth = 0
+        composeRule.setContent {
+            Fitnez2Theme {
+                fullMayWidth = rememberTextMeasurer().measure(may, MaterialTheme.typography.headlineMedium).size.width
+                ProvideGlobalUiState(container = container) {
+                    MonthlyScreen(onOpenDrawer = {})
+                }
+            }
+        }
+
+        val pager = composeRule.onNode(hasScrollToIndexAction())
+        val currentPage = pager.fetchSemanticsNode().config[SemanticsProperties.CollectionInfo].columnCount / 2
+        val lastDecember = currentPage - now.monthValue
+        fun titleLayout(title: String): TextLayoutResult {
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithText(title)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertEquals(1, layout.lineCount)
+            assertTrue(!layout.hasVisualOverflow && !layout.isLineEllipsized(0))
+            return layout
+        }
+
+        pager.performScrollToIndex(lastDecember - 2)
+        composeRule.onRoot().performTouchInput { swipeRight(startX = width * 0.2f, endX = width * 0.8f) }
+        composeRule.onNodeWithTag("tutorial_help_button_monthly").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(EnglishStrings.labelGoToCurrentMonth).assertIsDisplayed()
+        val september = titleLayout("September ${now.year - 1}")
+        assertTrue(september.getLineRight(0) >= september.layoutInput.constraints.maxWidth * 0.95f)
+        pager.performScrollToIndex(lastDecember - 7)
+        assertEquals(fullMayWidth, titleLayout(may).size.width)
+    }
+
+    @Test
+    fun monthlyReturnToToday_realignsCalendarFromBothDirections() {
+        composeRule.setContent {
+            val globalUiState = rememberGlobalUiState(settingsService)
+            Fitnez2Theme {
+                ProvideGlobalUiState(container = container, state = globalUiState) {
+                    MonthlyScreen(onOpenDrawer = {})
+                }
+            }
+        }
+
+        // The middle of the month never appears in an adjacent month's six-week grid.
+        val midMonth = LocalDate.now().withDayOfMonth(15)
+        val day = composeRule.onNodeWithTag("monthly_day_$midMonth")
+        val initialBounds = day.getUnclippedBoundsInRoot()
+        val today = composeRule.onNodeWithContentDescription(EnglishStrings.labelGoToCurrentMonth)
+
+        fun returnToToday() {
+            today.assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            today.assertDoesNotExist()
+            assertEquals(initialBounds, day.getUnclippedBoundsInRoot())
+        }
+
+        composeRule.onRoot().performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
+        composeRule.onNodeWithTag("monthly_day_${midMonth.plusMonths(1)}").assertIsDisplayed()
+        returnToToday()
+        repeat(3) {
+            composeRule.onRoot().performTouchInput { swipeRight(startX = width * 0.2f, endX = width * 0.8f) }
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithTag("monthly_day_${midMonth.minusMonths(3)}").assertIsDisplayed()
+        returnToToday()
     }
 
     @Test

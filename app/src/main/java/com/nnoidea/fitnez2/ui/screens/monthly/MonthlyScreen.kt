@@ -14,6 +14,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.Icon
@@ -32,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nnoidea.fitnez2.core.TimeUtils
@@ -40,6 +42,7 @@ import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.ui.common.LocalExerciseService
 import com.nnoidea.fitnez2.ui.common.LocalGlobalUiState
 import com.nnoidea.fitnez2.ui.common.LocalRecordService
+import com.nnoidea.fitnez2.ui.components.HamburgerMenu
 import com.nnoidea.fitnez2.ui.components.ScreenScaffold
 import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 import com.nnoidea.fitnez2.ui.components.tutorial.MonthlyTutorialButton
@@ -99,10 +102,20 @@ fun MonthlyScreen(
     }
 
     ScreenScaffold(
-        title = monthYearLabel,
-        onOpenDrawer = onOpenDrawer,
+        headerContent = {
+            HamburgerMenu(onClick = onOpenDrawer)
+            val style = MaterialTheme.typography.headlineMedium
+            Text(
+                text = monthYearLabel,
+                style = style,
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(maxFontSize = style.fontSize),
+                overflow = TextOverflow.MiddleEllipsis
+            )
+        },
         actions = {
-            if (pagerState.currentPage != INITIAL_PAGER_PAGE) {
+            // Keep the button's animation scope alive until the pager finishes snapping.
+            if (pagerState.settledPage != INITIAL_PAGER_PAGE) {
                 CurrentMonthActionButton(pagerState = pagerState)
             }
             MonthlyTutorialButton(modifier = Modifier.padding(end = 12.dp))
