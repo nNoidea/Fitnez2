@@ -1,0 +1,54 @@
+name: F-Droid Status
+
+on:
+  schedule:
+    # Check every 6 hours
+    - cron: '0 */6 * * *'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: fdroid-status
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check F-Droid release status
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          OUT_DIR="$RUNNER_TEMP/fdroid-status"
+          python3 scripts/fdroid_status.py --out-dir "$OUT_DIR"
+          cat "$OUT_DIR/STATUS.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish to orphan fdroid-status branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          OUT_DIR="$RUNNER_TEMP/fdroid-status"
+          cd "$OUT_DIR"
+          git init -q
+          git checkout -q --orphan fdroid-status
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add badge.svg phase-yaml.svg phase-build.svg phase-live.svg progress.svg STATUS.md status.json
+          git commit -q -m "chore: update F-Droid release status"
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/fdroid-status
+
+      - name: Alert on active F-Droid build failure
+        run: |
+          STATE="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["state"])' "$RUNNER_TEMP/fdroid-status/status.json")"
+          if [ "$STATE" = "build_failed" ]; then
+            echo "::error::F-Droid reported a build failure for Fitnez2. See the fdroid-status branch (STATUS.md) for the build log link."
+            exit 1
+          fi

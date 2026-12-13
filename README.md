@@ -2,10 +2,10 @@
   <img src="icon_round.png" width="256" height="256" alt="Fitnez2 icon" />
   <p>
     <a href="https://f-droid.org/en/packages/com.nnoidea.fitnez2/">
-      <img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" height="80">
+      <img src="assets/badges/get-it-on-fdroid.svg" alt="Get it on F-Droid" height="60">
     </a>
     <a href="https://github.com/nNoidea/Fitnez2/releases">
-      <img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="80">
+      <img src="assets/badges/get-it-on-github.svg" alt="Get it on GitHub" height="60">
     </a>
   </p>
 </div>
@@ -32,15 +32,31 @@ A fitness tracking app for your weight exercises, specially made with Material 3
 Use F-Droid to easily update the app on your phone!
 
 <a href="https://f-droid.org/en/packages/com.nnoidea.fitnez2/">
-  <img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" height="80">
+  <img src="assets/badges/get-it-on-fdroid.svg" alt="Get it on F-Droid" height="60">
 </a>
+
+<p>
+  <a href="https://gitlab.com/fdroid/fdroiddata/-/blob/master/metadata/com.nnoidea.fitnez2.yml">
+    <img src="https://raw.githubusercontent.com/nNoidea/Fitnez2/fdroid-status/phase-yaml.svg" alt="F-Droid YAML status" height="46">
+  </a>
+  <a href="https://monitor.f-droid.org/builds/build">
+    <img src="https://raw.githubusercontent.com/nNoidea/Fitnez2/fdroid-status/phase-build.svg" alt="F-Droid Build status" height="46">
+  </a>
+  <a href="https://f-droid.org/en/packages/com.nnoidea.fitnez2/">
+    <img src="https://raw.githubusercontent.com/nNoidea/Fitnez2/fdroid-status/phase-live.svg" alt="F-Droid Store status" height="46">
+  </a>
+  <br>
+  <a href="https://github.com/nNoidea/Fitnez2/blob/fdroid-status/STATUS.md">
+    <img src="https://raw.githubusercontent.com/nNoidea/Fitnez2/fdroid-status/progress.svg" alt="F-Droid Release Pipeline Progress" width="492">
+  </a>
+</p>
 
 ### GitHub
 
 All release APKs provided on the GitHub Releases page are built entirely in the open by GitHub Actions.
 
 <a href="https://github.com/nNoidea/Fitnez2/releases">
-  <img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="80">
+  <img src="assets/badges/get-it-on-github.svg" alt="Get it on GitHub" height="60">
 </a>
 
 ### Build
