@@ -21,10 +21,15 @@ import com.nnoidea.fitnez2.ui.common.ProvideGlobalUiState
 import com.nnoidea.fitnez2.ui.common.rememberGlobalUiState
 import com.nnoidea.fitnez2.ui.navigation.AppPage
 import com.nnoidea.fitnez2.ui.screens.monthly.MonthlyScreen
+import com.nnoidea.fitnez2.ui.screens.timeline.HomeBottomSheetState
 import com.nnoidea.fitnez2.ui.screens.timeline.TimelineScreen
+import com.nnoidea.fitnez2.ui.screens.timeline.rememberHomeBottomSheetState
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,9 +38,19 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
+
+    private val timelineSquatMatcher =
+        hasTestTag("record_card_Squat") and hasAnyAncestor(hasTestTag("main_timeline_record_list"))
+
+    private fun awaitTimelineSquat() {
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(timelineSquatMatcher).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     @Test
     fun testTimelineScreen_swipeRightFromCenter_opensDrawer() {
-        lateinit var drawerState: com.nnoidea.fitnez2.ui.components.navigation.PredictiveDrawerState
+        lateinit var drawerState: PredictiveDrawerState
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -47,7 +62,7 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
                 ) {
                     drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Closed)
 
-                    com.nnoidea.fitnez2.ui.components.navigation.PredictiveNavigationDrawer(
+                    PredictiveNavigationDrawer(
                         drawerState = drawerState,
                         edgeOnly = false,
                         drawerContent = {
@@ -63,24 +78,23 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
             }
         }
 
-        composeRule.waitForIdle()
+        awaitTimelineSquat()
 
         // Swipe right from center of the screen on Timeline
-        val timelineSquatMatcher = hasTestTag("record_card_Squat") and hasAnyAncestor(hasTestTag("main_timeline_record_list"))
         composeRule.onNode(timelineSquatMatcher).performTouchInput {
             swipeRight(startX = centerX, endX = centerX + 400f)
         }
         composeRule.waitForIdle()
 
         // Verify drawer is now open on Timeline screen
-        org.junit.Assert.assertTrue("Drawer should open when swiping right from center on Timeline screen", drawerState.isOpen)
-        org.junit.Assert.assertEquals(1f, drawerState.progress, 0.05f)
+        assertTrue("Drawer should open when swiping right from center on Timeline screen", drawerState.isOpen)
+        assertEquals(1f, drawerState.progress, 0.05f)
     }
 
     @Test
     fun testSwipeRightToOpenAndSwipeLeftToCloseDrawer() {
-        lateinit var drawerState: com.nnoidea.fitnez2.ui.components.navigation.PredictiveDrawerState
-        lateinit var scope: kotlinx.coroutines.CoroutineScope
+        lateinit var drawerState: PredictiveDrawerState
+        lateinit var scope: CoroutineScope
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -93,7 +107,7 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
                     drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Closed)
                     scope = rememberCoroutineScope()
 
-                    com.nnoidea.fitnez2.ui.components.navigation.PredictiveNavigationDrawer(
+                    PredictiveNavigationDrawer(
                         drawerState = drawerState,
                         drawerContent = {
                             PredictiveSidePanel(
@@ -112,10 +126,9 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
             }
         }
 
-        composeRule.waitForIdle()
+        awaitTimelineSquat()
 
         // 1. Swipe right from the left EDGE of the screen (startX = 10f) to OPEN drawer
-        val timelineSquatMatcher = hasTestTag("record_card_Squat") and hasAnyAncestor(hasTestTag("main_timeline_record_list"))
         composeRule.onNode(timelineSquatMatcher).performTouchInput {
             swipeRight(startX = 10f, endX = 400f)
         }
@@ -133,14 +146,14 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
         composeRule.waitForIdle()
 
         // Verify drawer is closed
-        assert(drawerState.isClosed)
-        assert(drawerState.progress == 0f)
+        assertTrue(drawerState.isClosed)
+        assertEquals(0f, drawerState.progress, 0.001f)
     }
 
     @Test
     fun testMonthlyScreen_horizontalSwipeScrollsMonthWithoutOpeningDrawer() {
-        lateinit var drawerState: com.nnoidea.fitnez2.ui.components.navigation.PredictiveDrawerState
-        lateinit var scope: kotlinx.coroutines.CoroutineScope
+        lateinit var drawerState: PredictiveDrawerState
+        lateinit var scope: CoroutineScope
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -153,7 +166,7 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
                     drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Closed)
                     scope = rememberCoroutineScope()
 
-                    com.nnoidea.fitnez2.ui.components.navigation.PredictiveNavigationDrawer(
+                    PredictiveNavigationDrawer(
                         drawerState = drawerState,
                         edgeOnly = true,
                         drawerContent = {
@@ -176,7 +189,7 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
         composeRule.waitForIdle()
 
         // Current month header should be displayed, and drawer should be closed
-        assert(drawerState.isClosed)
+        assertTrue(drawerState.isClosed)
 
         // Perform swipe left from non-edge (startX = right - 100f) across the calendar (navigating to next month)
         composeRule.onRoot().performTouchInput {
@@ -185,7 +198,7 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
         composeRule.waitForIdle()
 
         // Drawer must still be closed
-        org.junit.Assert.assertTrue("Drawer must remain closed after swiping on MonthlyScreen", drawerState.isClosed)
+        assertTrue("Drawer must remain closed after swiping on MonthlyScreen", drawerState.isClosed)
 
         // Next month is now visible and "Today" action button appears
         composeRule.onNodeWithContentDescription(EnglishStrings.labelGoToCurrentMonth).assertIsDisplayed()
@@ -197,7 +210,7 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
         composeRule.waitForIdle()
 
         // Drawer must still be closed after swiping right from center
-        org.junit.Assert.assertTrue("Drawer must remain closed after swiping right from center on MonthlyScreen", drawerState.isClosed)
+        assertTrue("Drawer must remain closed after swiping right from center on MonthlyScreen", drawerState.isClosed)
 
         composeRule.onRoot().performTouchInput { swipeLeft(startX = right - 100f, endX = 100f) }
         val today = composeRule.onNodeWithContentDescription(EnglishStrings.labelGoToCurrentMonth)
@@ -207,7 +220,7 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
 
     @Test
     fun testMonthlyScreen_edgeSwipeRight_opensDrawer() {
-        lateinit var drawerState: com.nnoidea.fitnez2.ui.components.navigation.PredictiveDrawerState
+        lateinit var drawerState: PredictiveDrawerState
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -219,7 +232,7 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
                 ) {
                     drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Closed)
 
-                    com.nnoidea.fitnez2.ui.components.navigation.PredictiveNavigationDrawer(
+                    PredictiveNavigationDrawer(
                         drawerState = drawerState,
                         edgeOnly = true,
                         drawerContent = {
@@ -244,8 +257,8 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
         composeRule.waitForIdle()
 
         // Verify drawer is opened from edge swipe
-        org.junit.Assert.assertTrue("Drawer should open when swiping from edge on MonthlyScreen", drawerState.isOpen)
-        org.junit.Assert.assertEquals(1f, drawerState.progress, 0.05f)
+        assertTrue("Drawer should open when swiping from edge on MonthlyScreen", drawerState.isOpen)
+        assertEquals(1f, drawerState.progress, 0.05f)
     }
 
     @Test
@@ -261,7 +274,7 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
                     val drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Closed)
                     val scope = rememberCoroutineScope()
 
-                    com.nnoidea.fitnez2.ui.components.navigation.PredictiveNavigationDrawer(
+                    PredictiveNavigationDrawer(
                         drawerState = drawerState,
                         drawerContent = {
                             PredictiveSidePanel(
@@ -294,8 +307,7 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
 
     @Test
     fun testDrawerScrimClick_closesDrawer() {
-        lateinit var drawerState: com.nnoidea.fitnez2.ui.components.navigation.PredictiveDrawerState
-        lateinit var scope: kotlinx.coroutines.CoroutineScope
+        lateinit var drawerState: PredictiveDrawerState
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -306,9 +318,8 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
                     state = globalUiState
                 ) {
                     drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Open)
-                    scope = rememberCoroutineScope()
 
-                    com.nnoidea.fitnez2.ui.components.navigation.PredictiveNavigationDrawer(
+                    PredictiveNavigationDrawer(
                         drawerState = drawerState,
                         drawerContent = {
                             PredictiveSidePanel(
@@ -326,7 +337,7 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
         composeRule.waitForIdle()
 
         // Verify drawer is initially open
-        assert(drawerState.isOpen)
+        assertTrue(drawerState.isOpen)
         composeRule.onNodeWithText(EnglishStrings.labelMonthly).assertIsDisplayed()
 
         // Tap the scrim overlay outside the drawer
@@ -334,15 +345,15 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
         composeRule.waitForIdle()
 
         // Verify drawer is closed
-        assert(drawerState.isClosed)
-        assert(drawerState.progress == 0f)
+        assertTrue(drawerState.isClosed)
+        assertEquals(0f, drawerState.progress, 0.001f)
     }
 
     @Test
     fun testClosingDrawer_allowsImmediateContentInteractionsWithoutWaitingForAnimation() {
-        lateinit var drawerState: com.nnoidea.fitnez2.ui.components.navigation.PredictiveDrawerState
-        lateinit var scope: kotlinx.coroutines.CoroutineScope
-        lateinit var sheetState: com.nnoidea.fitnez2.ui.screens.timeline.HomeBottomSheetState
+        lateinit var drawerState: PredictiveDrawerState
+        lateinit var scope: CoroutineScope
+        lateinit var sheetState: HomeBottomSheetState
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -354,9 +365,9 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
                 ) {
                     drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Open)
                     scope = rememberCoroutineScope()
-                    sheetState = com.nnoidea.fitnez2.ui.screens.timeline.rememberHomeBottomSheetState()
+                    sheetState = rememberHomeBottomSheetState()
 
-                    com.nnoidea.fitnez2.ui.components.navigation.PredictiveNavigationDrawer(
+                    PredictiveNavigationDrawer(
                         drawerState = drawerState,
                         drawerContent = {
                             PredictiveSidePanel(
@@ -374,10 +385,10 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
             }
         }
 
-        composeRule.waitForIdle()
+        awaitTimelineSquat()
 
         // 1. Drawer is initially open
-        assert(drawerState.isOpen)
+        assertTrue(drawerState.isOpen)
 
         // 2. Initiate closing the drawer
         composeRule.runOnUiThread {
@@ -385,11 +396,12 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
         }
 
         // 3. Immediately swipe left on the Squat record card to delete it on the main screen
-        val timelineSquatMatcher = hasTestTag("record_card_Squat") and hasAnyAncestor(hasTestTag("main_timeline_record_list"))
         composeRule.onNode(timelineSquatMatcher).performTouchInput {
             swipeLeft()
         }
-        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(timelineSquatMatcher).fetchSemanticsNodes().isEmpty()
+        }
 
         // Verify that the record was deleted and Undo snackbar appeared immediately
         composeRule.onAllNodes(timelineSquatMatcher).assertCountEquals(0)
@@ -398,9 +410,9 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
 
     @Test
     fun testClosingDrawer_allowsImmediateBottomSheetSwipeUp() {
-        lateinit var drawerState: com.nnoidea.fitnez2.ui.components.navigation.PredictiveDrawerState
-        lateinit var scope: kotlinx.coroutines.CoroutineScope
-        lateinit var sheetState: com.nnoidea.fitnez2.ui.screens.timeline.HomeBottomSheetState
+        lateinit var drawerState: PredictiveDrawerState
+        lateinit var scope: CoroutineScope
+        lateinit var sheetState: HomeBottomSheetState
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -412,9 +424,9 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
                 ) {
                     drawerState = rememberPredictiveDrawerState(initialValue = DrawerValue.Open)
                     scope = rememberCoroutineScope()
-                    sheetState = com.nnoidea.fitnez2.ui.screens.timeline.rememberHomeBottomSheetState()
+                    sheetState = rememberHomeBottomSheetState()
 
-                    com.nnoidea.fitnez2.ui.components.navigation.PredictiveNavigationDrawer(
+                    PredictiveNavigationDrawer(
                         drawerState = drawerState,
                         drawerContent = {
                             PredictiveSidePanel(
@@ -435,8 +447,8 @@ class DrawerNavigationUiTest : WorkoutTrackerUiFixture() {
         composeRule.waitForIdle()
 
         // 1. Drawer is initially open, bottom sheet is collapsed
-        assert(drawerState.isOpen)
-        assert(!sheetState.isExpanded)
+        assertTrue(drawerState.isOpen)
+        assertFalse(sheetState.isExpanded)
 
         // 2. Initiate closing the drawer
         composeRule.runOnUiThread {

@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.sp
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.ui.navigation.AppPage
 import java.time.LocalDate
-import java.time.Month
 
 @Composable
 fun PredictiveSidePanel(
@@ -56,6 +55,7 @@ fun PredictiveSidePanel(
     modifier: Modifier = Modifier,
     onVersionClick: () -> Unit = {},
     predictiveProgress: Float = 0f,
+    today: LocalDate = LocalDate.now(),
 ) {
     ModalDrawerSheet(
         modifier = modifier
@@ -81,7 +81,7 @@ fun PredictiveSidePanel(
             var titleVisible by remember { mutableStateOf(false) }
             Spacer(modifier = Modifier.height(32.dp))
             DrawerBrandHeader(
-                month = if (titleVisible) LocalDate.now().month else null,
+                season = if (titleVisible) seasonalThemeFor(today) else null,
                 modifier = Modifier.onVisibilityChanged(minFractionVisible = 0f) { titleVisible = it }
             )
 
@@ -137,11 +137,11 @@ fun PredictiveSidePanel(
 }
 
 @Composable
-internal fun DrawerBrandHeader(month: Month?, modifier: Modifier = Modifier) {
+internal fun DrawerBrandHeader(season: SeasonalTheme?, modifier: Modifier = Modifier) {
     var titleWidth by remember { mutableIntStateOf(0) }
     Box(modifier.fillMaxWidth()) {
-        if (month != null) {
-            SeasonalTitleArt(month, titleWidth, Modifier.matchParentSize())
+        if (season != null) {
+            SeasonalTitleArt(season, titleWidth, Modifier.matchParentSize())
         }
         DrawerWordmark(
             modifier = Modifier.onSizeChanged { titleWidth = it.width }.padding(16.dp)

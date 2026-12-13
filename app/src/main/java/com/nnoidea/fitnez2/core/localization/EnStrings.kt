@@ -181,6 +181,12 @@ sealed class EnStrings(
     open val devLoadingIndicatorsTitle: String = "Material 3 Loading Indicators"
     open val devExpressiveWavySection: String = "M3 Expressive (Wavy)"
     open val devClassicM3Section: String = "Classic M3"
+    open val devSeasonalTitles: String = "Seasonal Titles"
+    open val devSeasonalTitlesDescription: String = "Preview all 4 drawer title animations"
+    open val devSeasonWinter: String = "Winter (Dec 15 – Jan 14)"
+    open val devSeasonSpring: String = "Spring (Apr 1 – 30)"
+    open val devSeasonSummer: String = "Summer (Jul 1 – 31)"
+    open val devSeasonAutumn: String = "Autumn (Oct 1 – 31)"
 
     // Contextual Tutorials
     open val labelTutorialHelp: String = "Help"

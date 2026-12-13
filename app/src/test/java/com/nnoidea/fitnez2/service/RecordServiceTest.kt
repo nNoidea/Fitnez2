@@ -244,4 +244,32 @@ class RecordServiceTest {
         }
         assertEquals(10_000L, recordService.getRecordById(r1.id)?.date)
     }
+
+    @Test
+    fun createRecords_insertsBatchAtomicallyAndValidatesBeforeWriting() = runBlocking {
+        assertTrue(recordService.createRecords(emptyList()).isEmpty())
+
+        val created = recordService.createRecords(
+            listOf(
+                RecordService.NewRecordRequest(testExerciseId, sets = 3, reps = 10, weight = 80.0, date = 1_000L),
+                RecordService.NewRecordRequest(testExerciseId, sets = 4, reps = 8, weight = 85.0, date = 1_000L)
+            )
+        )
+        assertEquals(2, created.size)
+        assertEquals(listOf(0, 1), created.map { it.orderNumber })
+        assertEquals(2, recordService.getTotalRecordCount())
+
+        try {
+            recordService.createRecords(
+                listOf(
+                    RecordService.NewRecordRequest(testExerciseId, sets = 3, reps = 10, weight = 90.0, date = 2_000L),
+                    RecordService.NewRecordRequest(testExerciseId, sets = 0, reps = 10, weight = 90.0, date = 2_001L)
+                )
+            )
+            fail("Expected validation failure for zero sets")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message!!.isNotEmpty())
+        }
+        assertEquals(2, recordService.getTotalRecordCount())
+    }
 }

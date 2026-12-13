@@ -1,5 +1,7 @@
 package com.nnoidea.fitnez2.ui.components.navigation
 
+import android.graphics.BitmapFactory
+import androidx.annotation.RawRes
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -7,40 +9,78 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import com.nnoidea.fitnez2.R
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
+import java.time.LocalDate
 import java.time.Month
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private enum class Season { Winter, Spring, Summer, Autumn }
+internal enum class SeasonalTheme { Winter, Spring, Summer, Autumn }
+
+/**
+ * Shows each seasonal nod for ~1 month max so the drawer header stays clean the rest of the year:
+ * - Winter (New Year): Dec 15 – Jan 14
+ * - Spring (Blossom): Apr 1 – Apr 30
+ * - Summer (Vacations): Jul 1 – Jul 31
+ * - Autumn (Leaves): Oct 1 – Oct 31
+ */
+internal fun seasonalThemeFor(date: LocalDate): SeasonalTheme? = when {
+    (date.month == Month.DECEMBER && date.dayOfMonth >= 15) ||
+        (date.month == Month.JANUARY && date.dayOfMonth <= 14) -> SeasonalTheme.Winter
+    date.month == Month.APRIL -> SeasonalTheme.Spring
+    date.month == Month.JULY -> SeasonalTheme.Summer
+    date.month == Month.OCTOBER -> SeasonalTheme.Autumn
+    else -> null
+}
 
 @Composable
-internal fun SeasonalTitleArt(month: Month, titleWidth: Int, modifier: Modifier = Modifier) {
-    val season = when (month.value) {
-        in 3..5 -> Season.Spring
-        in 6..8 -> Season.Summer
-        in 9..11 -> Season.Autumn
-        else -> Season.Winter
+private fun rememberEmojiBitmap(@RawRes resId: Int): ImageBitmap {
+    val resources = LocalResources.current
+    return remember(resId, resources) {
+        resources.openRawResource(resId).use { BitmapFactory.decodeStream(it).asImageBitmap() }
     }
-    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+}
+
+@Composable
+internal fun SeasonalTitleArt(season: SeasonalTheme, titleWidth: Int, modifier: Modifier = Modifier) {
+    val primaryEmoji = rememberEmojiBitmap(
+        when (season) {
+            SeasonalTheme.Winter -> R.raw.emoji_snowflake
+            SeasonalTheme.Spring -> R.raw.emoji_blossom
+            SeasonalTheme.Summer -> R.raw.emoji_sparkles
+            SeasonalTheme.Autumn -> R.raw.emoji_maple_leaf
+        }
+    )
+    val secondaryEmoji = if (season == SeasonalTheme.Autumn) {
+        rememberEmojiBitmap(R.raw.emoji_fallen_leaf)
+    } else {
+        null
+    }
     val phase = rememberInfiniteTransition(label = "Drawer weather").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
@@ -52,9 +92,9 @@ internal fun SeasonalTitleArt(month: Month, titleWidth: Int, modifier: Modifier 
         val width = size.width / pxPerDp
         val height = size.height / pxPerDp
         val time = phase.value
-        // Draw in dp and read the clock only in the draw pass, leaving layout and text untouched.
+        // Read the animation clock only in the draw pass so layout and text never recompose.
+        drawEmojiParticles(season, width, height, pxPerDp, time, primaryEmoji, secondaryEmoji)
         withTransform({ scale(pxPerDp, pxPerDp, Offset.Zero) }) {
-            drawWeather(season, width, height, time, dark)
             if (width - titleWidth / density >= 76f) {
                 val wave = sin(time * 4f * PI.toFloat())
                 val x = if (layoutDirection == LayoutDirection.Ltr) width - 46f else 46f
@@ -63,10 +103,10 @@ internal fun SeasonalTitleArt(month: Month, titleWidth: Int, modifier: Modifier 
                     rotate(wave * 6f, Offset.Zero)
                 }) {
                     when (season) {
-                        Season.Winter -> drawSnowman(wave)
-                        Season.Spring -> drawFlower(time)
-                        Season.Summer -> drawSun(time)
-                        Season.Autumn -> drawAcorn()
+                        SeasonalTheme.Winter -> drawSnowman(wave)
+                        SeasonalTheme.Spring -> drawFlower(time)
+                        SeasonalTheme.Summer -> drawSun(time)
+                        SeasonalTheme.Autumn -> drawAcorn()
                     }
                     drawSmile(time)
                 }
@@ -75,50 +115,61 @@ internal fun SeasonalTitleArt(month: Month, titleWidth: Int, modifier: Modifier 
     }
 }
 
-private fun DrawScope.drawWeather(season: Season, width: Float, height: Float, time: Float, dark: Boolean) {
-    val ink = when (season) {
-        Season.Winter -> if (dark) Color(0xFFD8F3FF) else Color(0xFF579DD4)
-        Season.Spring -> if (dark) Color(0xFFFFBADA) else Color(0xFFE55791)
-        Season.Summer -> if (dark) Color(0xFFFFDE75) else Color(0xFFE09512)
-        Season.Autumn -> if (dark) Color(0xFFFFB269) else Color(0xFFD66C28)
+private fun DrawScope.drawEmojiParticles(
+    season: SeasonalTheme,
+    widthDp: Float,
+    heightDp: Float,
+    pxPerDp: Float,
+    time: Float,
+    primary: ImageBitmap,
+    secondary: ImageBitmap?
+) {
+    val count = when (season) {
+        SeasonalTheme.Winter -> 12
+        SeasonalTheme.Spring -> 9
+        SeasonalTheme.Summer -> 8
+        SeasonalTheme.Autumn -> 9
     }
-    val count = if (season == Season.Winter) 24 else 12
     repeat(count) { i ->
-        val lane = (i * 0.618f + 0.05f) % 1f
-        val progress = (time * (1 + i % 3) + i * 0.381f) % 1f
+        val lane = (i * 0.618f + 0.06f) % 1f
+        val progress = (time * (1 + i % 2) + i * 0.414f) % 1f
         val angle = progress * 2f * PI.toFloat()
         val fade = sin(PI.toFloat() * progress).coerceIn(0f, 1f)
-        val color = ink.copy(alpha = fade * 0.78f)
-        when (season) {
-            Season.Winter -> {
-                val point = Offset(lane * width + 8f * sin(angle + i), progress * height)
-                if (i % 4 == 0) {
-                    repeat(3) { arm ->
-                        rotate(arm * 60f + 60f * progress, point) {
-                            drawLine(color, point - Offset(4f, 0f), point + Offset(4f, 0f), 1.5f, StrokeCap.Round)
-                        }
-                    }
-                } else {
-                    drawCircle(color, 1f + i % 3 * 0.65f, point)
-                }
-            }
-            Season.Summer -> {
-                val point = Offset(lane * width, height * (0.5f + 0.36f * sin(i * 5f)) + 4f * cos(angle))
-                val ray = 4f * fade
-                drawLine(color, point - Offset(ray, 0f), point + Offset(ray, 0f), 1.6f, StrokeCap.Round)
-                drawLine(color, point - Offset(0f, ray), point + Offset(0f, ray), 1.6f, StrokeCap.Round)
-            }
-            Season.Spring, Season.Autumn -> {
-                val autumn = season == Season.Autumn
-                val point = Offset(progress * width, (0.1f + lane * 0.8f) * height + 8f * sin(angle + i))
-                if (autumn && i % 3 == 0) {
-                    drawLine(color.copy(alpha = fade * 0.36f), point - Offset(32f, 0f), point - Offset(9f, 0f), 2f, StrokeCap.Round)
-                }
-                rotate(35f * cos(angle + i) + 180f * progress, point) {
-                    drawOval(color, point - Offset(5f, 2.5f), Size(10f, 5f))
-                    if (autumn) drawLine(color, point, point + Offset(7f, 0f), 1.2f, StrokeCap.Round)
-                }
-            }
+        val baseSizeDp = when (season) {
+            SeasonalTheme.Winter -> 10f + (i % 3) * 2.5f
+            SeasonalTheme.Summer -> (10f + (i % 3) * 2.5f) * (0.6f + 0.4f * fade)
+            SeasonalTheme.Spring, SeasonalTheme.Autumn -> 11f + (i % 3) * 2.5f
+        }
+        val posDp = when (season) {
+            SeasonalTheme.Winter -> Offset(lane * widthDp + 8f * sin(angle + i), progress * heightDp)
+            SeasonalTheme.Summer -> Offset(
+                lane * widthDp,
+                heightDp * (0.5f + 0.34f * sin(i * 5f)) + 4f * cos(angle)
+            )
+            SeasonalTheme.Spring, SeasonalTheme.Autumn -> Offset(
+                progress * widthDp,
+                (0.14f + lane * 0.72f) * heightDp + 7f * sin(angle + i)
+            )
+        }
+        val rotationDeg = when (season) {
+            SeasonalTheme.Winter -> 60f * progress + (i % 4) * 15f
+            SeasonalTheme.Summer -> 12f * sin(angle + i)
+            SeasonalTheme.Spring, SeasonalTheme.Autumn -> 35f * cos(angle + i) + 140f * progress
+        }
+        val bitmap = if (secondary != null && i % 2 == 1) secondary else primary
+        val sizePx = (baseSizeDp * pxPerDp).roundToInt().coerceAtLeast(1)
+        val halfPx = sizePx / 2
+        withTransform({
+            translate(posDp.x * pxPerDp, posDp.y * pxPerDp)
+            rotate(rotationDeg, Offset.Zero)
+        }) {
+            drawImage(
+                image = bitmap,
+                dstOffset = IntOffset(-halfPx, -halfPx),
+                dstSize = IntSize(sizePx, sizePx),
+                alpha = fade * 0.85f,
+                filterQuality = FilterQuality.Medium
+            )
         }
     }
 }
@@ -187,7 +238,7 @@ private fun DrawScope.drawAcorn() {
 internal fun SeasonalTitlesPreview() {
     Fitnez2Theme {
         Column {
-            listOf(Month.DECEMBER, Month.MARCH, Month.JUNE, Month.SEPTEMBER).forEach { DrawerBrandHeader(it) }
+            SeasonalTheme.entries.forEach { DrawerBrandHeader(it) }
         }
     }
 }

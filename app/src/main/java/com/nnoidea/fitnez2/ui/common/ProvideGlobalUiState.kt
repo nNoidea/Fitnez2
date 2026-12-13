@@ -38,40 +38,42 @@ fun rememberGlobalUiState(settingsService: SettingsService): GlobalUiState {
     LaunchedEffect(state) {
         launch {
             settingsService.languageCodeFlow.collect { code ->
-                val lang = if (code != null) LocalizationManager.getLanguageByCode(code) else null
-                if (LocalizationManager.selectedLanguage != lang) {
-                    LocalizationManager.setLanguage(lang)
+                state.applyPersisted(GlobalUiState.KEY_LANGUAGE) {
+                    val lang = if (code != null) LocalizationManager.getLanguageByCode(code) else null
+                    if (LocalizationManager.selectedLanguage != lang) {
+                        LocalizationManager.setLanguage(lang)
+                    }
                 }
             }
         }
         launch {
             settingsService.weightUnitFlow.collect { unit ->
-                state.weightUnit = unit
+                state.applyPersisted(GlobalUiState.KEY_WEIGHT_UNIT) { state.weightUnit = unit }
             }
         }
         launch {
             settingsService.rotationModeFlow.collect { mode ->
-                state.rotationMode = mode
+                state.applyPersisted(GlobalUiState.KEY_ROTATION_MODE) { state.rotationMode = mode }
             }
         }
         launch {
             settingsService.fontModeFlow.collect { mode ->
-                state.fontMode = mode
+                state.applyPersisted(GlobalUiState.KEY_FONT_MODE) { state.fontMode = mode }
             }
         }
         launch {
             settingsService.nightModeHourFlow.collect { hour ->
-                state.nightModeHour = hour
+                state.applyPersisted(GlobalUiState.KEY_NIGHT_MODE_HOUR) { state.nightModeHour = hour }
             }
         }
         launch {
             settingsService.dismissedTutorialsFlow.collect { dismissed ->
-                state.dismissedTutorials = dismissed
+                state.applyPersisted(GlobalUiState.KEY_DISMISSED_TUTORIALS) { state.dismissedTutorials = dismissed }
             }
         }
         launch {
             settingsService.developerOptionsEnabledFlow.collect { enabled ->
-                state.developerOptionsEnabled = enabled
+                state.applyPersisted(GlobalUiState.KEY_DEVELOPER_OPTIONS) { state.developerOptionsEnabled = enabled }
             }
         }
     }

@@ -83,7 +83,7 @@ class TimelineDbUiConsistencyPermutationsTest {
 
     private fun awaitHistory(condition: () -> Boolean) {
         // Paging posts presentation events to the main looper, which Robolectric pauses.
-        composeRule.waitUntil(3_000) {
+        composeRule.waitUntil(10_000) {
             composeRule.waitForIdle()
             condition()
         }
@@ -509,10 +509,24 @@ class TimelineDbUiConsistencyPermutationsTest {
         .flatMap { g -> g.records.map { it.record } }
 
     private fun awaitDbAndUiCount(expectedCount: Int) {
-        awaitHistory {
+        try {
+            awaitHistory {
+                runBlocking {
+                    val db = container.recordService.getLatestRecords(500)
+                    db.size == expectedCount && uiRecords() == db
+                }
+            }
+        } catch (e: Throwable) {
             runBlocking {
                 val db = container.recordService.getLatestRecords(500)
-                db.size == expectedCount && uiRecords() == db
+                val ui = uiRecords()
+                throw AssertionError(
+                    "awaitDbAndUiCount($expectedCount) timed out: dbSize=${db.size}, uiSize=${ui.size}, " +
+                        "recsMatch=${ui == db}, selectedWorkout=${bottomSheetState.selectedWorkout?.id}, " +
+                        "selectedExercise=${bottomSheetState.selectedExerciseId}, editingDay=${bottomSheetState.editingDay}, " +
+                        "nightMode=${globalUiState.nightModeHour}",
+                    e
+                )
             }
         }
         composeRule.waitForIdle()

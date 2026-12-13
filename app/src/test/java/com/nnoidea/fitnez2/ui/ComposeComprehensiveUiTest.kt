@@ -473,6 +473,10 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
         val bsBenchMatcher = hasTestTag("record_card_Bench Press") and hasAnyAncestor(hasTestTag("bottom_sheet_record_list"))
 
         // When Squat is selected: bottom sheet timeline only displays Squat (0 Bench Press)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(bsSquatMatcher).fetchSemanticsNodes().size == 1 &&
+                composeRule.onAllNodes(bsBenchMatcher).fetchSemanticsNodes().isEmpty()
+        }
         composeRule.onAllNodes(bsSquatMatcher).assertCountEquals(1)
         composeRule.onAllNodes(bsBenchMatcher).assertCountEquals(0)
 
@@ -480,7 +484,10 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
         composeRule.runOnUiThread {
             sheetState.onExerciseSelected(bench, closeDialog = true)
         }
-        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(bsBenchMatcher).fetchSemanticsNodes().size == 1 &&
+                composeRule.onAllNodes(bsSquatMatcher).fetchSemanticsNodes().isEmpty()
+        }
 
         // Verify bottom sheet timeline updates to show ONLY Bench Press records and 0 Squat records
         composeRule.onAllNodes(bsBenchMatcher).assertCountEquals(1)
@@ -537,7 +544,11 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
         composeRule.runOnUiThread {
             sheetState.onWorkoutSelected(workout, closeDialog = true)
         }
-        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(bsSquatMatcher).fetchSemanticsNodes().size == 1 &&
+                composeRule.onAllNodes(bsBenchMatcher).fetchSemanticsNodes().size == 1 &&
+                composeRule.onAllNodes(bsDeadliftMatcher).fetchSemanticsNodes().isEmpty()
+        }
 
         // Verify bottom sheet timeline includes records from the workout (Squat and Bench Press), but EXCLUDES Deadlift
         composeRule.onAllNodes(bsSquatMatcher).assertCountEquals(1)
@@ -581,6 +592,7 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
         composeRule.waitForIdle()
 
         val timelineSquatMatcher = hasTestTag("record_card_Squat") and hasAnyAncestor(hasTestTag("main_timeline_record_list"))
+        composeRule.waitUntil(5_000) { composeRule.onAllNodes(timelineSquatMatcher).fetchSemanticsNodes().size == 3 }
         composeRule.onAllNodes(timelineSquatMatcher).assertCountEquals(3)
 
         // Delete the bottom record (rec1 = 60kg) and show undo snackbar
@@ -597,12 +609,12 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
             )
         }
 
-        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000) { composeRule.onAllNodes(timelineSquatMatcher).fetchSemanticsNodes().size == 2 }
         composeRule.onAllNodes(timelineSquatMatcher).assertCountEquals(2)
 
         // Click Undo
         composeRule.onNodeWithText(EnglishStrings.labelUndo).performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000) { composeRule.onAllNodes(timelineSquatMatcher).fetchSemanticsNodes().size == 3 }
 
         // Verify all 3 records are back in timeline
         composeRule.onAllNodes(timelineSquatMatcher).assertCountEquals(3)
@@ -1054,6 +1066,7 @@ class WorkoutInteractionUiTest : WorkoutTrackerUiFixture() {
         }
         val card = hasTestTag("record_card_Squat") and hasAnyAncestor(hasTestTag("main_timeline_record_list"))
         val cards = composeRule.onAllNodes(card)
+        composeRule.waitUntil(5_000) { cards.fetchSemanticsNodes().size == 2 }
         cards.assertCountEquals(2)
         val head = cards[0].fetchSemanticsNode()
         val tail = cards[1].fetchSemanticsNode()

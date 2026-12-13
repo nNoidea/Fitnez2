@@ -95,6 +95,19 @@ class WorkoutScreenUiTest {
         database.close()
     }
 
+    private fun awaitExerciseSelected(name: String) {
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(hasTestTag("exercise_selector_button") and hasText(name, substring = true))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun awaitCardCount(exerciseName: String, count: Int) {
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("record_card_$exerciseName").fetchSemanticsNodes().size == count
+        }
+    }
+
     @Test
     fun workoutSheet_historySwitchesToSelectedExercise() = runBlocking {
         val a = exerciseService.createExercise("Exercise A")
@@ -164,9 +177,9 @@ class WorkoutScreenUiTest {
             }
         }
 
-        composeRule.waitForIdle()
+        awaitExerciseSelected("Dips")
         composeRule.onNodeWithTag("add_record_button").performClick()
-        composeRule.waitForIdle()
+        awaitCardCount("Dips", 1)
 
         composeRule.onAllNodesWithTag("record_card_Dips").assertCountEquals(1)
         composeRule.onNodeWithTag("record_list_top_spacer").assertExists()
@@ -186,9 +199,9 @@ class WorkoutScreenUiTest {
             }
         }
 
-        composeRule.waitForIdle()
+        awaitExerciseSelected("Dips")
         composeRule.onNodeWithTag("add_record_button").performClick()
-        composeRule.waitForIdle()
+        awaitCardCount("Dips", 1)
 
         // Swipe up over a non-scrollable 1-item list
         composeRule.onNodeWithTag("record_card_Dips").performTouchInput {
@@ -216,9 +229,9 @@ class WorkoutScreenUiTest {
             }
         }
 
-        composeRule.waitForIdle()
+        awaitExerciseSelected("Dips")
         composeRule.onNode(
-            androidx.compose.ui.test.hasTestTag("exercise_selector_button") and hasText("Dips", substring = true)
+            hasTestTag("exercise_selector_button") and hasText("Dips", substring = true)
         ).assertIsDisplayed()
 
         // Delete currently selected exercise -> falls back to Squat automatically
@@ -273,17 +286,17 @@ class WorkoutScreenUiTest {
             }
         }
 
-        composeRule.waitForIdle()
+        awaitExerciseSelected("Dips")
         // Add Dips (default) then switch to Squat and add it too
         composeRule.onNodeWithTag("add_record_button").performClick()
-        composeRule.waitForIdle()
+        awaitCardCount("Dips", 1)
 
         composeRule.onNodeWithTag("exercise_selector_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("exercise_option_Squat").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("add_record_button").performClick()
-        composeRule.waitForIdle()
+        awaitCardCount("Squat", 1)
 
         composeRule.onAllNodesWithTag("record_card_Dips").assertCountEquals(1)
         composeRule.onAllNodesWithTag("record_card_Squat").assertCountEquals(1)
@@ -309,7 +322,7 @@ class WorkoutScreenUiTest {
 
         // Reopen existing workout in edit mode and delete it via the header Delete button
         activeWorkoutId = createdWorkoutId
-        composeRule.waitForIdle()
+        awaitCardCount("Squat", 1)
 
         composeRule.onNode(hasTestTag("workout_name_input") and hasText("Push Day")).assertIsDisplayed()
         composeRule.onAllNodesWithTag("record_card_Squat").assertCountEquals(1)
@@ -338,9 +351,9 @@ class WorkoutScreenUiTest {
             }
         }
 
-        composeRule.waitForIdle()
+        awaitExerciseSelected("Dips")
         composeRule.onNodeWithTag("add_record_button").performClick()
-        composeRule.waitForIdle()
+        awaitCardCount("Dips", 1)
 
         // Clicking back with records but blank name opens NoNameDialog
         composeRule.onNodeWithContentDescription(EnglishStrings.labelBack).performClick()

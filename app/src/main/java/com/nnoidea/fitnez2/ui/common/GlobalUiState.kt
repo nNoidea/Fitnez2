@@ -20,6 +20,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 const val DEVELOPER_OPTIONS_UNLOCK_TAPS = 10
 
@@ -76,6 +78,32 @@ class GlobalUiState(
     var developerOptionsEnabled by mutableStateOf(false)
     private var versionTapCount = 0
 
+    // Tracks optimistic writes in flight so stale DataStore emissions cannot revert them.
+    private val pendingPersistedKeys = mutableMapOf<String, Int>()
+    private val persistMutex = Mutex()
+
+    private fun persist(key: String, write: suspend () -> Unit) {
+        pendingPersistedKeys[key] = (pendingPersistedKeys[key] ?: 0) + 1
+        scope.launch {
+            try {
+                persistMutex.withLock { write() }
+            } finally {
+                val remaining = (pendingPersistedKeys[key] ?: 1) - 1
+                if (remaining <= 0) {
+                    pendingPersistedKeys.remove(key)
+                } else {
+                    pendingPersistedKeys[key] = remaining
+                }
+            }
+        }
+    }
+
+    internal fun applyPersisted(key: String, apply: () -> Unit) {
+        if ((pendingPersistedKeys[key] ?: 0) == 0) {
+            apply()
+        }
+    }
+
     fun resetVersionTapCount() {
         versionTapCount = 0
     }
@@ -85,7 +113,7 @@ class GlobalUiState(
         if (!enabled) {
             versionTapCount = 0
         }
-        scope.launch {
+        persist(KEY_DEVELOPER_OPTIONS) {
             settingsService.setDeveloperOptionsEnabled(enabled)
         }
     }
@@ -118,42 +146,42 @@ class GlobalUiState(
 
     fun dismissTutorial(id: TutorialId) {
         dismissedTutorials = dismissedTutorials + id.tag
-        scope.launch {
+        persist(KEY_DISMISSED_TUTORIALS) {
             settingsService.dismissTutorial(id.tag)
         }
     }
 
     fun resetTutorials() {
         dismissedTutorials = emptySet()
-        scope.launch {
+        persist(KEY_DISMISSED_TUTORIALS) {
             settingsService.resetTutorials()
         }
     }
 
     fun switchLanguage(newLanguage: EnStrings?) {
         LocalizationManager.setLanguage(newLanguage)
-        scope.launch {
+        persist(KEY_LANGUAGE) {
             settingsService.setLanguageCode(newLanguage?.appLocale?.language)
         }
     }
 
     fun switchWeightUnit(unit: String) {
         weightUnit = unit
-        scope.launch {
+        persist(KEY_WEIGHT_UNIT) {
             settingsService.setWeightUnit(unit)
         }
     }
 
     fun switchRotationMode(mode: String) {
         rotationMode = mode
-        scope.launch {
+        persist(KEY_ROTATION_MODE) {
             settingsService.setRotationMode(mode)
         }
     }
 
     fun switchFontMode(mode: String) {
         fontMode = mode
-        scope.launch {
+        persist(KEY_FONT_MODE) {
             settingsService.setFontMode(mode)
         }
     }
@@ -161,7 +189,7 @@ class GlobalUiState(
     fun switchNightModeHour(hour: Int) {
         nightModeHour = hour
         midnightTransitionTimestamp = System.currentTimeMillis()
-        scope.launch {
+        persist(KEY_NIGHT_MODE_HOUR) {
             settingsService.setNightModeHour(hour)
         }
     }
@@ -225,5 +253,15 @@ class GlobalUiState(
                 onActionPerformed()
             }
         }
+    }
+
+    internal companion object {
+        const val KEY_LANGUAGE = "language"
+        const val KEY_WEIGHT_UNIT = "weight_unit"
+        const val KEY_ROTATION_MODE = "rotation_mode"
+        const val KEY_FONT_MODE = "font_mode"
+        const val KEY_NIGHT_MODE_HOUR = "night_mode_hour"
+        const val KEY_DISMISSED_TUTORIALS = "dismissed_tutorials"
+        const val KEY_DEVELOPER_OPTIONS = "developer_options"
     }
 }

@@ -3,15 +3,19 @@ package com.nnoidea.fitnez2.service
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
+import androidx.paging.PagingSource
+import androidx.paging.PagingState
 import androidx.room.withTransaction
 import com.nnoidea.fitnez2.data.AppDatabase
 import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.data.models.RecordWithExercise
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.verification.RecordVerifier
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.launch
 
 class RecordService(private val database: AppDatabase) {
 
@@ -19,16 +23,25 @@ class RecordService(private val database: AppDatabase) {
 
     suspend fun getRecordById(recordId: String): Record? = dao.getRecordById(recordId)
 
-    fun history(exerciseIds: List<String>? = null, dayEnd: Long? = null): Flow<PagingData<Record>> = flow {
+    fun history(exerciseIds: List<String>? = null, dayEnd: Long? = null): Flow<PagingData<Record>> = channelFlow {
+        val tableVersion = AtomicLong(0L)
+        val activeSource = AtomicReference<PagingSource<Int, Record>?>(null)
+        launch {
+            database.invalidationTracker.createFlow("record", emitInitialState = false).collect {
+                tableVersion.incrementAndGet()
+                activeSource.get()?.invalidate()
+            }
+        }
         val config = PagingConfig(pageSize = 50, initialLoadSize = 100, prefetchDistance = 10, maxSize = 300)
         // Calendar navigation opens the full timeline with context on both sides of the target.
         val start = if (dayEnd != null && exerciseIds == null) {
             (dao.countRecordsAfter(dayEnd) - config.initialLoadSize / 2).coerceAtLeast(0)
         } else 0
         val pager = Pager(config, initialKey = start) {
-            if (exerciseIds == null) dao.history() else dao.historyForExercises(exerciseIds)
+            val delegate = if (exerciseIds == null) dao.history() else dao.historyForExercises(exerciseIds)
+            VersionCheckedPagingSource(delegate, tableVersion).also { activeSource.set(it) }
         }
-        emitAll(pager.flow)
+        pager.flow.collect { send(it) }
     }
 
     suspend fun getRecordsByExerciseId(exerciseId: String, limit: Int = 100): List<Record> =
@@ -65,6 +78,26 @@ class RecordService(private val database: AppDatabase) {
         return record
     }
 
+    suspend fun createRecords(requests: List<NewRecordRequest>): List<Record> {
+        if (requests.isEmpty()) return emptyList()
+        requests.forEach { RecordVerifier.validateRecord(it.sets, it.reps, it.weight) }
+        return database.withTransaction {
+            requests.map { req ->
+                val maxOrderNumber = dao.getMaxOrderNumberForDate(req.exerciseId, req.date)
+                val record = Record(
+                    exerciseId = req.exerciseId,
+                    sets = req.sets,
+                    reps = req.reps,
+                    weight = req.weight,
+                    date = req.date,
+                    orderNumber = maxOrderNumber + 1
+                )
+                dao.insertRecord(record)
+                record
+            }
+        }
+    }
+
     suspend fun updateRecord(id: String, sets: Int, reps: Int, weight: Double): Record {
         RecordVerifier.validateRecord(sets, reps, weight)
         val existing = dao.getRecordById(id)
@@ -98,5 +131,43 @@ class RecordService(private val database: AppDatabase) {
     suspend fun restoreRecords(records: List<Record>) {
         records.forEach { RecordVerifier.validateRecord(it.sets, it.reps, it.weight) }
         dao.insertAll(records)
+    }
+
+    data class NewRecordRequest(
+        val exerciseId: String,
+        val sets: Int,
+        val reps: Int,
+        val weight: Double,
+        val date: Long
+    )
+}
+
+/**
+ * Guards against Room 2.8.x's CommonLimitOffsetImpl dropping table invalidations that arrive
+ * during initialLoad() before refreshComplete is flipped to true.
+ */
+private class VersionCheckedPagingSource(
+    private val delegate: PagingSource<Int, Record>,
+    private val tableVersion: AtomicLong
+) : PagingSource<Int, Record>() {
+
+    init {
+        delegate.registerInvalidatedCallback { invalidate() }
+        registerInvalidatedCallback { delegate.invalidate() }
+    }
+
+    override val jumpingSupported: Boolean get() = delegate.jumpingSupported
+    override val keyReuseSupported: Boolean get() = delegate.keyReuseSupported
+
+    override fun getRefreshKey(state: PagingState<Int, Record>): Int? = delegate.getRefreshKey(state)
+
+    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, Record> {
+        val versionBefore = tableVersion.get()
+        val result = delegate.load(params)
+        if (result is LoadResult.Page && (invalid || tableVersion.get() != versionBefore)) {
+            invalidate()
+            return LoadResult.Invalid()
+        }
+        return result
     }
 }

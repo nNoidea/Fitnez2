@@ -59,6 +59,7 @@ class WorkoutBottomSheetState(
         scope.launch {
             if (workoutId != null) {
                 val records = workoutService.getRecordsForWorkout(workoutId)
+                if (hasUserSelection) return@launch
                 if (records.isNotEmpty()) {
                     val latestRecord = records.last()
                     selectedExerciseId = latestRecord.workoutRecord.exerciseId
@@ -85,8 +86,17 @@ class WorkoutBottomSheetState(
     override fun onAddClick() {
         scope.launch {
             try {
-                val exerciseId = selectedExerciseId
-                val exerciseName = selectedExerciseName
+                var exerciseId = selectedExerciseId
+                var exerciseName = selectedExerciseName
+                if (exerciseId == null || exerciseName == null) {
+                    val fallback = exerciseService.getAllExercises().firstOrNull()
+                    if (fallback != null) {
+                        exerciseId = fallback.id
+                        exerciseName = fallback.name
+                        selectedExerciseId = fallback.id
+                        overrideExerciseName = fallback.name
+                    }
+                }
 
                 if (exerciseId == null || exerciseName == null) {
                     promptExerciseSelection(onShowMessage)

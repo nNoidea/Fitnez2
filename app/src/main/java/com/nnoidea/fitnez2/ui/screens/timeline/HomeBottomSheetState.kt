@@ -143,6 +143,7 @@ class HomeBottomSheetState(
     }
 
     fun onWorkoutSelected(workout: Workout, closeDialog: Boolean) {
+        hasUserSelection = true
         selectedWorkout = workout
         selectedExerciseId = null
         selectedExerciseName = workout.name
@@ -219,19 +220,19 @@ class HomeBottomSheetState(
             return
         }
 
-        // Insert in reverse order with strictly increasing timestamps so the newest item
+        // Insert atomically in reverse order with strictly increasing timestamps so the newest item
         // in Room (ORDER BY date DESC, orderNumber DESC, id DESC) matches the custom order.
-        var lastInsertedId = ""
-        freshRecords.reversed().forEachIndexed { idx, workoutRecord ->
-            val record = recordService.createRecord(
+        val requests = freshRecords.reversed().mapIndexed { idx, workoutRecord ->
+            RecordService.NewRecordRequest(
                 exerciseId = workoutRecord.workoutRecord.exerciseId,
                 sets = workoutRecord.workoutRecord.sets,
                 reps = workoutRecord.workoutRecord.reps,
                 weight = workoutRecord.workoutRecord.weight,
                 date = timestamps[idx]
             )
-            lastInsertedId = record.id
         }
+        val created = recordService.createRecords(requests)
+        val lastInsertedId = created.lastOrNull()?.id ?: ""
         onEmitSignal(UiSignal.ScrollToRecord(lastInsertedId))
         haptics.confirm()
     }

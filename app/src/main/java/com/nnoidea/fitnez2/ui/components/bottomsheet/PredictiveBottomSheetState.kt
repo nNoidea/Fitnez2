@@ -150,7 +150,10 @@ abstract class PredictiveBottomSheetState(
 
     // ── Exercise Selection ───────────────────────────────────────────────
 
+    protected var hasUserSelection = false
+
     open fun onExerciseSelected(exercise: Exercise, closeDialog: Boolean) {
+        hasUserSelection = true
         selectedExerciseName = exercise.name
         selectedExerciseId = exercise.id
         if (closeDialog) {
@@ -163,6 +166,7 @@ abstract class PredictiveBottomSheetState(
         lookup: suspend (String) -> RecordWithExercise?
     ) {
         val latestForExercise = lookup(exerciseId)
+        if (selectedExerciseId != exerciseId) return
         if (latestForExercise != null) {
             committedSets = latestForExercise.record.sets.toString()
             committedReps = latestForExercise.record.reps.toString()
@@ -244,6 +248,7 @@ abstract class PredictiveBottomSheetState(
      */
     protected suspend fun initializeLatestSession(recordService: RecordService) {
         val latest = recordService.getLatestRecord()
+        if (hasUserSelection) return
         if (latest != null) {
             selectedExerciseName = latest.exerciseName
             selectedExerciseId = latest.record.exerciseId

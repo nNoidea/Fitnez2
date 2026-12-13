@@ -201,15 +201,13 @@ class TutorialSystemTest {
         composeRule.runOnUiThread {
             globalUiState.resetTutorials()
         }
-        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000) {
+            runBlocking { settingsService.dismissedTutorialsFlow.first().isEmpty() } &&
+                composeRule.onAllNodesWithTag("tutorial_help_button_exercise_picker").fetchSemanticsNodes().isNotEmpty()
+        }
 
         composeRule.onNodeWithTag("tutorial_help_button_exercise_picker").assertIsDisplayed()
         composeRule.onNodeWithTag("tutorial_help_button_timeline").assertIsDisplayed()
-        withTimeout(3000) {
-            while (settingsService.dismissedTutorialsFlow.first().isNotEmpty()) {
-                delay(10)
-            }
-        }
         assertEquals(emptySet<String>(), settingsService.dismissedTutorialsFlow.first())
     }
 
