@@ -1,11 +1,9 @@
 package com.nnoidea.fitnez2.ui.navigation
 
 import android.content.Context
-import androidx.activity.ComponentActivity
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -13,8 +11,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.createDeterministicAndroidComposeRule
+import com.nnoidea.fitnez2.createTestDatabase
+import com.nnoidea.fitnez2.createTestSettingsService
+import com.nnoidea.fitnez2.runDeterministic
 import com.nnoidea.fitnez2.core.localization.EnglishStrings
 import com.nnoidea.fitnez2.core.localization.LocalizationManager
 import com.nnoidea.fitnez2.data.AppDatabase
@@ -23,7 +24,7 @@ import com.nnoidea.fitnez2.service.ExerciseService
 import com.nnoidea.fitnez2.service.RecordService
 import com.nnoidea.fitnez2.service.SettingsService
 import com.nnoidea.fitnez2.ui.common.rememberGlobalUiState
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,8 +41,10 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BackGesturePriorityTest {
 
+    private val testDispatcher = StandardTestDispatcher()
+
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = createDeterministicAndroidComposeRule(testDispatcher)
 
     private lateinit var database: AppDatabase
     private lateinit var settingsService: SettingsService
@@ -49,14 +52,12 @@ class BackGesturePriorityTest {
 
     @Before
     fun setUp() {
-        runBlocking {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
-            settingsService = SettingsService(context)
-            container = AppContainer(context, database, settingsService)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = createTestDatabase(context, testDispatcher)
+        settingsService = createTestSettingsService()
+        container = AppContainer(context, database, settingsService, testDispatcher)
 
+        runDeterministic(testDispatcher) {
             val exerciseService = ExerciseService(database)
             val recordService = RecordService(database)
             val squat = exerciseService.createExercise("Squat")
@@ -67,10 +68,10 @@ class BackGesturePriorityTest {
                 weight = 100.0,
                 date = System.currentTimeMillis()
             )
-
-            LocalizationManager.setLanguage(null)
-            Snapshot.sendApplyNotifications()
         }
+
+        LocalizationManager.setLanguage(null)
+        Snapshot.sendApplyNotifications()
     }
 
     @After

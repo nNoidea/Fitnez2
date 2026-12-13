@@ -1,12 +1,17 @@
 package com.nnoidea.fitnez2.service
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import com.nnoidea.fitnez2.data.SettingsRepository
 import kotlinx.coroutines.flow.Flow
 
-class SettingsService(context: Context) {
+class SettingsService private constructor(
+    private val repository: SettingsRepository
+) {
+    constructor(context: Context) : this(SettingsRepository(context))
 
-    private val repository = SettingsRepository(context)
+    internal constructor(dataStore: DataStore<Preferences>) : this(SettingsRepository(dataStore))
 
     val languageCodeFlow: Flow<String?> = repository.languageCodeFlow
 

@@ -7,7 +7,6 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -19,17 +18,18 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.DrawerValue
-import androidx.datastore.preferences.core.edit
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nnoidea.fitnez2.core.TimeUtils
 import com.nnoidea.fitnez2.core.TutorialId
 import com.nnoidea.fitnez2.core.localization.EnglishStrings
 import com.nnoidea.fitnez2.core.localization.LocalizationManager
+import com.nnoidea.fitnez2.createDeterministicComposeRule
+import com.nnoidea.fitnez2.createTestDatabase
+import com.nnoidea.fitnez2.createTestSettingsService
 import com.nnoidea.fitnez2.data.AppDatabase
-import com.nnoidea.fitnez2.data.dataStore
 import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.data.models.RecordWithExercise
+import com.nnoidea.fitnez2.runDeterministic
 import com.nnoidea.fitnez2.service.AppContainer
 import com.nnoidea.fitnez2.service.SettingsService
 import com.nnoidea.fitnez2.service.getLatestRecords
@@ -54,7 +54,7 @@ import com.nnoidea.fitnez2.ui.components.recordlist.toggleGroupExpansion
 import com.nnoidea.fitnez2.ui.screens.monthly.MonthlyScreen
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -77,23 +77,24 @@ import java.time.ZoneOffset
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PastWorkoutEditingUiTest {
 
+    private val testDispatcher = StandardTestDispatcher()
+
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createDeterministicComposeRule(testDispatcher)
 
     private lateinit var context: Context
     private lateinit var database: AppDatabase
     private lateinit var settingsService: SettingsService
     private lateinit var container: AppContainer
 
+    private fun <T> runDb(block: suspend () -> T): T = runDeterministic(testDispatcher, block)
+
     @Before
-    fun setUp() = runBlocking {
+    fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        context.dataStore.edit { it.clear() }
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        settingsService = SettingsService(context)
-        container = AppContainer(context, database, settingsService)
+        database = createTestDatabase(context, testDispatcher)
+        settingsService = createTestSettingsService()
+        container = AppContainer(context, database, settingsService, testDispatcher)
         LocalizationManager.setLanguage(null)
     }
 
@@ -198,12 +199,14 @@ class PastWorkoutEditingUiTest {
     }
 
     @Test
-    fun timelineScreen_holdDateHeaderEntersDayEditMode_andLogsToPastDay() = runBlocking {
+    fun timelineScreen_holdDateHeaderEntersDayEditMode_andLogsToPastDay() {
         val zone = ZoneId.systemDefault()
-        val ex = container.exerciseService.createExercise("Squat")
         val pastDay = LocalDate.now(zone).minusDays(3)
         val pastMillis = pastDay.atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
-        container.recordService.createRecord(ex.id, 3, 10, 80.0, pastMillis)
+        runDb {
+            val ex = container.exerciseService.createExercise("Squat")
+            container.recordService.createRecord(ex.id, 3, 10, 80.0, pastMillis)
+        }
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -227,10 +230,10 @@ class PastWorkoutEditingUiTest {
         // Log a new set while in Day Edit Mode -> must land on pastDay, not today
         composeRule.onNodeWithTag("add_record_button").performClick()
         composeRule.waitUntil(3_000) {
-            runBlocking { container.recordService.getTotalRecordCount() == 2 }
+            runDb { container.recordService.getTotalRecordCount() == 2 }
         }
 
-        val allRecords = container.recordService.getLatestRecords(10)
+        val allRecords = runDb { container.recordService.getLatestRecords(10) }
         assertEquals(2, allRecords.size)
         allRecords.forEach { rec ->
             assertEquals(pastDay, TimeUtils.getWorkoutLocalDate(rec.date, 0, zone))
@@ -243,9 +246,9 @@ class PastWorkoutEditingUiTest {
     }
 
     @Test
-    fun timelineScreen_emptyDayEditMode_showsPlaceholderHeaderAndLogsToEmptyDay() = runBlocking {
+    fun timelineScreen_emptyDayEditMode_showsPlaceholderHeaderAndLogsToEmptyDay() {
         val zone = ZoneId.systemDefault()
-        container.exerciseService.createExercise("Deadlift")
+        runDb { container.exerciseService.createExercise("Deadlift") }
         val emptyPastDay = LocalDate.now(zone).minusDays(5)
         val targetMillis = TimeUtils.getWorkoutDayStartEpochMillis(emptyPastDay, 0, zone)
 
@@ -269,21 +272,24 @@ class PastWorkoutEditingUiTest {
 
         composeRule.onNodeWithTag("add_record_button").performClick()
         composeRule.waitUntil(3_000) {
-            runBlocking { container.recordService.getTotalRecordCount() == 1 }
+            runDb { container.recordService.getTotalRecordCount() == 1 }
         }
 
-        val created = container.recordService.getLatestRecords(5).first()
+        val created = runDb { container.recordService.getLatestRecords(5).first() }
         assertEquals(emptyPastDay, TimeUtils.getWorkoutLocalDate(created.date, 0, zone))
     }
 
     @Test
-    fun timelineScreen_holdRevealedTimestamp_movesCollapsedGroupToPreviousDay() = runBlocking {
+    fun timelineScreen_holdRevealedTimestamp_movesCollapsedGroupToPreviousDay() {
         val zone = ZoneId.systemDefault()
-        val ex = container.exerciseService.createExercise("Bench Press")
         val today = LocalDate.now(zone)
         val now = System.currentTimeMillis()
-        val r1 = container.recordService.createRecord(ex.id, 3, 10, 70.0, now - 60_000L)
-        val r2 = container.recordService.createRecord(ex.id, 3, 8, 75.0, now - 10_000L)
+        val (r1, r2) = runDb {
+            val ex = container.exerciseService.createExercise("Bench Press")
+            val rec1 = container.recordService.createRecord(ex.id, 3, 10, 70.0, now - 60_000L)
+            val rec2 = container.recordService.createRecord(ex.id, 3, 8, 75.0, now - 10_000L)
+            rec1 to rec2
+        }
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -330,7 +336,7 @@ class PastWorkoutEditingUiTest {
 
         val yesterday = today.minusDays(1)
         composeRule.waitUntil(3_000) {
-            runBlocking {
+            runDb {
                 val u1 = container.recordService.getRecordById(r1.id)
                 val u2 = container.recordService.getRecordById(r2.id)
                 u1 != null && u2 != null &&
@@ -338,13 +344,13 @@ class PastWorkoutEditingUiTest {
                     TimeUtils.getWorkoutLocalDate(u2.date, 0, zone) == yesterday
             }
         }
-        val u1 = container.recordService.getRecordById(r1.id)!!
-        val u2 = container.recordService.getRecordById(r2.id)!!
+        val u1 = runDb { container.recordService.getRecordById(r1.id)!! }
+        val u2 = runDb { container.recordService.getRecordById(r2.id)!! }
         assertTrue("Group relative order preserved", u2.date > u1.date)
     }
 
     @Test
-    fun monthlyScreen_holdPastDayTriggersEdit_futureDayBlocked_andTutorialWorks() = runBlocking {
+    fun monthlyScreen_holdPastDayTriggersEdit_futureDayBlocked_andTutorialWorks() {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val pastDay = if (today.dayOfMonth > 1) today.minusDays(1) else today
@@ -352,9 +358,11 @@ class PastWorkoutEditingUiTest {
         var navigatedDate: Long? = null
         var editedDate: Long? = null
 
-        val ex = container.exerciseService.createExercise("Squat")
-        val loggedMillis = pastDay.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
-        container.recordService.createRecord(ex.id, 3, 10, 90.0, loggedMillis)
+        runDb {
+            val ex = container.exerciseService.createExercise("Squat")
+            val loggedMillis = pastDay.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+            container.recordService.createRecord(ex.id, 3, 10, 90.0, loggedMillis)
+        }
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -405,17 +413,19 @@ class PastWorkoutEditingUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("tutorial_hide_monthly").performClick()
         composeRule.waitUntil(3_000) {
-            runBlocking { settingsService.dismissedTutorialsFlow.first().contains(TutorialId.MONTHLY.tag) }
+            runDb { settingsService.dismissedTutorialsFlow.first().contains(TutorialId.MONTHLY.tag) }
         }
     }
 
     @Test
-    fun timelineScreen_holdingRecordToDrag_hidesBottomSheetAndKeepsPositionStable() = runBlocking {
+    fun timelineScreen_holdingRecordToDrag_hidesBottomSheetAndKeepsPositionStable() {
         val zone = ZoneId.systemDefault()
-        val ex = container.exerciseService.createExercise("Squat")
         val pastDay = LocalDate.now(zone).minusDays(4)
         val pastMillis = pastDay.atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
-        container.recordService.createRecord(ex.id, 3, 10, 100.0, pastMillis)
+        runDb {
+            val ex = container.exerciseService.createExercise("Squat")
+            container.recordService.createRecord(ex.id, 3, 10, 100.0, pastMillis)
+        }
 
         lateinit var globalUiState: GlobalUiState
         composeRule.setContent {
@@ -469,17 +479,19 @@ class PastWorkoutEditingUiTest {
     }
 
     @Test
-    fun monthlyHoldToTimeline_emptyPastDayWayDownHistory_scrollsDirectlyToThatDay(): Unit = runBlocking {
+    fun monthlyHoldToTimeline_emptyPastDayWayDownHistory_scrollsDirectlyToThatDay() {
         val zone = ZoneId.systemDefault()
-        val ex = container.exerciseService.createExercise("Squat")
         val today = LocalDate.now(zone)
         val emptyTargetDay = today.minusDays(15)
         // Populate 25 other days (excluding emptyTargetDay) so emptyTargetDay is far below viewport top
-        for (offset in 0L..25L) {
-            val day = today.minusDays(offset)
-            if (day != emptyTargetDay) {
-                val millis = day.atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
-                container.recordService.createRecord(ex.id, 3, 10, 80.0, millis)
+        runDb {
+            val ex = container.exerciseService.createExercise("Squat")
+            for (offset in 0L..25L) {
+                val day = today.minusDays(offset)
+                if (day != emptyTargetDay) {
+                    val millis = day.atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
+                    container.recordService.createRecord(ex.id, 3, 10, 80.0, millis)
+                }
             }
         }
 
@@ -507,23 +519,25 @@ class PastWorkoutEditingUiTest {
     }
 
     @Test
-    fun timelineScreen_scrolledDownWithGapAbove_holdingRecordDoesNotJumpHeaderOrCard(): Unit = runBlocking {
+    fun timelineScreen_scrolledDownWithGapAbove_holdingRecordDoesNotJumpHeaderOrCard() {
         val zone = ZoneId.systemDefault()
-        val squat = container.exerciseService.createExercise("Squat")
-        val bench = container.exerciseService.createExercise("Bench Press")
         val today = LocalDate.now(zone)
-
-        // 10 days above the gap so the user genuinely scrolls down (firstVisibleItemIndex > 0)
-        for (offset in 0L..9L) {
-            val day = today.minusDays(offset)
-            container.recordService.createRecord(squat.id, 3, 10, 80.0, day.atTime(14, 0).atZone(zone).toInstant().toEpochMilli())
-        }
-        // Gap of 6 empty days -> target day is today-16 (so today-14 & today-15 inject ABOVE it on screen!)
         val targetDay = today.minusDays(16)
-        container.recordService.createRecord(bench.id, 4, 8, 90.0, targetDay.atTime(15, 0).atZone(zone).toInstant().toEpochMilli())
-        // Older day below
         val olderDay = today.minusDays(21)
-        container.recordService.createRecord(squat.id, 3, 10, 75.0, olderDay.atTime(15, 0).atZone(zone).toInstant().toEpochMilli())
+
+        runDb {
+            val squat = container.exerciseService.createExercise("Squat")
+            val bench = container.exerciseService.createExercise("Bench Press")
+            // 10 days above the gap so the user genuinely scrolls down (firstVisibleItemIndex > 0)
+            for (offset in 0L..9L) {
+                val day = today.minusDays(offset)
+                container.recordService.createRecord(squat.id, 3, 10, 80.0, day.atTime(14, 0).atZone(zone).toInstant().toEpochMilli())
+            }
+            // Gap of 6 empty days -> target day is today-16 (so today-14 & today-15 inject ABOVE it on screen!)
+            container.recordService.createRecord(bench.id, 4, 8, 90.0, targetDay.atTime(15, 0).atZone(zone).toInstant().toEpochMilli())
+            // Older day below
+            container.recordService.createRecord(squat.id, 3, 10, 75.0, olderDay.atTime(15, 0).atZone(zone).toInstant().toEpochMilli())
+        }
 
         lateinit var globalUiState: GlobalUiState
         composeRule.setContent {
@@ -592,25 +606,27 @@ class PastWorkoutEditingUiTest {
     }
 
     @Test
-    fun timelineScreen_dragAcrossHeaderAndDrop_destinationDayStaysAtExactPositionOnRelease(): Unit = runBlocking {
+    fun timelineScreen_dragAcrossHeaderAndDrop_destinationDayStaysAtExactPositionOnRelease() {
         val zone = ZoneId.systemDefault()
-        val squat = container.exerciseService.createExercise("Squat")
-        val bench = container.exerciseService.createExercise("Bench Press")
         val today = LocalDate.now(zone)
-
-        // 10 recent days above so list is genuinely scrollable
-        for (offset in 0L..9L) {
-            val day = today.minusDays(offset)
-            container.recordService.createRecord(squat.id, 3, 10, 80.0, day.atTime(14, 0).atZone(zone).toInstant().toEpochMilli())
-        }
-        // Gap of 6 empty days -> targetDay (today-16) has Bench Press; empty day below it is today-17
         val sourceDay = today.minusDays(16)
         val destDay = today.minusDays(17)
-        container.recordService.createRecord(bench.id, 4, 8, 90.0, sourceDay.atTime(15, 0).atZone(zone).toInstant().toEpochMilli())
-        // Older days below so destDay is surrounded by content
-        for (offset in 20L..25L) {
-            val day = today.minusDays(offset)
-            container.recordService.createRecord(squat.id, 3, 10, 75.0, day.atTime(15, 0).atZone(zone).toInstant().toEpochMilli())
+
+        runDb {
+            val squat = container.exerciseService.createExercise("Squat")
+            val bench = container.exerciseService.createExercise("Bench Press")
+            // 10 recent days above so list is genuinely scrollable
+            for (offset in 0L..9L) {
+                val day = today.minusDays(offset)
+                container.recordService.createRecord(squat.id, 3, 10, 80.0, day.atTime(14, 0).atZone(zone).toInstant().toEpochMilli())
+            }
+            // Gap of 6 empty days -> targetDay (today-16) has Bench Press; empty day below it is today-17
+            container.recordService.createRecord(bench.id, 4, 8, 90.0, sourceDay.atTime(15, 0).atZone(zone).toInstant().toEpochMilli())
+            // Older days below so destDay is surrounded by content
+            for (offset in 20L..25L) {
+                val day = today.minusDays(offset)
+                container.recordService.createRecord(squat.id, 3, 10, 75.0, day.atTime(15, 0).atZone(zone).toInstant().toEpochMilli())
+            }
         }
 
         composeRule.setContent {
@@ -686,11 +702,13 @@ class PastWorkoutEditingUiTest {
     }
 
     @Test
-    fun timelineScreen_holdingRecordAndSwipingRight_doesNotOpenDrawer_normalSwipeStillOpens(): Unit = runBlocking {
+    fun timelineScreen_holdingRecordAndSwipingRight_doesNotOpenDrawer_normalSwipeStillOpens() {
         val zone = ZoneId.systemDefault()
-        val ex = container.exerciseService.createExercise("Squat")
         val now = LocalDate.now(zone).atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
-        container.recordService.createRecord(ex.id, 3, 10, 100.0, now)
+        runDb {
+            val ex = container.exerciseService.createExercise("Squat")
+            container.recordService.createRecord(ex.id, 3, 10, 100.0, now)
+        }
 
         lateinit var drawerState: PredictiveDrawerState
         lateinit var globalUiState: GlobalUiState

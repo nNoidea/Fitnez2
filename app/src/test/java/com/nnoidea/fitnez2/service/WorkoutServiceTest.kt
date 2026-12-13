@@ -1,11 +1,14 @@
 package com.nnoidea.fitnez2.service
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.createTestDatabase
+import com.nnoidea.fitnez2.runDeterministic
 import com.nnoidea.fitnez2.data.AppDatabase
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,6 +26,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class WorkoutServiceTest {
 
+    private lateinit var testDispatcher: TestDispatcher
     private lateinit var database: AppDatabase
     private lateinit var workoutService: WorkoutService
     private lateinit var exerciseService: ExerciseService
@@ -30,16 +34,14 @@ class WorkoutServiceTest {
 
     @Before
     fun setUp() {
+        testDispatcher = StandardTestDispatcher()
         val context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
+        database = createTestDatabase(context, testDispatcher)
         workoutService = WorkoutService(database)
         exerciseService = ExerciseService(database)
 
-        runBlocking {
-            val ex = exerciseService.createExercise("Bench Press")
-            exerciseId = ex.id
+        exerciseId = runDeterministic(testDispatcher) {
+            exerciseService.createExercise("Bench Press").id
         }
     }
 
@@ -49,7 +51,7 @@ class WorkoutServiceTest {
     }
 
     @Test
-    fun createWorkout_validName_persistsSuccessfully() = runBlocking {
+    fun createWorkout_validName_persistsSuccessfully() = runTest(testDispatcher) {
         val workout = workoutService.createWorkout("Push Day A")
         assertNotNull(workout.id)
         assertEquals("Push Day A", workout.name)
@@ -59,7 +61,7 @@ class WorkoutServiceTest {
     }
 
     @Test
-    fun createWorkout_duplicateName_throwsIllegalArgumentException() = runBlocking {
+    fun createWorkout_duplicateName_throwsIllegalArgumentException() = runTest(testDispatcher) {
         workoutService.createWorkout("Leg Day")
         try {
             workoutService.createWorkout("Leg Day")
@@ -70,7 +72,7 @@ class WorkoutServiceTest {
     }
 
     @Test
-    fun addRecordToWorkout_andGetRecordsForWorkout() = runBlocking {
+    fun addRecordToWorkout_andGetRecordsForWorkout() = runTest(testDispatcher) {
         val workout = workoutService.createWorkout("Full Body")
         val wr = workoutService.addRecordToWorkout(workout.id, exerciseId, sets = 4, reps = 8, weight = 80.0)
 
@@ -84,7 +86,7 @@ class WorkoutServiceTest {
     }
 
     @Test
-    fun updateWorkout_andDeleteWorkout() = runBlocking {
+    fun updateWorkout_andDeleteWorkout() = runTest(testDispatcher) {
         val workout = workoutService.createWorkout("Upper Body")
         workoutService.updateWorkout(workout.copy(name = "Upper Body Heavy"))
 
@@ -96,7 +98,7 @@ class WorkoutServiceTest {
     }
 
     @Test
-    fun updateWorkout_nameWithSurroundingWhitespace_persistsTrimmedName() = runBlocking {
+    fun updateWorkout_nameWithSurroundingWhitespace_persistsTrimmedName() = runTest(testDispatcher) {
         val workout = workoutService.createWorkout("Leg Day")
         workoutService.updateWorkout(workout.copy(name = "  Leg Day Hard  "))
 
@@ -105,7 +107,7 @@ class WorkoutServiceTest {
     }
 
     @Test
-    fun updateWorkout_blankName_throws() = runBlocking {
+    fun updateWorkout_blankName_throws() = runTest(testDispatcher) {
         val workout = workoutService.createWorkout("Pull Day")
         try {
             workoutService.updateWorkout(workout.copy(name = "   "))
@@ -116,7 +118,7 @@ class WorkoutServiceTest {
     }
 
     @Test
-    fun deleteAllWorkouts_clearsAll() = runBlocking {
+    fun deleteAllWorkouts_clearsAll() = runTest(testDispatcher) {
         workoutService.createWorkout("Workout 1")
         workoutService.createWorkout("Workout 2")
         assertEquals(2, workoutService.getAllWorkouts().size)
@@ -126,7 +128,7 @@ class WorkoutServiceTest {
     }
 
     @Test
-    fun emptyWorkoutIdsFlow_tracksWorkoutsBecomingEmptyAfterExerciseDeletion() = runBlocking {
+    fun emptyWorkoutIdsFlow_tracksWorkoutsBecomingEmptyAfterExerciseDeletion() = runTest(testDispatcher) {
         val dips = exerciseService.createExercise("Dips")
         val workout = workoutService.createWorkout("Upper")
         workoutService.addRecordToWorkout(workout.id, dips.id, sets = 3, reps = 10, weight = 20.0)
@@ -139,7 +141,7 @@ class WorkoutServiceTest {
     }
 
     @Test
-    fun getRecordsForWorkout_ordersByOrderNumberAscending() = runBlocking {
+    fun getRecordsForWorkout_ordersByOrderNumberAscending() = runTest(testDispatcher) {
         val squat = exerciseService.createExercise("Squat")
         val dips = exerciseService.createExercise("Dips")
         val workout = workoutService.createWorkout("Ordered Plan")

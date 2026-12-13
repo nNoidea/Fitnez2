@@ -1,0 +1,2 @@
+- Fix workout history retry banner being cancelled when a database update arrives during a load error.
+- Stability and reliability improvements across history loading and tests.

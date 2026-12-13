@@ -11,25 +11,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import androidx.datastore.preferences.core.edit
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.createDeterministicComposeRule
+import com.nnoidea.fitnez2.createTestDatabase
+import com.nnoidea.fitnez2.createTestSettingsService
+import com.nnoidea.fitnez2.runDeterministic
 import com.nnoidea.fitnez2.core.localization.LocalizationManager
-import com.nnoidea.fitnez2.data.AppDatabase
-import com.nnoidea.fitnez2.data.dataStore
 import com.nnoidea.fitnez2.service.AppContainer
-import com.nnoidea.fitnez2.service.SettingsService
 import com.nnoidea.fitnez2.ui.common.ProvideGlobalUiState
 import com.nnoidea.fitnez2.ui.common.rememberGlobalUiState
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -48,8 +46,10 @@ import java.time.ZoneId
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BatteryChartFontTest {
 
+    private val testDispatcher = StandardTestDispatcher()
+
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createDeterministicComposeRule(testDispatcher)
 
     private val sessions = listOf(
         SessionPoint(
@@ -102,24 +102,23 @@ class BatteryChartFontTest {
     }
 
     @Test
-    fun graphScreen_switchingRangesAnimatesHeroAndBarsCleanly(): Unit = runBlocking {
+    fun graphScreen_switchingRangesAnimatesHeroAndBarsCleanly() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        context.dataStore.edit { it.clear() }
-        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
+        val db = createTestDatabase(context, testDispatcher)
         try {
-            val settings = SettingsService(context)
-            val container = AppContainer(context, db, settings)
+            val settings = createTestSettingsService()
+            val container = AppContainer(context, db, settings, testDispatcher)
             LocalizationManager.setLanguage(null)
 
-            val squat = container.exerciseService.createExercise("Squat")
-            val zone = ZoneId.systemDefault()
-            val today = LocalDate.now(zone)
-            val weights = listOf(8.25, 12.5, 45.0, 62.5, 80.0, 92.25, 95.0, 97.5, 100.0, 102.5)
-            for (dayOffset in 9 downTo 0) {
-                val millis = today.minusDays(dayOffset.toLong()).atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
-                container.recordService.createRecord(squat.id, 3, 8, weights[9 - dayOffset], millis)
+            runDeterministic(testDispatcher) {
+                val squat = container.exerciseService.createExercise("Squat")
+                val zone = ZoneId.systemDefault()
+                val today = LocalDate.now(zone)
+                val weights = listOf(8.25, 12.5, 45.0, 62.5, 80.0, 92.25, 95.0, 97.5, 100.0, 102.5)
+                for (dayOffset in 9 downTo 0) {
+                    val millis = today.minusDays(dayOffset.toLong()).atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
+                    container.recordService.createRecord(squat.id, 3, 8, weights[9 - dayOffset], millis)
+                }
             }
 
             composeRule.setContent {

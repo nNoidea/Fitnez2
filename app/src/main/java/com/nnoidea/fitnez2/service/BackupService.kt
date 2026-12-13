@@ -23,6 +23,7 @@ import com.nnoidea.fitnez2.data.models.ExportedWorkoutRecord
 import com.nnoidea.fitnez2.verification.ExerciseVerifier
 import com.nnoidea.fitnez2.verification.RecordVerifier
 import com.nnoidea.fitnez2.verification.WorkoutVerifier
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -31,11 +32,12 @@ import java.io.OutputStreamWriter
 
 class BackupService(
     private val context: Context,
-    private val database: AppDatabase
+    private val database: AppDatabase,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
     private val gson = Gson()
 
-    suspend fun exportData(uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun exportData(uri: Uri): Result<Unit> = withContext(ioDispatcher) {
         try {
             val backupData = buildBackupData()
             writeBackupJson(uri, backupData)
@@ -50,7 +52,7 @@ class BackupService(
      * Exports the current database into [fileName] inside the SAF directory [treeUri],
      * overwriting the file in place if it already exists or creating it otherwise.
      */
-    suspend fun exportToTree(treeUri: Uri, fileName: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun exportToTree(treeUri: Uri, fileName: String): Result<Unit> = withContext(ioDispatcher) {
         try {
             val backupData = buildBackupData()
             val targetUri = findOrCreateDocumentInTree(treeUri, fileName)
@@ -69,7 +71,7 @@ class BackupService(
     suspend fun exportToDocumentsFolder(
         relativeDir: String,
         fileName: String
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(ioDispatcher) {
         try {
             val backupData = buildBackupData()
             val normalizedDir = relativeDir.trim('/')
@@ -209,7 +211,7 @@ class BackupService(
         }
     }
 
-    suspend fun importData(uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun importData(uri: Uri): Result<Unit> = withContext(ioDispatcher) {
         try {
             val rawJsonString = readJsonText(uri)
             val backupData = parseBackupData(rawJsonString)

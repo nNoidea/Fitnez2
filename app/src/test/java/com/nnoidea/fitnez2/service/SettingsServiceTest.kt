@@ -1,14 +1,13 @@
 package com.nnoidea.fitnez2.service
 
-import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
-import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.InMemoryPreferencesDataStore
+import com.nnoidea.fitnez2.createTestSettingsService
 import com.nnoidea.fitnez2.core.TutorialStep
-import com.nnoidea.fitnez2.data.dataStore
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
@@ -20,22 +19,21 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class SettingsServiceTest {
 
-    private lateinit var context: Context
+    private lateinit var dataStore: InMemoryPreferencesDataStore
     private lateinit var settingsService: SettingsService
 
     @Before
-    fun setUp() = runBlocking {
-        context = ApplicationProvider.getApplicationContext()
-        context.dataStore.edit { it.clear() }
-        settingsService = SettingsService(context)
+    fun setUp() {
+        dataStore = InMemoryPreferencesDataStore()
+        settingsService = createTestSettingsService(dataStore)
     }
 
     @Test
-    fun tutorialUpdate_clearsAllHiddenIdsOnceEvenAfterSkippedReleases() = runBlocking {
+    fun tutorialUpdate_clearsAllHiddenIdsOnceEvenAfterSkippedReleases() = runTest {
         val version = intPreferencesKey("tutorial_version")
         val hidden = stringSetPreferencesKey("dismissed_tutorials")
         val latest = TutorialStep.entries.maxOf { it.version }
-        context.dataStore.edit {
+        dataStore.edit {
             it[version] = 400
             it[hidden] = setOf("workout", "timeline", "graph")
         }
@@ -45,15 +43,15 @@ class SettingsServiceTest {
         assertEquals("lbs", settingsService.weightUnitFlow.first())
 
         settingsService.dismissTutorial("timeline")
-        assertEquals(latest, context.dataStore.data.first()[version])
+        assertEquals(latest, dataStore.data.first()[version])
         settingsService.dismissTutorial("workout")
-        val restarted = SettingsService(context)
+        val restarted = createTestSettingsService(dataStore)
         assertEquals(setOf("timeline", "workout"), restarted.dismissedTutorialsFlow.first())
     }
 
     @Test
-    fun tutorialUpdate_discardsOldKeysEvenWhenHidePrecedesFirstRead() = runBlocking {
-        context.dataStore.edit {
+    fun tutorialUpdate_discardsOldKeysEvenWhenHidePrecedesFirstRead() = runTest {
+        dataStore.edit {
             it[stringSetPreferencesKey("dismissed_tutorials")] = setOf("timeline@500", "workout")
         }
         settingsService.dismissTutorial("graph")
@@ -61,7 +59,7 @@ class SettingsServiceTest {
     }
 
     @Test
-    fun setAndGetLanguageCode() = runBlocking {
+    fun setAndGetLanguageCode() = runTest {
         settingsService.setLanguageCode("de")
         assertEquals("de", settingsService.languageCodeFlow.first())
 
@@ -70,7 +68,7 @@ class SettingsServiceTest {
     }
 
     @Test
-    fun setAndGetWeightUnit() = runBlocking {
+    fun setAndGetWeightUnit() = runTest {
         settingsService.setWeightUnit("lbs")
         assertEquals("lbs", settingsService.weightUnitFlow.first())
 
@@ -79,7 +77,7 @@ class SettingsServiceTest {
     }
 
     @Test
-    fun setAndGetDefaultSetsRepsWeight() = runBlocking {
+    fun setAndGetDefaultSetsRepsWeight() = runTest {
         settingsService.setDefaultSets("4")
         assertEquals("4", settingsService.defaultSetsFlow.first())
 
@@ -91,7 +89,7 @@ class SettingsServiceTest {
     }
 
     @Test
-    fun setAndGetRotationAndFontMode() = runBlocking {
+    fun setAndGetRotationAndFontMode() = runTest {
         settingsService.setRotationMode("ON")
         assertEquals("ON", settingsService.rotationModeFlow.first())
 
@@ -100,7 +98,7 @@ class SettingsServiceTest {
     }
 
     @Test
-    fun setAndGetGraphRangeAndMetric() = runBlocking {
+    fun setAndGetGraphRangeAndMetric() = runTest {
         assertEquals("SEVEN", settingsService.graphRangeFlow.first())
         assertEquals("MAX_WEIGHT", settingsService.graphMetricFlow.first())
 
@@ -112,7 +110,7 @@ class SettingsServiceTest {
     }
 
     @Test
-    fun setAndGetNightModeHour() = runBlocking {
+    fun setAndGetNightModeHour() = runTest {
         assertEquals(0, settingsService.nightModeHourFlow.first())
 
         settingsService.setNightModeHour(4)
@@ -123,7 +121,7 @@ class SettingsServiceTest {
     }
 
     @Test
-    fun setAndGetDeveloperOptionsEnabled() = runBlocking {
+    fun setAndGetDeveloperOptionsEnabled() = runTest {
         assertEquals(false, settingsService.developerOptionsEnabledFlow.first())
 
         settingsService.setDeveloperOptionsEnabled(true)
@@ -134,7 +132,7 @@ class SettingsServiceTest {
     }
 
     @Test
-    fun autoBackupUri_defaultsToDocumentsFolderAndPersistsOffState() = runBlocking {
+    fun autoBackupUri_defaultsToDocumentsFolderAndPersistsOffState() = runTest {
         assertEquals(AutoBackupService.DEFAULT_DOCUMENTS_LOCATION, settingsService.autoBackupUriFlow.first())
 
         settingsService.setAutoBackupUri(null)

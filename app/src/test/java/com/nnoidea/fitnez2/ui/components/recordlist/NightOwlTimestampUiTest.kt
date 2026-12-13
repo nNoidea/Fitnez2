@@ -4,14 +4,14 @@ import android.content.Context
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.datastore.preferences.core.edit
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.createDeterministicComposeRule
+import com.nnoidea.fitnez2.createTestDatabase
+import com.nnoidea.fitnez2.createTestSettingsService
+import com.nnoidea.fitnez2.runDeterministic
 import com.nnoidea.fitnez2.data.AppDatabase
-import com.nnoidea.fitnez2.data.dataStore
 import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.data.models.RecordWithExercise
 import com.nnoidea.fitnez2.service.AppContainer
@@ -19,7 +19,7 @@ import com.nnoidea.fitnez2.service.SettingsService
 import com.nnoidea.fitnez2.ui.common.ProvideGlobalUiState
 import com.nnoidea.fitnez2.ui.common.rememberGlobalUiState
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -37,23 +37,24 @@ import java.time.ZoneId
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NightOwlTimestampUiTest {
 
+    private val testDispatcher = StandardTestDispatcher()
+
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createDeterministicComposeRule(testDispatcher)
 
     private lateinit var context: Context
     private lateinit var database: AppDatabase
     private lateinit var settingsService: SettingsService
     private lateinit var container: AppContainer
 
+    private fun <T> runDb(block: suspend () -> T): T = runDeterministic(testDispatcher, block)
+
     @Before
-    fun setUp(): Unit = runBlocking {
+    fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        context.dataStore.edit { it.clear() }
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        settingsService = SettingsService(context)
-        container = AppContainer(context, database, settingsService)
+        database = createTestDatabase(context, testDispatcher)
+        settingsService = createTestSettingsService()
+        container = AppContainer(context, database, settingsService, testDispatcher)
     }
 
     @After
@@ -62,8 +63,8 @@ class NightOwlTimestampUiTest {
     }
 
     @Test
-    fun rolledOverNightOwlTimestamp_showsMoonIconBeforeTimestamp(): Unit = runBlocking {
-        settingsService.setNightModeHour(4)
+    fun rolledOverNightOwlTimestamp_showsMoonIconBeforeTimestamp() {
+        runDb { settingsService.setNightModeHour(4) }
         val zone = ZoneId.systemDefault()
         val earlyMorning = LocalDate.of(2026, 10, 6).atTime(1, 0, 0).atZone(zone).toInstant().toEpochMilli()
         val item = RecordWithExercise(
@@ -112,8 +113,8 @@ class NightOwlTimestampUiTest {
     }
 
     @Test
-    fun normalEveningTimestamp_doesNotShowMoonIcon(): Unit = runBlocking {
-        settingsService.setNightModeHour(4)
+    fun normalEveningTimestamp_doesNotShowMoonIcon() {
+        runDb { settingsService.setNightModeHour(4) }
         val zone = ZoneId.systemDefault()
         val evening = LocalDate.of(2026, 10, 5).atTime(23, 0, 0).atZone(zone).toInstant().toEpochMilli()
         val item = RecordWithExercise(

@@ -13,7 +13,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -24,15 +23,16 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
-import androidx.datastore.preferences.core.edit
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nnoidea.fitnez2.core.localization.EnglishStrings
 import com.nnoidea.fitnez2.core.localization.LocalizationManager
+import com.nnoidea.fitnez2.createDeterministicComposeRule
+import com.nnoidea.fitnez2.createTestDatabase
+import com.nnoidea.fitnez2.createTestSettingsService
 import com.nnoidea.fitnez2.data.AppDatabase
-import com.nnoidea.fitnez2.data.dataStore
 import com.nnoidea.fitnez2.data.entities.Exercise
 import com.nnoidea.fitnez2.data.entities.Workout
+import com.nnoidea.fitnez2.runDeterministic
 import com.nnoidea.fitnez2.service.AppContainer
 import com.nnoidea.fitnez2.service.ExerciseService
 import com.nnoidea.fitnez2.service.SettingsService
@@ -47,9 +47,7 @@ import com.nnoidea.fitnez2.ui.screens.timeline.HomeBottomSheet
 import com.nnoidea.fitnez2.ui.screens.timeline.HomeBottomSheetState
 import com.nnoidea.fitnez2.ui.screens.timeline.rememberHomeBottomSheetState
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,8 +66,10 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WorkoutScreenUiTest {
 
+    private val testDispatcher = StandardTestDispatcher()
+
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createDeterministicComposeRule(testDispatcher)
 
     private lateinit var context: Context
     private lateinit var database: AppDatabase
@@ -77,15 +77,14 @@ class WorkoutScreenUiTest {
     private lateinit var container: AppContainer
     private lateinit var exerciseService: ExerciseService
 
+    private fun <T> runDb(block: suspend () -> T): T = runDeterministic(testDispatcher, block)
+
     @Before
-    fun setUp() = runBlocking {
+    fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        context.dataStore.edit { it.clear() }
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        settingsService = SettingsService(context)
-        container = AppContainer(context, database, settingsService)
+        database = createTestDatabase(context, testDispatcher)
+        settingsService = createTestSettingsService()
+        container = AppContainer(context, database, settingsService, testDispatcher)
         exerciseService = container.exerciseService
         LocalizationManager.setLanguage(null)
     }
@@ -109,11 +108,14 @@ class WorkoutScreenUiTest {
     }
 
     @Test
-    fun workoutSheet_historySwitchesToSelectedExercise() = runBlocking {
-        val a = exerciseService.createExercise("Exercise A")
-        val b = exerciseService.createExercise("Exercise B")
-        container.recordService.createRecord(a.id, 2, 8, 40.0, 1000L)
-        container.recordService.createRecord(b.id, 2, 8, 40.0, 2000L)
+    fun workoutSheet_historySwitchesToSelectedExercise() {
+        val (a, b) = runDb {
+            val exA = exerciseService.createExercise("Exercise A")
+            val exB = exerciseService.createExercise("Exercise B")
+            container.recordService.createRecord(exA.id, 2, 8, 40.0, 1000L)
+            container.recordService.createRecord(exB.id, 2, 8, 40.0, 2000L)
+            exA to exB
+        }
         lateinit var sheet: PredictiveBottomSheetState
         composeRule.setContent {
             val global = rememberGlobalUiState(settingsService)
@@ -136,7 +138,6 @@ class WorkoutScreenUiTest {
             composeRule.onAllNodesWithTag("record_card_Exercise B").fetchSemanticsNodes().size == 1
         }
         composeRule.onAllNodesWithTag("record_card_Exercise A").assertCountEquals(0)
-        Unit
     }
 
     @Test
@@ -165,8 +166,8 @@ class WorkoutScreenUiTest {
     }
 
     @Test
-    fun workoutScreen_hasTopSpacerWithoutPersistingExtraRows(): Unit = runBlocking {
-        exerciseService.createExercise("Dips")
+    fun workoutScreen_hasTopSpacerWithoutPersistingExtraRows() {
+        runDb { exerciseService.createExercise("Dips") }
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -186,8 +187,8 @@ class WorkoutScreenUiTest {
     }
 
     @Test
-    fun workoutScreen_nonScrollableList_verticalSwipeDoesNotHideBottomSheet() = runBlocking {
-        exerciseService.createExercise("Dips")
+    fun workoutScreen_nonScrollableList_verticalSwipeDoesNotHideBottomSheet() {
+        runDb { exerciseService.createExercise("Dips") }
         lateinit var globalUiState: GlobalUiState
 
         composeRule.setContent {
@@ -216,9 +217,10 @@ class WorkoutScreenUiTest {
     }
 
     @Test
-    fun workoutScreen_deletingExercises_fallsBackCleanlyAndShowsCreatePromptWithAddFeedback(): Unit = runBlocking {
-        val dips = exerciseService.createExercise("Dips")
-        val squat = exerciseService.createExercise("Squat")
+    fun workoutScreen_deletingExercises_fallsBackCleanlyAndShowsCreatePromptWithAddFeedback() {
+        val (dips, squat) = runDb {
+            exerciseService.createExercise("Dips") to exerciseService.createExercise("Squat")
+        }
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -235,30 +237,12 @@ class WorkoutScreenUiTest {
         ).assertIsDisplayed()
 
         // Delete currently selected exercise -> falls back to Squat automatically
-        exerciseService.deleteExercise(dips.id)
-        withTimeout(3000) {
-            while (
-                composeRule.onAllNodes(
-                    androidx.compose.ui.test.hasTestTag("exercise_selector_button") and
-                        hasText("Squat", substring = true)
-                ).fetchSemanticsNodes().isEmpty()
-            ) {
-                delay(10)
-            }
-        }
+        runDb { exerciseService.deleteExercise(dips.id) }
+        awaitExerciseSelected("Squat")
 
         // Delete last remaining exercise -> selector becomes "Create an exercise" and Add shows feedback
-        exerciseService.deleteExercise(squat.id)
-        withTimeout(3000) {
-            while (
-                composeRule.onAllNodes(
-                    androidx.compose.ui.test.hasTestTag("exercise_selector_button") and
-                        hasText(EnglishStrings.labelCreateExercise, substring = true)
-                ).fetchSemanticsNodes().isEmpty()
-            ) {
-                delay(10)
-            }
-        }
+        runDb { exerciseService.deleteExercise(squat.id) }
+        awaitExerciseSelected(EnglishStrings.labelCreateExercise)
 
         composeRule.onNodeWithTag("add_record_button").performClick()
         composeRule.waitForIdle()
@@ -266,9 +250,11 @@ class WorkoutScreenUiTest {
     }
 
     @Test
-    fun workoutScreen_createAddMultipleSwipeDeleteSaveAndDelete_persistsExactRecords(): Unit = runBlocking {
-        exerciseService.createExercise("Dips")
-        exerciseService.createExercise("Squat")
+    fun workoutScreen_createAddMultipleSwipeDeleteSaveAndDelete_persistsExactRecords() {
+        runDb {
+            exerciseService.createExercise("Dips")
+            exerciseService.createExercise("Squat")
+        }
         var activeWorkoutId by mutableStateOf<String?>(null)
         var backCalledCount = 0
 
@@ -314,9 +300,9 @@ class WorkoutScreenUiTest {
         composeRule.onNodeWithTag("save_workout_button").performClick()
         composeRule.waitUntil(3_000) { backCalledCount >= 1 }
 
-        val saved = container.workoutService.getWorkoutByName("Push Day")!!
+        val saved = runDb { container.workoutService.getWorkoutByName("Push Day")!! }
         val createdWorkoutId = saved.id
-        val savedRecords = container.workoutService.getRecordsForWorkout(createdWorkoutId)
+        val savedRecords = runDb { container.workoutService.getRecordsForWorkout(createdWorkoutId) }
         assertEquals(1, savedRecords.size)
         assertEquals("Squat", savedRecords.first().exerciseName)
 
@@ -333,13 +319,13 @@ class WorkoutScreenUiTest {
         composeRule.onNode(hasClickAction() and isEnabled() and hasText(EnglishStrings.labelDelete)).performClick()
         composeRule.waitUntil(3_000) { backCalledCount >= 2 }
 
-        assertNull(container.workoutService.getWorkoutById(createdWorkoutId))
-        assertTrue(container.workoutService.getRecordsForWorkout(createdWorkoutId).isEmpty())
+        assertNull(runDb { container.workoutService.getWorkoutById(createdWorkoutId) })
+        assertTrue(runDb { container.workoutService.getRecordsForWorkout(createdWorkoutId) }.isEmpty())
     }
 
     @Test
-    fun workoutScreen_unsavedChangesAndNoNameGuards_showExpectedDialogs(): Unit = runBlocking {
-        exerciseService.createExercise("Dips")
+    fun workoutScreen_unsavedChangesAndNoNameGuards_showExpectedDialogs() {
+        runDb { exerciseService.createExercise("Dips") }
         var backCalled = false
 
         composeRule.setContent {
@@ -375,7 +361,7 @@ class WorkoutScreenUiTest {
         composeRule.waitForIdle()
 
         assertTrue(backCalled)
-        assertTrue(container.workoutService.getAllWorkouts().isEmpty())
+        assertTrue(runDb { container.workoutService.getAllWorkouts() }.isEmpty())
     }
 
     @Test
@@ -404,10 +390,13 @@ class WorkoutScreenUiTest {
     }
 
     @Test
-    fun homeBottomSheet_whenSelectedWorkoutBecomesEmpty_showsSelectorWarningBadgeAndPromptsOnAdd(): Unit = runBlocking {
-        val dips = exerciseService.createExercise("Dips")
-        val workout = container.workoutService.createWorkout("Upper")
-        container.workoutService.addRecordToWorkout(workout.id, dips.id, sets = 3, reps = 10, weight = 20.0)
+    fun homeBottomSheet_whenSelectedWorkoutBecomesEmpty_showsSelectorWarningBadgeAndPromptsOnAdd() {
+        val dips = runDb {
+            val d = exerciseService.createExercise("Dips")
+            val workout = container.workoutService.createWorkout("Upper")
+            container.workoutService.addRecordToWorkout(workout.id, d.id, sets = 3, reps = 10, weight = 20.0)
+            d
+        }
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -427,7 +416,7 @@ class WorkoutScreenUiTest {
         composeRule.onAllNodesWithTag("selector_warning_badge", useUnmergedTree = true).assertCountEquals(0)
 
         // Deleting Dips cascades workout_record removal, making "Upper" empty
-        exerciseService.deleteExercise(dips.id)
+        runDb { exerciseService.deleteExercise(dips.id) }
         composeRule.waitUntil(3_000) {
             composeRule.onAllNodesWithTag("selector_warning_badge", useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty()
@@ -441,12 +430,15 @@ class WorkoutScreenUiTest {
     }
 
     @Test
-    fun homeBottomSheet_whenSelectedWorkoutIsDeleted_fallsBackToExerciseImmediately(): Unit = runBlocking {
-        val bench = exerciseService.createExercise("Bench Press")
-        val squat = exerciseService.createExercise("Squat")
-        container.recordService.createRecord(bench.id, sets = 4, reps = 8, weight = 85.0, date = 1_000L)
-        val workout = container.workoutService.createWorkout("Upper")
-        container.workoutService.addRecordToWorkout(workout.id, squat.id, sets = 3, reps = 10, weight = 100.0)
+    fun homeBottomSheet_whenSelectedWorkoutIsDeleted_fallsBackToExerciseImmediately() {
+        val (bench, workout) = runDb {
+            val b = exerciseService.createExercise("Bench Press")
+            val s = exerciseService.createExercise("Squat")
+            container.recordService.createRecord(b.id, sets = 4, reps = 8, weight = 85.0, date = 1_000L)
+            val w = container.workoutService.createWorkout("Upper")
+            container.workoutService.addRecordToWorkout(w.id, s.id, sets = 3, reps = 10, weight = 100.0)
+            b to w
+        }
         lateinit var sheetState: HomeBottomSheetState
 
         composeRule.setContent {
@@ -468,7 +460,7 @@ class WorkoutScreenUiTest {
         composeRule.onNode(hasTestTag("exercise_selector_button") and hasText("Upper")).assertIsDisplayed()
 
         // Deleting the active workout should immediately fall back to the first exercise
-        container.workoutService.deleteWorkout(workout)
+        runDb { container.workoutService.deleteWorkout(workout) }
         composeRule.waitUntil(3_000) {
             sheetState.selectedWorkout == null && sheetState.selectedExerciseId == bench.id
         }
@@ -486,9 +478,9 @@ class WorkoutScreenUiTest {
         // Pressing Add logs the displayed fallback exercise with its loaded inputs
         composeRule.onNodeWithTag("add_record_button").performClick()
         composeRule.waitUntil(3_000) {
-            runBlocking { container.recordService.getLatestRecords(10).size == 2 }
+            runDb { container.recordService.getLatestRecords(10).size == 2 }
         }
-        val latest = container.recordService.getLatestRecord()!!
+        val latest = runDb { container.recordService.getLatestRecord()!! }
         assertEquals(bench.id, latest.record.exerciseId)
         assertEquals(4, latest.record.sets)
         assertEquals(8, latest.record.reps)
@@ -496,10 +488,13 @@ class WorkoutScreenUiTest {
     }
 
     @Test
-    fun homeBottomSheet_whenSelectedWorkoutIsDeletedAndCatalogEmpty_showsCreateExercise(): Unit = runBlocking {
-        val dips = exerciseService.createExercise("Dips")
-        val workout = container.workoutService.createWorkout("Upper")
-        container.workoutService.addRecordToWorkout(workout.id, dips.id, sets = 3, reps = 10, weight = 20.0)
+    fun homeBottomSheet_whenSelectedWorkoutIsDeletedAndCatalogEmpty_showsCreateExercise() {
+        val (dips, workout) = runDb {
+            val d = exerciseService.createExercise("Dips")
+            val w = container.workoutService.createWorkout("Upper")
+            container.workoutService.addRecordToWorkout(w.id, d.id, sets = 3, reps = 10, weight = 20.0)
+            d to w
+        }
         lateinit var sheetState: HomeBottomSheetState
 
         composeRule.setContent {
@@ -518,10 +513,10 @@ class WorkoutScreenUiTest {
         composeRule.onNodeWithText("Upper").performClick()
         composeRule.waitForIdle()
 
-        exerciseService.deleteExercise(dips.id)
+        runDb { exerciseService.deleteExercise(dips.id) }
         composeRule.waitUntil(3_000) { sheetState.exercises.isEmpty() }
 
-        container.workoutService.deleteWorkout(workout)
+        runDb { container.workoutService.deleteWorkout(workout) }
         composeRule.waitUntil(3_000) { sheetState.selectedWorkout == null }
         composeRule.waitForIdle()
 
@@ -533,10 +528,12 @@ class WorkoutScreenUiTest {
     }
 
     @Test
-    fun homeBottomSheet_selectingWorkoutShrinksVisiblePeekHeightAndRestoresForExercise(): Unit = runBlocking {
-        val dips = exerciseService.createExercise("Dips")
-        val workout = container.workoutService.createWorkout("Upper")
-        container.workoutService.addRecordToWorkout(workout.id, dips.id, sets = 3, reps = 10, weight = 20.0)
+    fun homeBottomSheet_selectingWorkoutShrinksVisiblePeekHeightAndRestoresForExercise() {
+        runDb {
+            val dips = exerciseService.createExercise("Dips")
+            val workout = container.workoutService.createWorkout("Upper")
+            container.workoutService.addRecordToWorkout(workout.id, dips.id, sets = 3, reps = 10, weight = 20.0)
+        }
         lateinit var globalUiState: GlobalUiState
 
         composeRule.setContent {
@@ -581,13 +578,16 @@ class WorkoutScreenUiTest {
     }
 
     @Test
-    fun workoutScreen_longPressDragReordersIndividualSetRowAndPersistsOrder(): Unit = runBlocking {
-        val bench = exerciseService.createExercise("Bench Press")
-        val squat = exerciseService.createExercise("Squat")
-        val workout = container.workoutService.createWorkout("Split Test")
-        container.workoutService.addRecordToWorkout(workout.id, bench.id, sets = 3, reps = 10, weight = 80.0, orderNumber = 0)
-        container.workoutService.addRecordToWorkout(workout.id, bench.id, sets = 3, reps = 8, weight = 85.0, orderNumber = 1)
-        container.workoutService.addRecordToWorkout(workout.id, squat.id, sets = 4, reps = 6, weight = 100.0, orderNumber = 2)
+    fun workoutScreen_longPressDragReordersIndividualSetRowAndPersistsOrder() {
+        val workout = runDb {
+            val bench = exerciseService.createExercise("Bench Press")
+            val squat = exerciseService.createExercise("Squat")
+            val w = container.workoutService.createWorkout("Split Test")
+            container.workoutService.addRecordToWorkout(w.id, bench.id, sets = 3, reps = 10, weight = 80.0, orderNumber = 0)
+            container.workoutService.addRecordToWorkout(w.id, bench.id, sets = 3, reps = 8, weight = 85.0, orderNumber = 1)
+            container.workoutService.addRecordToWorkout(w.id, squat.id, sets = 4, reps = 6, weight = 100.0, orderNumber = 2)
+            w
+        }
 
         var backCalled = false
         composeRule.setContent {
@@ -643,18 +643,21 @@ class WorkoutScreenUiTest {
         composeRule.onNodeWithTag("save_workout_button").performClick()
         composeRule.waitUntil(3_000) { backCalled }
 
-        val savedRecords = container.workoutService.getRecordsForWorkout(workout.id)
+        val savedRecords = runDb { container.workoutService.getRecordsForWorkout(workout.id) }
         assertEquals(listOf("Bench Press", "Squat", "Bench Press"), savedRecords.map { it.exerciseName })
         assertEquals(listOf(0, 1, 2), savedRecords.map { it.workoutRecord.orderNumber })
     }
 
     @Test
-    fun homeBottomSheet_loggingReorderedWorkout_preservesCustomOrderInTimeline(): Unit = runBlocking {
-        val squat = exerciseService.createExercise("Squat")
-        val bench = exerciseService.createExercise("Bench Press")
-        val workout = container.workoutService.createWorkout("LegThenPush")
-        container.workoutService.addRecordToWorkout(workout.id, squat.id, sets = 3, reps = 8, weight = 100.0, orderNumber = 0)
-        container.workoutService.addRecordToWorkout(workout.id, bench.id, sets = 3, reps = 10, weight = 80.0, orderNumber = 1)
+    fun homeBottomSheet_loggingReorderedWorkout_preservesCustomOrderInTimeline() {
+        val (squat, bench) = runDb {
+            val s = exerciseService.createExercise("Squat")
+            val b = exerciseService.createExercise("Bench Press")
+            val workout = container.workoutService.createWorkout("LegThenPush")
+            container.workoutService.addRecordToWorkout(workout.id, s.id, sets = 3, reps = 8, weight = 100.0, orderNumber = 0)
+            container.workoutService.addRecordToWorkout(workout.id, b.id, sets = 3, reps = 10, weight = 80.0, orderNumber = 1)
+            s to b
+        }
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -674,21 +677,24 @@ class WorkoutScreenUiTest {
 
         composeRule.onNodeWithTag("add_record_button").performClick()
         composeRule.waitUntil(3_000) {
-            runBlocking { container.recordService.getLatestRecords(10).size == 2 }
+            runDb { container.recordService.getLatestRecords(10).size == 2 }
         }
 
-        val logged = container.recordService.getLatestRecords(10)
+        val logged = runDb { container.recordService.getLatestRecords(10) }
         assertEquals(listOf(squat.id, bench.id), logged.map { it.exerciseId })
     }
 
     @Test
-    fun workoutScreen_dragFreezesColorsMidDragAndUpdatesAfterDrop(): Unit = runBlocking {
-        val bench = exerciseService.createExercise("Bench Press")
-        val squat = exerciseService.createExercise("Squat")
-        val workout = container.workoutService.createWorkout("ColorFreeze")
-        container.workoutService.addRecordToWorkout(workout.id, bench.id, sets = 3, reps = 10, weight = 80.0, orderNumber = 0)
-        container.workoutService.addRecordToWorkout(workout.id, bench.id, sets = 3, reps = 8, weight = 85.0, orderNumber = 1)
-        container.workoutService.addRecordToWorkout(workout.id, squat.id, sets = 4, reps = 6, weight = 100.0, orderNumber = 2)
+    fun workoutScreen_dragFreezesColorsMidDragAndUpdatesAfterDrop() {
+        val workout = runDb {
+            val bench = exerciseService.createExercise("Bench Press")
+            val squat = exerciseService.createExercise("Squat")
+            val w = container.workoutService.createWorkout("ColorFreeze")
+            container.workoutService.addRecordToWorkout(w.id, bench.id, sets = 3, reps = 10, weight = 80.0, orderNumber = 0)
+            container.workoutService.addRecordToWorkout(w.id, bench.id, sets = 3, reps = 8, weight = 85.0, orderNumber = 1)
+            container.workoutService.addRecordToWorkout(w.id, squat.id, sets = 4, reps = 6, weight = 100.0, orderNumber = 2)
+            w
+        }
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -801,13 +807,16 @@ class WorkoutScreenUiTest {
     }
 
     @Test
-    fun workoutScreen_dragUpwardFromBottomToTop_quickDragNoOpAndSwipeDeleteStillWorks(): Unit = runBlocking {
-        val bench = exerciseService.createExercise("Bench Press")
-        val squat = exerciseService.createExercise("Squat")
-        val workout = container.workoutService.createWorkout("UpwardAndSwipe")
-        container.workoutService.addRecordToWorkout(workout.id, bench.id, sets = 3, reps = 10, weight = 80.0, orderNumber = 0)
-        container.workoutService.addRecordToWorkout(workout.id, bench.id, sets = 3, reps = 8, weight = 85.0, orderNumber = 1)
-        container.workoutService.addRecordToWorkout(workout.id, squat.id, sets = 4, reps = 6, weight = 100.0, orderNumber = 2)
+    fun workoutScreen_dragUpwardFromBottomToTop_quickDragNoOpAndSwipeDeleteStillWorks() {
+        val workout = runDb {
+            val bench = exerciseService.createExercise("Bench Press")
+            val squat = exerciseService.createExercise("Squat")
+            val w = container.workoutService.createWorkout("UpwardAndSwipe")
+            container.workoutService.addRecordToWorkout(w.id, bench.id, sets = 3, reps = 10, weight = 80.0, orderNumber = 0)
+            container.workoutService.addRecordToWorkout(w.id, bench.id, sets = 3, reps = 8, weight = 85.0, orderNumber = 1)
+            container.workoutService.addRecordToWorkout(w.id, squat.id, sets = 4, reps = 6, weight = 100.0, orderNumber = 2)
+            w
+        }
 
         var backCalled = false
         composeRule.setContent {
@@ -866,17 +875,20 @@ class WorkoutScreenUiTest {
         composeRule.onNodeWithTag("save_workout_button").performClick()
         composeRule.waitUntil(3_000) { backCalled }
 
-        val savedRecords = container.workoutService.getRecordsForWorkout(workout.id)
+        val savedRecords = runDb { container.workoutService.getRecordsForWorkout(workout.id) }
         assertEquals(listOf("Squat", "Bench Press"), savedRecords.map { it.exerciseName })
     }
 
     @Test
-    fun workoutScreen_longPressAndReleaseWithoutMoving_doesNotTriggerUnsavedChanges(): Unit = runBlocking {
-        val bench = exerciseService.createExercise("Bench Press")
-        val squat = exerciseService.createExercise("Squat")
-        val workout = container.workoutService.createWorkout("StableHold")
-        container.workoutService.addRecordToWorkout(workout.id, bench.id, sets = 3, reps = 10, weight = 80.0, orderNumber = 0)
-        container.workoutService.addRecordToWorkout(workout.id, squat.id, sets = 4, reps = 6, weight = 100.0, orderNumber = 1)
+    fun workoutScreen_longPressAndReleaseWithoutMoving_doesNotTriggerUnsavedChanges() {
+        val workout = runDb {
+            val bench = exerciseService.createExercise("Bench Press")
+            val squat = exerciseService.createExercise("Squat")
+            val w = container.workoutService.createWorkout("StableHold")
+            container.workoutService.addRecordToWorkout(w.id, bench.id, sets = 3, reps = 10, weight = 80.0, orderNumber = 0)
+            container.workoutService.addRecordToWorkout(w.id, squat.id, sets = 4, reps = 6, weight = 100.0, orderNumber = 1)
+            w
+        }
 
         var backCalled = false
         composeRule.setContent {

@@ -2,8 +2,8 @@ package com.nnoidea.fitnez2.ui.screens.workout
 
 import android.content.Context
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.createTestDatabase
 import com.nnoidea.fitnez2.core.localization.EnglishStrings
 import com.nnoidea.fitnez2.data.AppDatabase
 import com.nnoidea.fitnez2.data.entities.Record
@@ -11,13 +11,12 @@ import com.nnoidea.fitnez2.data.entities.WorkoutRecord
 import com.nnoidea.fitnez2.data.models.WorkoutRecordWithExercise
 import com.nnoidea.fitnez2.service.ExerciseService
 import com.nnoidea.fitnez2.service.WorkoutService
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,41 +28,39 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class WorkoutStateTest {
 
+    private lateinit var testDispatcher: TestDispatcher
     private lateinit var database: AppDatabase
     private lateinit var exerciseService: ExerciseService
     private lateinit var workoutService: WorkoutService
-    private lateinit var scope: CoroutineScope
     private var backCalled = false
     private val shownMessages = mutableListOf<String>()
 
     @Before
     fun setUp() {
+        testDispatcher = StandardTestDispatcher()
         val context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
+        database = createTestDatabase(context, testDispatcher)
         exerciseService = ExerciseService(database)
         workoutService = WorkoutService(database)
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         backCalled = false
         shownMessages.clear()
     }
 
     @After
     fun tearDown() {
-        scope.cancel()
         database.close()
     }
 
-    private fun createState(workoutId: String? = null): WorkoutState {
+    private fun TestScope.createState(workoutId: String? = null): WorkoutState {
         return WorkoutState(
             workoutId = workoutId,
             workoutService = workoutService,
-            scope = scope,
+            scope = backgroundScope,
             listState = LazyListState(),
             onBack = { backCalled = true },
             onShowMessage = { shownMessages.add(it) }
@@ -85,7 +82,7 @@ class WorkoutStateTest {
     }
 
     @Test
-    fun handleBack_branchesCoverCleanNameOnlyNoNameAndUnsaved() {
+    fun handleBack_branchesCoverCleanNameOnlyNoNameAndUnsaved() = runTest(testDispatcher) {
         val cleanState = createState()
         cleanState.handleBack()
         assertTrue(backCalled)
@@ -114,7 +111,7 @@ class WorkoutStateTest {
     }
 
     @Test
-    fun addUpdateDeleteRecord_updatesStateCorrectly() {
+    fun addUpdateDeleteRecord_updatesStateCorrectly() = runTest(testDispatcher) {
         val state = createState()
         val item = sampleItem("ex-1", id = "rec-1")
         state.addRecord(item)
@@ -139,7 +136,7 @@ class WorkoutStateTest {
     }
 
     @Test
-    fun onSaveClick_showsValidationMessagesAndSavesNewOrEditedWorkout() = runBlocking {
+    fun onSaveClick_showsValidationMessagesAndSavesNewOrEditedWorkout() = runTest(testDispatcher) {
         val squat = exerciseService.createExercise("Squat")
         val existingWorkout = workoutService.createWorkout("Existing")
 
@@ -175,7 +172,7 @@ class WorkoutStateTest {
     }
 
     @Test
-    fun deleteWorkoutFlow_requestsConfirmsDeletesAndRespectsNewWorkout() = runBlocking {
+    fun deleteWorkoutFlow_requestsConfirmsDeletesAndRespectsNewWorkout() = runTest(testDispatcher) {
         val newState = createState(workoutId = null)
         assertFalse(newState.isEditingExisting)
         newState.requestDeleteWorkout()
@@ -196,10 +193,8 @@ class WorkoutStateTest {
 
         editState.requestDeleteWorkout()
         editState.confirmDeleteWorkout()
+        runCurrent()
 
-        withTimeout(3000) {
-            while (!backCalled) delay(10)
-        }
         assertFalse(editState.showDeleteDialog)
         assertTrue(backCalled)
         assertNull(workoutService.getWorkoutById(workout.id))
@@ -207,7 +202,7 @@ class WorkoutStateTest {
     }
 
     @Test
-    fun pruneDeletedExercises_removesOrphanedWorkoutItems() {
+    fun pruneDeletedExercises_removesOrphanedWorkoutItems() = runTest(testDispatcher) {
         val state = createState()
         state.addRecord(sampleItem("ex-1", id = "wr-1"))
         state.addRecord(sampleItem("ex-2", id = "wr-2"))
@@ -219,7 +214,7 @@ class WorkoutStateTest {
     }
 
     @Test
-    fun moveRecord_reordersDraftAndPersistsExactOrderOnSave() = runBlocking {
+    fun moveRecord_reordersDraftAndPersistsExactOrderOnSave() = runTest(testDispatcher) {
         val bench = exerciseService.createExercise("Bench Press")
         val squat = exerciseService.createExercise("Squat")
         val state = createState()

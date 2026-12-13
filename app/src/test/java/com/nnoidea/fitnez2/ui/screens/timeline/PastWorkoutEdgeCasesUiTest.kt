@@ -12,7 +12,6 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -20,14 +19,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import androidx.datastore.preferences.core.edit
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nnoidea.fitnez2.core.TimeUtils
 import com.nnoidea.fitnez2.core.localization.EnglishStrings
 import com.nnoidea.fitnez2.core.localization.LocalizationManager
+import com.nnoidea.fitnez2.createDeterministicComposeRule
+import com.nnoidea.fitnez2.createTestDatabase
+import com.nnoidea.fitnez2.createTestSettingsService
 import com.nnoidea.fitnez2.data.AppDatabase
-import com.nnoidea.fitnez2.data.dataStore
+import com.nnoidea.fitnez2.runDeterministic
 import com.nnoidea.fitnez2.service.AppContainer
 import com.nnoidea.fitnez2.service.SettingsService
 import com.nnoidea.fitnez2.service.getLatestRecords
@@ -35,7 +35,7 @@ import com.nnoidea.fitnez2.ui.common.GlobalUiState
 import com.nnoidea.fitnez2.ui.common.ProvideGlobalUiState
 import com.nnoidea.fitnez2.ui.common.rememberGlobalUiState
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,23 +59,24 @@ import java.time.temporal.TemporalAdjusters
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PastWorkoutEdgeCasesUiTest {
 
+    private val testDispatcher = StandardTestDispatcher()
+
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createDeterministicComposeRule(testDispatcher)
 
     private lateinit var context: Context
     private lateinit var database: AppDatabase
     private lateinit var settingsService: SettingsService
     private lateinit var container: AppContainer
 
+    private fun <T> runDb(block: suspend () -> T): T = runDeterministic(testDispatcher, block)
+
     @Before
-    fun setUp() = runBlocking {
+    fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        context.dataStore.edit { it.clear() }
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        settingsService = SettingsService(context)
-        container = AppContainer(context, database, settingsService)
+        database = createTestDatabase(context, testDispatcher)
+        settingsService = createTestSettingsService()
+        container = AppContainer(context, database, settingsService, testDispatcher)
         LocalizationManager.setLanguage(null)
     }
 
@@ -85,15 +86,17 @@ class PastWorkoutEdgeCasesUiTest {
     }
 
     @Test
-    fun timelineScreen_firstSwapWithinSameDay_neighborSlidesSmoothlyWithoutFlyingFromBottom(): Unit = runBlocking {
-        val squat = container.exerciseService.createExercise("Squat")
-        val bench = container.exerciseService.createExercise("Bench Press")
-        val deadlift = container.exerciseService.createExercise("Deadlift")
+    fun timelineScreen_firstSwapWithinSameDay_neighborSlidesSmoothlyWithoutFlyingFromBottom() {
         val now = System.currentTimeMillis()
-        // Newest-first on Today: Squat (top), Bench Press (middle), Deadlift (bottom)
-        container.recordService.createRecord(deadlift.id, 3, 5, 120.0, now - 120_000L)
-        container.recordService.createRecord(bench.id, 3, 8, 80.0, now - 60_000L)
-        container.recordService.createRecord(squat.id, 3, 10, 100.0, now - 10_000L)
+        runDb {
+            val squat = container.exerciseService.createExercise("Squat")
+            val bench = container.exerciseService.createExercise("Bench Press")
+            val deadlift = container.exerciseService.createExercise("Deadlift")
+            // Newest-first on Today: Squat (top), Bench Press (middle), Deadlift (bottom)
+            container.recordService.createRecord(deadlift.id, 3, 5, 120.0, now - 120_000L)
+            container.recordService.createRecord(bench.id, 3, 8, 80.0, now - 60_000L)
+            container.recordService.createRecord(squat.id, 3, 10, 100.0, now - 10_000L)
+        }
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -161,16 +164,18 @@ class PastWorkoutEdgeCasesUiTest {
     }
 
     @Test
-    fun timelineScreen_dayEditMode_topGroupStaysUncollapsedUntilDifferentExerciseLogged(): Unit = runBlocking {
+    fun timelineScreen_dayEditMode_topGroupStaysUncollapsedUntilDifferentExerciseLogged() {
         val zone = ZoneId.systemDefault()
-        val pullUp = container.exerciseService.createExercise("Pull Up")
-        val squat = container.exerciseService.createExercise("Squat")
-        val bench = container.exerciseService.createExercise("Bench Press")
         val today = LocalDate.now(zone)
         val pastDay = today.minusDays(3)
-
-        container.recordService.createRecord(pullUp.id, 3, 8, 0.0, today.atTime(15, 0).atZone(zone).toInstant().toEpochMilli())
-        container.recordService.createRecord(squat.id, 3, 10, 80.0, pastDay.atTime(14, 0).atZone(zone).toInstant().toEpochMilli())
+        val (squat, bench) = runDb {
+            val pullUp = container.exerciseService.createExercise("Pull Up")
+            val sq = container.exerciseService.createExercise("Squat")
+            val bn = container.exerciseService.createExercise("Bench Press")
+            container.recordService.createRecord(pullUp.id, 3, 8, 0.0, today.atTime(15, 0).atZone(zone).toInstant().toEpochMilli())
+            container.recordService.createRecord(sq.id, 3, 10, 80.0, pastDay.atTime(14, 0).atZone(zone).toInstant().toEpochMilli())
+            sq to bn
+        }
 
         lateinit var bottomSheetState: HomeBottomSheetState
         composeRule.setContent {
@@ -224,15 +229,18 @@ class PastWorkoutEdgeCasesUiTest {
     }
 
     @Test
-    fun dayEditMode_logMultiExerciseWorkoutToEmptyPastDay_andToggleHeaderOff_andBackupRoundTrip(): Unit = runBlocking {
+    fun dayEditMode_logMultiExerciseWorkoutToEmptyPastDay_andToggleHeaderOff_andBackupRoundTrip() {
         val zone = ZoneId.systemDefault()
-        val squat = container.exerciseService.createExercise("Squat")
-        val bench = container.exerciseService.createExercise("Bench Press")
-        val deadlift = container.exerciseService.createExercise("Deadlift")
-        val workout = container.workoutService.createWorkout("Full Body")
-        container.workoutService.addRecordToWorkout(workout.id, squat.id, 3, 10, 100.0, orderNumber = 0)
-        container.workoutService.addRecordToWorkout(workout.id, bench.id, 3, 8, 80.0, orderNumber = 1)
-        container.workoutService.addRecordToWorkout(workout.id, deadlift.id, 3, 5, 120.0, orderNumber = 2)
+        val (exerciseIds, workout) = runDb {
+            val squat = container.exerciseService.createExercise("Squat")
+            val bench = container.exerciseService.createExercise("Bench Press")
+            val deadlift = container.exerciseService.createExercise("Deadlift")
+            val w = container.workoutService.createWorkout("Full Body")
+            container.workoutService.addRecordToWorkout(w.id, squat.id, 3, 10, 100.0, orderNumber = 0)
+            container.workoutService.addRecordToWorkout(w.id, bench.id, 3, 8, 80.0, orderNumber = 1)
+            container.workoutService.addRecordToWorkout(w.id, deadlift.id, 3, 5, 120.0, orderNumber = 2)
+            listOf(squat.id, bench.id, deadlift.id) to w
+        }
 
         val emptyPastDay = LocalDate.now(zone).minusDays(4)
         val targetMillis = TimeUtils.getWorkoutDayStartEpochMillis(emptyPastDay, 0, zone)
@@ -262,10 +270,10 @@ class PastWorkoutEdgeCasesUiTest {
         composeRule.onNodeWithTag("add_record_button").performClick()
 
         composeRule.waitUntil(3_000) {
-            runBlocking { container.recordService.getTotalRecordCount() == 3 }
+            runDb { container.recordService.getTotalRecordCount() == 3 }
         }
-        val logged = container.recordService.getLatestRecords(10)
-        assertEquals(listOf(squat.id, bench.id, deadlift.id), logged.map { it.exerciseId })
+        val logged = runDb { container.recordService.getLatestRecords(10) }
+        assertEquals(exerciseIds, logged.map { it.exerciseId })
         logged.forEach { rec ->
             assertEquals(emptyPastDay, TimeUtils.getWorkoutLocalDate(rec.date, 0, zone))
         }
@@ -278,9 +286,9 @@ class PastWorkoutEdgeCasesUiTest {
         val tempFile = File.createTempFile("fitnez2_perm_backup_", ".json", context.cacheDir)
         try {
             val backupUri = Uri.fromFile(tempFile)
-            assertTrue(container.backupService.exportData(backupUri).isSuccess)
-            assertTrue(container.backupService.importData(backupUri).isSuccess)
-            val restored = container.recordService.getLatestRecords(10)
+            assertTrue(runDb { container.backupService.exportData(backupUri) }.isSuccess)
+            assertTrue(runDb { container.backupService.importData(backupUri) }.isSuccess)
+            val restored = runDb { container.recordService.getLatestRecords(10) }
             assertEquals(3, restored.size)
             assertEquals(logged.map { it.date }, restored.map { it.date })
         } finally {
@@ -289,15 +297,18 @@ class PastWorkoutEdgeCasesUiTest {
     }
 
     @Test
-    fun timelineScreen_nightOwl5AmBoundary_addRecordsAtDayEnd_neverSpillsToNextDay(): Unit = runBlocking {
+    fun timelineScreen_nightOwl5AmBoundary_addRecordsAtDayEnd_neverSpillsToNextDay() {
         val zone = ZoneId.systemDefault()
         val rollover = 5
-        settingsService.setNightModeHour(rollover)
-        val squat = container.exerciseService.createExercise("Squat")
         val workoutToday = TimeUtils.getWorkoutLocalDate(System.currentTimeMillis(), rollover, zone)
         val pastDay = workoutToday.minusDays(2)
         val dayEnd = TimeUtils.getWorkoutDayEndEpochMillis(pastDay, rollover, zone)
-        container.recordService.createRecord(squat.id, 3, 10, 90.0, dayEnd)
+        val squat = runDb {
+            settingsService.setNightModeHour(rollover)
+            val sq = container.exerciseService.createExercise("Squat")
+            container.recordService.createRecord(sq.id, 3, 10, 90.0, dayEnd)
+            sq
+        }
 
         lateinit var globalUiState: GlobalUiState
         lateinit var bottomSheetState: HomeBottomSheetState
@@ -328,10 +339,10 @@ class PastWorkoutEdgeCasesUiTest {
             composeRule.waitForIdle()
         }
         composeRule.waitUntil(3_000) {
-            runBlocking { container.recordService.getTotalRecordCount() == 3 }
+            runDb { container.recordService.getTotalRecordCount() == 3 }
         }
 
-        val all = container.recordService.getLatestRecords(10)
+        val all = runDb { container.recordService.getLatestRecords(10) }
         assertEquals(3, all.size)
         assertEquals("All 3 timestamps must be distinct", 3, all.map { it.date }.toSet().size)
         all.forEach { rec ->
@@ -345,12 +356,14 @@ class PastWorkoutEdgeCasesUiTest {
     }
 
     @Test
-    fun timelineScreen_rapidRepeatedHoldAndRelease_restoresGlobalFlagsAndTutorialRenders(): Unit = runBlocking {
-        val squat = container.exerciseService.createExercise("Squat")
-        val bench = container.exerciseService.createExercise("Bench Press")
+    fun timelineScreen_rapidRepeatedHoldAndRelease_restoresGlobalFlagsAndTutorialRenders() {
         val now = System.currentTimeMillis()
-        container.recordService.createRecord(bench.id, 3, 8, 75.0, now - 60_000L)
-        container.recordService.createRecord(squat.id, 3, 10, 100.0, now - 10_000L)
+        runDb {
+            val squat = container.exerciseService.createExercise("Squat")
+            val bench = container.exerciseService.createExercise("Bench Press")
+            container.recordService.createRecord(bench.id, 3, 8, 75.0, now - 60_000L)
+            container.recordService.createRecord(squat.id, 3, 10, 100.0, now - 10_000L)
+        }
 
         lateinit var globalUiState: GlobalUiState
         composeRule.setContent {
@@ -392,12 +405,14 @@ class PastWorkoutEdgeCasesUiTest {
     }
 
     @Test
-    fun timelineScreen_holdDateHeaderToEnterDayEditMode_showsEditIconAndDoesNotShiftVertically(): Unit = runBlocking {
+    fun timelineScreen_holdDateHeaderToEnterDayEditMode_showsEditIconAndDoesNotShiftVertically() {
         val zone = ZoneId.systemDefault()
-        val squat = container.exerciseService.createExercise("Squat")
         val pastDay = LocalDate.now(zone).minusDays(3)
         val pastMillis = pastDay.atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
-        container.recordService.createRecord(squat.id, 3, 10, 80.0, pastMillis)
+        runDb {
+            val squat = container.exerciseService.createExercise("Squat")
+            container.recordService.createRecord(squat.id, 3, 10, 80.0, pastMillis)
+        }
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -471,24 +486,27 @@ class PastWorkoutEdgeCasesUiTest {
     }
 
     @Test
-    fun timelineScreen_dailyRecordLimitReached_blocksInsertAndShowsSnackbar(): Unit = runBlocking {
+    fun timelineScreen_dailyRecordLimitReached_blocksInsertAndShowsSnackbar() {
         val zone = ZoneId.systemDefault()
-        val squat = container.exerciseService.createExercise("Squat")
         val pastDay = LocalDate.now(zone).minusDays(3)
         val dayStart = TimeUtils.getWorkoutDayStartEpochMillis(pastDay, 0, zone)
-        // Seed MAX_RECORDS_PER_DAY records directly into Room to simulate a completely saturated day
-        val saturated = (0 until MAX_RECORDS_PER_DAY).map { i ->
-            com.nnoidea.fitnez2.data.entities.Record(
-                id = "sat_$i",
-                exerciseId = squat.id,
-                sets = 3,
-                reps = 10,
-                weight = 80.0,
-                date = dayStart + i * 1_000L,
-                orderNumber = 0
-            )
+        val squat = runDb {
+            val sq = container.exerciseService.createExercise("Squat")
+            // Seed MAX_RECORDS_PER_DAY records directly into Room to simulate a completely saturated day
+            val saturated = (0 until MAX_RECORDS_PER_DAY).map { i ->
+                com.nnoidea.fitnez2.data.entities.Record(
+                    id = "sat_$i",
+                    exerciseId = sq.id,
+                    sets = 3,
+                    reps = 10,
+                    weight = 80.0,
+                    date = dayStart + i * 1_000L,
+                    orderNumber = 0
+                )
+            }
+            database.recordDao().insertAll(saturated)
+            sq
         }
-        database.recordDao().insertAll(saturated)
 
         lateinit var globalUiState: GlobalUiState
         lateinit var bottomSheetState: HomeBottomSheetState
@@ -521,34 +539,39 @@ class PastWorkoutEdgeCasesUiTest {
         }
         composeRule.runOnIdle { globalUiState.snackbarHostState.currentSnackbarData?.dismiss() }
         composeRule.waitForIdle()
-        val workout = container.workoutService.createWorkout("Sample Workout")
-        container.workoutService.addRecordToWorkout(workout.id, squat.id, 3, 10, 80.0)
+        val workout = runDb {
+            val w = container.workoutService.createWorkout("Sample Workout")
+            container.workoutService.addRecordToWorkout(w.id, squat.id, 3, 10, 80.0)
+            w
+        }
         composeRule.waitUntil(3_000) { bottomSheetState.workouts.any { it.id == workout.id } }
         composeRule.runOnIdle { bottomSheetState.onWorkoutSelected(workout, closeDialog = true) }
         composeRule.onNodeWithTag("add_record_button").performClick()
         composeRule.waitUntil(3_000) {
             globalUiState.snackbarHostState.currentSnackbarData?.visuals?.message == EnglishStrings.errorDailyRecordLimitReached
         }
-        assertEquals(MAX_RECORDS_PER_DAY, container.recordService.getTotalRecordCount())
+        assertEquals(MAX_RECORDS_PER_DAY, runDb { container.recordService.getTotalRecordCount() })
     }
 
     @Test
-    fun timelineScreen_holdActiveDateHeaderTwice_opensMoveDayDialog_andMergesBottom(): Unit = runBlocking {
+    fun timelineScreen_holdActiveDateHeaderTwice_opensMoveDayDialog_andMergesBottom() {
         val zone = ZoneId.systemDefault()
-        val squat = container.exerciseService.createExercise("Squat")
-        val bench = container.exerciseService.createExercise("Bench Press")
-        val pullUp = container.exerciseService.createExercise("Pull Up")
-        val deadlift = container.exerciseService.createExercise("Deadlift")
-
         val today = LocalDate.now(zone)
         val yesterday = today.minusDays(1)
         val now = System.currentTimeMillis()
-        // Yesterday: Bench Press (newer), Squat (older)
-        container.recordService.createRecord(squat.id, 3, 10, 80.0, yesterday.atTime(13, 0).atZone(zone).toInstant().toEpochMilli())
-        container.recordService.createRecord(bench.id, 3, 8, 75.0, yesterday.atTime(14, 0).atZone(zone).toInstant().toEpochMilli())
-        // Today: Deadlift (newer), Pull Up (older)
-        container.recordService.createRecord(pullUp.id, 3, 10, 0.0, now - 60_000L)
-        container.recordService.createRecord(deadlift.id, 3, 5, 120.0, now - 10_000L)
+        val expectedOrder = runDb {
+            val squat = container.exerciseService.createExercise("Squat")
+            val bench = container.exerciseService.createExercise("Bench Press")
+            val pullUp = container.exerciseService.createExercise("Pull Up")
+            val deadlift = container.exerciseService.createExercise("Deadlift")
+            // Yesterday: Bench Press (newer), Squat (older)
+            container.recordService.createRecord(squat.id, 3, 10, 80.0, yesterday.atTime(13, 0).atZone(zone).toInstant().toEpochMilli())
+            container.recordService.createRecord(bench.id, 3, 8, 75.0, yesterday.atTime(14, 0).atZone(zone).toInstant().toEpochMilli())
+            // Today: Deadlift (newer), Pull Up (older)
+            container.recordService.createRecord(pullUp.id, 3, 10, 0.0, now - 60_000L)
+            container.recordService.createRecord(deadlift.id, 3, 5, 120.0, now - 10_000L)
+            listOf(bench.id, squat.id, deadlift.id, pullUp.id)
+        }
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -590,36 +613,39 @@ class PastWorkoutEdgeCasesUiTest {
         composeRule.onNodeWithTag("move_day_save_button").performClick()
 
         composeRule.waitUntil(3_000) {
-            runBlocking {
+            runDb {
                 val all = container.recordService.getLatestRecords(10)
                 all.size == 4 && all.all { TimeUtils.getWorkoutLocalDate(it.date, 0, zone) == yesterday }
             }
         }
-        val merged = container.recordService.getLatestRecords(10)
+        val merged = runDb { container.recordService.getLatestRecords(10) }
         // Yesterday's [Bench Press, Squat] stay on TOP; Today's [Deadlift, Pull Up] land at BOTTOM!
-        assertEquals(listOf(bench.id, squat.id, deadlift.id, pullUp.id), merged.map { it.exerciseId })
+        assertEquals(expectedOrder, merged.map { it.exerciseId })
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("day_edit_mode_banner").assertDoesNotExist()
     }
 
     @Test
-    fun moveDayDialog_hidesExtendFromSectionForEmptyDestinationAndShowsForOccupied(): Unit = runBlocking {
-        val squat = container.exerciseService.createExercise("Squat")
-        val bench = container.exerciseService.createExercise("Bench Press")
+    fun moveDayDialog_hidesExtendFromSectionForEmptyDestinationAndShowsForOccupied() {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val yesterday = today.minusDays(1)
         val twoDaysAgo = today.minusDays(2)
 
-        // Today has 1 record, Yesterday is EMPTY, twoDaysAgo has 1 record
-        container.recordService.createRecord(
-            squat.id, 3, 10, 80.0,
-            today.atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
-        )
-        container.recordService.createRecord(
-            bench.id, 3, 8, 75.0,
-            twoDaysAgo.atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
-        )
+        val squat = runDb {
+            val sq = container.exerciseService.createExercise("Squat")
+            val bench = container.exerciseService.createExercise("Bench Press")
+            // Today has 1 record, Yesterday is EMPTY, twoDaysAgo has 1 record
+            container.recordService.createRecord(
+                sq.id, 3, 10, 80.0,
+                today.atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
+            )
+            container.recordService.createRecord(
+                bench.id, 3, 8, 75.0,
+                twoDaysAgo.atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+            )
+            sq
+        }
 
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -664,7 +690,7 @@ class PastWorkoutEdgeCasesUiTest {
         }
         composeRule.onNodeWithTag("move_day_save_button").performClick()
         composeRule.waitUntil(3_000) {
-            runBlocking {
+            runDb {
                 val all = container.recordService.getLatestRecords(10)
                 all.any { it.exerciseId == squat.id && TimeUtils.getWorkoutLocalDate(it.date, 0, zone) == yesterday }
             }
@@ -672,26 +698,28 @@ class PastWorkoutEdgeCasesUiTest {
     }
 
     @Test
-    fun timelineScreen_nightOwl4Am_dateTimePickerPrefillsActualDate_andTimestampOnlyEditMovesToTuesdayGroup(): Unit = runBlocking {
+    fun timelineScreen_nightOwl4Am_dateTimePickerPrefillsActualDate_andTimestampOnlyEditMovesToTuesdayGroup() {
         val rollover = 4
-        settingsService.setNightModeHour(rollover)
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         // Use a real past Tuesday (at least 2 days before today) so Tuesday 05:00 is strictly in the past.
         val tuesday = today.minusDays(2).with(TemporalAdjusters.previousOrSame(DayOfWeek.TUESDAY))
         val monday = tuesday.minusDays(1)
 
-        val squat = container.exerciseService.createExercise("Squat")
-        val bench = container.exerciseService.createExercise("Bench Press")
-        val deadlift = container.exerciseService.createExercise("Deadlift")
-
         val monday2000 = monday.atTime(20, 0, 0).atZone(zone).toInstant().toEpochMilli()
         val tuesday0130 = tuesday.atTime(1, 30, 0).atZone(zone).toInstant().toEpochMilli()
         val tuesday1000 = tuesday.atTime(10, 0, 0).atZone(zone).toInstant().toEpochMilli()
 
-        container.recordService.createRecord(squat.id, 3, 10, 100.0, monday2000)
-        val nightOwlRecord = container.recordService.createRecord(bench.id, 3, 8, 80.0, tuesday0130)
-        container.recordService.createRecord(deadlift.id, 3, 5, 120.0, tuesday1000)
+        val nightOwlRecord = runDb {
+            settingsService.setNightModeHour(rollover)
+            val squat = container.exerciseService.createExercise("Squat")
+            val bench = container.exerciseService.createExercise("Bench Press")
+            val deadlift = container.exerciseService.createExercise("Deadlift")
+            container.recordService.createRecord(squat.id, 3, 10, 100.0, monday2000)
+            val rec = container.recordService.createRecord(bench.id, 3, 8, 80.0, tuesday0130)
+            container.recordService.createRecord(deadlift.id, 3, 5, 120.0, tuesday1000)
+            rec
+        }
 
         var capturedGlobalUiState: GlobalUiState? = null
         composeRule.setContent {
@@ -760,7 +788,7 @@ class PastWorkoutEdgeCasesUiTest {
         }
         composeRule.waitForIdle()
 
-        val afterUnchangedSave = container.recordService.getRecordById(nightOwlRecord.id)!!
+        val afterUnchangedSave = runDb { container.recordService.getRecordById(nightOwlRecord.id)!! }
         val preservedZoned = Instant.ofEpochMilli(afterUnchangedSave.date).atZone(zone)
         assertEquals(tuesday, preservedZoned.toLocalDate())
         assertEquals(1, preservedZoned.hour)
@@ -784,7 +812,7 @@ class PastWorkoutEdgeCasesUiTest {
 
         val expectedTuesday0500 = tuesday.atTime(5, 0, 0).atZone(zone).toInstant().toEpochMilli()
         composeRule.waitUntil(3_000) {
-            runBlocking {
+            runDb {
                 val updated = container.recordService.getRecordById(nightOwlRecord.id)
                 updated != null &&
                     updated.date == expectedTuesday0500 &&
@@ -793,7 +821,7 @@ class PastWorkoutEdgeCasesUiTest {
             }
         }
 
-        val moved = container.recordService.getRecordById(nightOwlRecord.id)!!
+        val moved = runDb { container.recordService.getRecordById(nightOwlRecord.id)!! }
         assertEquals(nightOwlRecord.sets, moved.sets)
         assertEquals(nightOwlRecord.reps, moved.reps)
         assertEquals(nightOwlRecord.weight, moved.weight, 0.0)
@@ -812,7 +840,7 @@ class PastWorkoutEdgeCasesUiTest {
 
         // Room also needs to refresh when only the date changes.
         val reverted = moved.copy(date = tuesday0130)
-        container.recordService.updateRecordDates(listOf(reverted))
+        runDb { container.recordService.updateRecordDates(listOf(reverted)) }
         composeRule.waitUntil(3_000) {
             composeRule.onNode(mondayHeader).getUnclippedBoundsInRoot().top <
                 composeRule.onNode(benchCard).getUnclippedBoundsInRoot().top

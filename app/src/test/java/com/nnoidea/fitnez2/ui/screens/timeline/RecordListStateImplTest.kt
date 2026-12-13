@@ -3,9 +3,10 @@ package com.nnoidea.fitnez2.ui.screens.timeline
 import android.content.Context
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.createDeterministicComposeRule
+import com.nnoidea.fitnez2.createTestDatabase
+import com.nnoidea.fitnez2.createTestSettingsService
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.data.AppDatabase
 import com.nnoidea.fitnez2.data.entities.Record
@@ -18,15 +19,13 @@ import com.nnoidea.fitnez2.ui.common.GlobalUiState
 import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 import com.nnoidea.fitnez2.ui.components.recordlist.RecordDisplayItem
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,11 +38,15 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class RecordListStateImplTest {
 
-    @get:Rule val composeRule = createComposeRule()
+    private val testDispatcher = StandardTestDispatcher()
+
+    @get:Rule
+    val composeRule = createDeterministicComposeRule(testDispatcher)
 
     private val feedback = RecordingHaptics()
     private lateinit var context: Context
@@ -57,20 +60,21 @@ class RecordListStateImplTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
+        database = createTestDatabase(context, testDispatcher)
         recordService = RecordService(database)
         exerciseService = ExerciseService(database)
-        settingsService = SettingsService(context)
-        testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        globalUiState = GlobalUiState(scope = testScope, settingsService = settingsService)
+        settingsService = createTestSettingsService()
     }
 
     @After
     fun tearDown() {
-        testScope.cancel()
         database.close()
+    }
+
+    private fun runDeterministic(block: suspend TestScope.() -> Unit) = runTest(testDispatcher) {
+        testScope = backgroundScope
+        globalUiState = GlobalUiState(scope = backgroundScope, settingsService = settingsService)
+        block()
     }
 
     private fun createRecordListState(
@@ -99,21 +103,23 @@ class RecordListStateImplTest {
     private fun RecordListStateImpl.visibleIds() = uiItems.filterIsInstance<RecordDisplayItem.RecordGroup>()
         .flatMap { group -> group.records.map { it.record.id } }
 
-    private fun waitForPage(condition: () -> Boolean) {
-        composeRule.waitUntil(5_000) {
+    private suspend fun waitForPage(condition: suspend () -> Boolean) {
+        repeat(200) {
+            testDispatcher.scheduler.runCurrent()
             composeRule.waitForIdle()
-            condition()
+            if (condition()) return
         }
+        assertTrue("Condition was not satisfied after draining virtual scheduler", condition())
     }
 
-    private fun collectHistory(state: RecordListStateImpl) {
+    private suspend fun collectHistory(state: RecordListStateImpl) {
         composeRule.setContent {
             LaunchedEffect(state) { state.collectHistory() }
         }
         waitForPage { state.initialLoadDone }
     }
 
-    private fun RecordListStateImpl.page(older: Boolean = true) {
+    private suspend fun RecordListStateImpl.page(older: Boolean = true) {
         val before = pages
         val index = before.placeholdersBefore + if (older) before.items.lastIndex else 0
         composeRule.runOnIdle { accessRecord(index) }
@@ -128,7 +134,7 @@ class RecordListStateImplTest {
     fun failedRoomPage_offersRetryAndRecovers() = checkHistoryRetry(null)
 
     @Test
-    fun failedRoomPage_delayedInvalidationDoesNotCancelRetry() = runBlocking {
+    fun failedRoomPage_delayedInvalidationDoesNotCancelRetry() = runDeterministic {
         val exercise = exerciseService.createExercise("Exercise A")
         val row = recordService.createRecord(exercise.id, 2, 8, 40.0, 1_700_000_000_000L)
         val state = createRecordListState(targetDate = null)
@@ -139,10 +145,10 @@ class RecordListStateImplTest {
         waitForPage { globalUiState.snackbarHostState.currentSnackbarData != null }
         val snackbar = requireNotNull(globalUiState.snackbarHostState.currentSnackbarData)
         // Trigger a Room invalidation on "record" while initial load is in LoadState.Error
-        // (simulating a delayed refreshAsync() from a prior write arriving on a contended runner).
+        // (deterministically forcing the slow-device invalidation ordering).
         db.execSQL("UPDATE record SET sets = sets")
         database.invalidationTracker.refreshAsync()
-        delay(100)
+        runCurrent()
         composeRule.waitForIdle()
         assertTrue(
             "Retry snackbar must not be cancelled by a table invalidation during initial LoadState.Error",
@@ -156,7 +162,7 @@ class RecordListStateImplTest {
     @Test
     fun failedCalendarLookup_offersRetryAndRecovers() = checkHistoryRetry(1_700_000_000_000L)
 
-    private fun checkHistoryRetry(targetDate: Long?) = runBlocking {
+    private fun checkHistoryRetry(targetDate: Long?) = runDeterministic {
         val exercise = exerciseService.createExercise("Exercise A")
         val row = recordService.createRecord(exercise.id, 2, 8, 40.0, 1_700_000_000_000L)
         val state = createRecordListState(targetDate = targetDate)
@@ -175,7 +181,7 @@ class RecordListStateImplTest {
     }
 
     @Test
-    fun filteredHistory_continuesPastEvictedPagesWithoutDuplicates() = runBlocking {
+    fun filteredHistory_continuesPastEvictedPagesWithoutDuplicates() = runDeterministic {
         val exercise = exerciseService.createExercise("Exercise A")
         val records = List(401) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i / 3, 400 - i) }
         val state = loadHistory(records, listOf(exercise.id))
@@ -186,7 +192,7 @@ class RecordListStateImplTest {
     }
 
     @Test
-    fun filteredHistory_loadingNewerKeepsBothSelectedExercisesAndExcludesOthers() = runBlocking {
+    fun filteredHistory_loadingNewerKeepsBothSelectedExercisesAndExcludesOthers() = runDeterministic {
         val selected = listOf("Exercise A", "Exercise B").map { exerciseService.createExercise(it).id }
         val other = exerciseService.createExercise("Exercise C")
         val records = List(350) { i -> Record("r$i", selected[i % 2], 2, 8, 40.0, 1_700_000_000_000L - i * 2L) }
@@ -201,7 +207,7 @@ class RecordListStateImplTest {
     }
 
     @Test
-    fun editBeyondLoadedPage_keepsInterveningHistoryReachable() = runBlocking {
+    fun editBeyondLoadedPage_keepsInterveningHistoryReachable() = runDeterministic {
         val exercise = exerciseService.createExercise("Exercise A")
         val day = 86_400_000L
         val records = List(150) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * day) }
@@ -218,7 +224,7 @@ class RecordListStateImplTest {
     }
 
     @Test
-    fun editBeyondNewerEdge_keepsNewerPagesReachable() = runBlocking {
+    fun editBeyondNewerEdge_keepsNewerPagesReachable() = runDeterministic {
         val exercise = exerciseService.createExercise("Exercise A")
         val records = List(350) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 86_400_000L) }
         val state = loadHistory(records)
@@ -232,7 +238,7 @@ class RecordListStateImplTest {
     }
 
     @Test
-    fun incomingChanges_includeOnlyRecordsInsideLoadedRange() = runBlocking {
+    fun incomingChanges_includeOnlyRecordsInsideLoadedRange() = runDeterministic {
         val exercise = exerciseService.createExercise("Exercise A")
         val records = List(101) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 86_400_000L) }
         val state = loadHistory(records)
@@ -246,7 +252,7 @@ class RecordListStateImplTest {
     }
 
     @Test
-    fun movingAlmostEntirePage_refillsHistoryWithoutWaitingForScroll() = runBlocking {
+    fun movingAlmostEntirePage_refillsHistoryWithoutWaitingForScroll() = runDeterministic {
         val exercise = exerciseService.createExercise("Exercise A")
         val records = List(101) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 1000L) }
         val state = loadHistory(records)
@@ -256,7 +262,7 @@ class RecordListStateImplTest {
     }
 
     @Test
-    fun movingWholePage_reloadsFromNewestRecord() = runBlocking {
+    fun movingWholePage_reloadsFromNewestRecord() = runDeterministic {
         val exercise = exerciseService.createExercise("Exercise A")
         val records = List(101) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 1000L) }
         val state = loadHistory(records)
@@ -266,7 +272,7 @@ class RecordListStateImplTest {
     }
 
     @Test
-    fun movingMostOfLastPage_refillsFromNewerRecords() = runBlocking {
+    fun movingMostOfLastPage_refillsFromNewerRecords() = runDeterministic {
         val exercise = exerciseService.createExercise("Exercise A")
         val records = List(301) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 1000L) }
         val state = loadHistory(records)
@@ -277,7 +283,7 @@ class RecordListStateImplTest {
     }
 
     @Test
-    fun editIntoFullDay_countsEveryRecordEvenWithDuplicateTimes() = runBlocking {
+    fun editIntoFullDay_countsEveryRecordEvenWithDuplicateTimes() = runDeterministic {
         val exercise = exerciseService.createExercise("Exercise A")
         val target = java.time.LocalDate.of(2024, 6, 1).atTime(13, 0)
             .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -285,18 +291,14 @@ class RecordListStateImplTest {
         val fullDay = List(500) { i -> source.copy(id = "r$i", date = target + i / 2, orderNumber = i % 2) }
         database.recordDao().insertAll(fullDay + source)
         createRecordListState().onEditRecordsTimestamp(listOf(source), target)
-        withTimeout(5_000) {
-            while (globalUiState.snackbarHostState.currentSnackbarData == null &&
-                recordService.getRecordById(source.id)?.date == source.date
-            ) delay(10)
-        }
+        waitForPage { globalUiState.snackbarHostState.currentSnackbarData != null }
         assertEquals(source.date, recordService.getRecordById(source.id)?.date)
         val message = globalUiState.snackbarHostState.currentSnackbarData?.visuals?.message
         assertEquals(globalLocalization.errorDailyRecordLimitReached, message)
     }
 
     @Test
-    fun loadInitial_populatesUiItemsWithRecords() = runBlocking {
+    fun loadInitial_populatesUiItemsWithRecords() = runDeterministic {
         val squat = exerciseService.createExercise("Squat")
         recordService.createRecord(squat.id, sets = 3, reps = 10, weight = 100.0, date = 1000L)
         recordService.createRecord(squat.id, sets = 3, reps = 10, weight = 105.0, date = 2000L)
@@ -304,38 +306,31 @@ class RecordListStateImplTest {
         val state = createRecordListState()
         state.exerciseMap = mapOf(squat.id to squat.name)
         collectHistory(state)
-
-        withTimeout(3000) {
-            while (state.uiItems.isEmpty()) {
-                delay(20)
-            }
-        }
+        waitForPage { state.uiItems.isNotEmpty() }
 
         assertTrue("uiItems should not be empty after initial load", state.uiItems.isNotEmpty())
     }
 
     @Test
-    fun showTimestampFor_updatesTimestampTokenMap() = runBlocking {
+    fun showTimestampFor_updatesTimestampTokenMapAndExpiresAfterFiveSeconds() = runDeterministic {
         val state = createRecordListState()
         val recordId = "rec_123"
 
         state.showTimestampFor(recordId)
         assertNotNull(state.timestampTokens[recordId])
+        advanceTimeBy(5_001L)
+        runCurrent()
+        assertFalse(recordId in state.timestampTokens)
     }
 
     @Test
-    fun onDeleteRequest_deletesRecordFromService() = runBlocking {
+    fun onDeleteRequest_deletesRecordFromService() = runDeterministic {
         val squat = exerciseService.createExercise("Squat")
         val rec = recordService.createRecord(squat.id, 3, 10, 100.0, 1000L)
 
         val state = createRecordListState()
         state.onDeleteRequest(rec)
-
-        withTimeout(3000) {
-            while (recordService.getTotalRecordCount() > 0) {
-                delay(20)
-            }
-        }
+        waitForPage { recordService.getTotalRecordCount() == 0 }
 
         assertEquals(0, recordService.getTotalRecordCount())
     }
@@ -346,7 +341,7 @@ class RecordListStateImplTest {
     @Test
     fun undoAfterExerciseDeletion_reportsFailureWithoutRestoringOrphans() = checkFailedDeletion(undo = true)
 
-    private fun checkFailedDeletion(undo: Boolean) = runBlocking {
+    private fun checkFailedDeletion(undo: Boolean) = runDeterministic {
         val exercise = exerciseService.createExercise("Exercise A")
         val row = Record("current", exercise.id, 2, 8, 40.0, 1_700_000_000_000L)
         val state = loadHistory(listOf(row))
@@ -367,66 +362,46 @@ class RecordListStateImplTest {
     }
 
     @Test
-    fun undoBeforePagingShowsDeletion_revealsRestoredRecordWithoutTimeout() = runBlocking {
+    fun undoBeforePagingShowsDeletion_revealsRestoredRecordWithoutTimeout() = runDeterministic {
         val exercise = exerciseService.createExercise("Exercise A")
         val record = recordService.createRecord(exercise.id, 3, 10, 80.0, 1000L)
-        val clock = TestCoroutineScheduler()
-        val state = createRecordListState(scope = CoroutineScope(testScope.coroutineContext + StandardTestDispatcher(clock)))
+        val state = createRecordListState()
         state.exerciseMap = mapOf(exercise.id to exercise.name)
         val collector = testScope.launch { state.collectHistory() }
-        waitForPage {
-            clock.runCurrent()
-            state.visibleIds() == listOf(record.id)
-        }
+        waitForPage { state.visibleIds() == listOf(record.id) }
         // Keep the original page, as when Room combines both invalidations into one refresh.
         collector.cancel()
-        waitForPage {
-            clock.runCurrent()
-            collector.isCompleted
-        }
+        waitForPage { collector.isCompleted }
         state.onDeleteRequest(record)
-        waitForPage {
-            clock.runCurrent()
-            globalUiState.snackbarHostState.currentSnackbarData != null
-        }
+        waitForPage { globalUiState.snackbarHostState.currentSnackbarData != null }
         assertTrue(state.visibleIds().isEmpty())
         assertEquals(0, recordService.getTotalRecordCount())
         globalUiState.snackbarHostState.currentSnackbarData!!.performAction()
-        waitForPage {
-            clock.runCurrent()
-            state.visibleIds() == listOf(record.id)
-        }
+        waitForPage { state.visibleIds() == listOf(record.id) }
         assertEquals(listOf(record), recordService.getLatestRecords())
     }
 
     @Test
-    fun undoGroupDeletion_confirmsOnceAndRestoresEveryRecord() = runBlocking {
+    fun undoGroupDeletion_confirmsOnceAndRestoresEveryRecord() = runDeterministic {
         val exercise = exerciseService.createExercise("Squat")
         val records = listOf(1000L, 2000L).map { recordService.createRecord(exercise.id, 3, 10, 80.0, it) }
         createRecordListState().onDeleteGroupRequest(records)
-        withTimeout(3_000) {
-            while (globalUiState.snackbarHostState.currentSnackbarData == null) delay(20)
-            assertEquals(0, recordService.getTotalRecordCount())
-            globalUiState.snackbarHostState.currentSnackbarData!!.performAction()
-            while (recordService.getTotalRecordCount() != records.size) delay(20)
-        }
+        waitForPage { globalUiState.snackbarHostState.currentSnackbarData != null }
+        assertEquals(0, recordService.getTotalRecordCount())
+        globalUiState.snackbarHostState.currentSnackbarData!!.performAction()
+        waitForPage { recordService.getTotalRecordCount() == records.size }
         assertEquals(listOf(HapticFeedbackType.Confirm), feedback.events)
     }
 
     @Test
-    fun onUpdateRequest_updatesRecordInService() = runBlocking {
+    fun onUpdateRequest_updatesRecordInService() = runDeterministic {
         val squat = exerciseService.createExercise("Squat")
         val rec = recordService.createRecord(squat.id, 3, 10, 100.0, 1000L)
 
         val state = createRecordListState()
         val updated = rec.copy(sets = 5, reps = 15, weight = 110.0)
         state.onUpdateRequest(updated)
-
-        withTimeout(3000) {
-            while (recordService.getRecordById(rec.id)?.sets != 5) {
-                delay(20)
-            }
-        }
+        waitForPage { recordService.getRecordById(rec.id)?.sets == 5 }
 
         val fetched = recordService.getRecordById(rec.id)
         assertEquals(5, fetched?.sets)
@@ -435,7 +410,7 @@ class RecordListStateImplTest {
     }
 
     @Test
-    fun updateExerciseMap_whenExerciseDeleted_immediatelyRemovesItsRecords() = runBlocking {
+    fun updateExerciseMap_whenExerciseDeleted_immediatelyRemovesItsRecords() = runDeterministic {
         val squat = exerciseService.createExercise("Squat")
         val bench = exerciseService.createExercise("Bench")
         recordService.createRecord(squat.id, sets = 3, reps = 10, weight = 100.0, date = 1000L)
@@ -444,12 +419,7 @@ class RecordListStateImplTest {
         val state = createRecordListState()
         state.exerciseMap = mapOf(squat.id to squat.name, bench.id to bench.name)
         collectHistory(state)
-
-        withTimeout(3000) {
-            while (state.uiItems.size < 3) {
-                delay(20)
-            }
-        }
+        waitForPage { state.uiItems.size >= 3 }
 
         // Delete squat: database cascades deletion, and exerciseMap updates without squat
         exerciseService.deleteExercise(squat.id)

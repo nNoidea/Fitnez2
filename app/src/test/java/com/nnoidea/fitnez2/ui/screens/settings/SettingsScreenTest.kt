@@ -11,20 +11,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.datastore.preferences.core.edit
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.createDeterministicComposeRule
+import com.nnoidea.fitnez2.createTestDatabase
+import com.nnoidea.fitnez2.createTestSettingsService
+import com.nnoidea.fitnez2.runDeterministic
 import com.nnoidea.fitnez2.core.TutorialId
 import com.nnoidea.fitnez2.core.localization.EnglishStrings
 import com.nnoidea.fitnez2.core.localization.LocalizationManager
 import com.nnoidea.fitnez2.data.AppDatabase
-import com.nnoidea.fitnez2.data.dataStore
 import com.nnoidea.fitnez2.service.AppContainer
 import com.nnoidea.fitnez2.service.SettingsService
 import com.nnoidea.fitnez2.ui.common.GlobalUiState
@@ -38,7 +38,7 @@ import com.nnoidea.fitnez2.ui.navigation.FitnezApp
 import com.nnoidea.fitnez2.ui.screens.developer.DeveloperOptionsScreen
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -55,8 +55,12 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsScreenTest {
 
+    private val testDispatcher = StandardTestDispatcher()
+
     @get:Rule
-    val composeTestRule = createComposeRule()
+    val composeTestRule = createDeterministicComposeRule(testDispatcher)
+
+    private fun <T> runDb(block: suspend () -> T): T = runDeterministic(testDispatcher, block)
 
     @Test
     fun testSettingsItem_renderAndClick() {
@@ -194,14 +198,11 @@ class SettingsScreenTest {
     private lateinit var container: AppContainer
 
     @Before
-    fun setUp(): Unit = runBlocking {
+    fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        context.dataStore.edit { it.clear() }
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        settingsService = SettingsService(context)
-        container = AppContainer(context, database, settingsService)
+        database = createTestDatabase(context, testDispatcher)
+        settingsService = createTestSettingsService()
+        container = AppContainer(context, database, settingsService, testDispatcher)
         LocalizationManager.setLanguage(null)
     }
 
@@ -243,7 +244,7 @@ class SettingsScreenTest {
 
     @Test
     fun testSettingsScreen_rendersGroupsAndResetsAllHiddenTutorials() {
-        runBlocking {
+        runDb {
             settingsService.dismissTutorial(TutorialId.TIMELINE.tag)
             settingsService.dismissTutorial(TutorialId.GRAPH.tag)
         }
@@ -281,13 +282,13 @@ class SettingsScreenTest {
         reset.performClick()
         composeTestRule.onNodeWithText(EnglishStrings.labelTutorialsReset).assertIsDisplayed()
         composeTestRule.waitUntil(3_000) {
-            runBlocking { settingsService.dismissedTutorialsFlow.first().isEmpty() }
+            runDb { settingsService.dismissedTutorialsFlow.first().isEmpty() }
         }
     }
 
     @Test
-    fun testSettingsScreen_developerOptionsClicked_whenEnabled_invokesCallback(): Unit = runBlocking {
-        settingsService.setDeveloperOptionsEnabled(true)
+    fun testSettingsScreen_developerOptionsClicked_whenEnabled_invokesCallback() {
+        runDb { settingsService.setDeveloperOptionsEnabled(true) }
         var developerNavigated = false
         composeTestRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
@@ -314,7 +315,7 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun testDeveloperOptions_versionTenTapsUnlockAndHideButtonRehides(): Unit = runBlocking {
+    fun testDeveloperOptions_versionTenTapsUnlockAndHideButtonRehides() {
         lateinit var globalUiState: GlobalUiState
         var showDrawer by mutableStateOf(false)
         var showDeveloperScreen by mutableStateOf(false)
@@ -384,7 +385,7 @@ class SettingsScreenTest {
         }
         composeTestRule.onNodeWithText(EnglishStrings.labelDeveloperOptionsEnabled).assertIsDisplayed()
         composeTestRule.waitUntil(3_000) {
-            runBlocking { settingsService.developerOptionsEnabledFlow.first() }
+            runDb { settingsService.developerOptionsEnabledFlow.first() }
         }
 
         // Extra tap when already enabled reports already enabled
@@ -416,7 +417,7 @@ class SettingsScreenTest {
         composeTestRule.onNodeWithText(EnglishStrings.labelDeveloperOptionsHidden).assertIsDisplayed()
         composeTestRule.onNodeWithText(EnglishStrings.labelDeveloperOptions).assertDoesNotExist()
         composeTestRule.waitUntil(3_000) {
-            runBlocking { !settingsService.developerOptionsEnabledFlow.first() }
+            runDb { !settingsService.developerOptionsEnabledFlow.first() }
         }
 
         // Clear the settings snackbar before tapping the drawer footer underneath it.
@@ -431,7 +432,7 @@ class SettingsScreenTest {
         }
         showDrawer = false
         composeTestRule.waitUntil(3_000) {
-            globalUiState.developerOptionsEnabled && runBlocking { settingsService.developerOptionsEnabledFlow.first() }
+            globalUiState.developerOptionsEnabled && runDb { settingsService.developerOptionsEnabledFlow.first() }
         }
         assertTrue(globalUiState.developerOptionsEnabled)
         composeTestRule.onNodeWithText(EnglishStrings.labelDeveloperOptions).performScrollTo().assertIsDisplayed()
@@ -455,7 +456,7 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun fitnezApp_drawerVersionTapsResetOnCloseAndHideButtonFlow(): Unit = runBlocking {
+    fun fitnezApp_drawerVersionTapsResetOnCloseAndHideButtonFlow() {
         lateinit var globalUiState: GlobalUiState
         composeTestRule.setContent {
             globalUiState = rememberGlobalUiState(settingsService)
@@ -513,6 +514,6 @@ class SettingsScreenTest {
                 composeTestRule.onAllNodes(hasText(EnglishStrings.labelSettings)).fetchSemanticsNodes().isNotEmpty()
         }
         composeTestRule.onNodeWithText(EnglishStrings.labelDeveloperOptions).assertDoesNotExist()
-        assertEquals(false, settingsService.developerOptionsEnabledFlow.first())
+        assertEquals(false, runDb { settingsService.developerOptionsEnabledFlow.first() })
     }
 }

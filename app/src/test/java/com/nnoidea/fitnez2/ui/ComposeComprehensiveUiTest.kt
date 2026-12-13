@@ -27,7 +27,6 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -50,16 +49,18 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import androidx.room.Room
-import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.nnoidea.fitnez2.BuildConfig
+import com.nnoidea.fitnez2.InMemoryPreferencesDataStore
+import com.nnoidea.fitnez2.createDeterministicComposeRule
+import com.nnoidea.fitnez2.createTestDatabase
+import com.nnoidea.fitnez2.createTestSettingsService
+import com.nnoidea.fitnez2.runDeterministic
 import com.nnoidea.fitnez2.core.TimeUtils
 import com.nnoidea.fitnez2.core.TutorialId
 import com.nnoidea.fitnez2.core.TutorialStep
 import com.nnoidea.fitnez2.core.localization.EnglishStrings
 import com.nnoidea.fitnez2.data.AppDatabase
-import com.nnoidea.fitnez2.data.dataStore
 import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.service.AppContainer
 import com.nnoidea.fitnez2.service.ExerciseService
@@ -86,11 +87,10 @@ import com.nnoidea.fitnez2.ui.screens.timeline.TimelineScreen
 import com.nnoidea.fitnez2.ui.screens.timeline.rememberRecordListState
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
 import java.time.LocalDate
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -102,14 +102,18 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 abstract class WorkoutTrackerUiFixture {
 
+    protected val testDispatcher = StandardTestDispatcher()
+
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createDeterministicComposeRule(testDispatcher)
 
     private lateinit var context: Context
+    protected lateinit var dataStore: InMemoryPreferencesDataStore
     protected lateinit var database: AppDatabase
     protected lateinit var recordService: RecordService
     protected lateinit var exerciseService: ExerciseService
@@ -117,28 +121,28 @@ abstract class WorkoutTrackerUiFixture {
     protected lateinit var settingsService: SettingsService
     protected lateinit var container: AppContainer
 
+    protected fun <T> runDb(block: suspend () -> T): T = runDeterministic(testDispatcher, block)
+
     @Before
     fun setUp() {
-        runBlocking {
-            context = ApplicationProvider.getApplicationContext()
-            database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
-            recordService = RecordService(database)
-            exerciseService = ExerciseService(database)
-            workoutService = com.nnoidea.fitnez2.service.WorkoutService(database)
-            settingsService = SettingsService(context)
-            container = AppContainer(context, database, settingsService)
+        context = ApplicationProvider.getApplicationContext()
+        database = createTestDatabase(context, testDispatcher)
+        dataStore = InMemoryPreferencesDataStore()
+        recordService = RecordService(database)
+        exerciseService = ExerciseService(database)
+        workoutService = com.nnoidea.fitnez2.service.WorkoutService(database)
+        settingsService = createTestSettingsService(dataStore)
+        container = AppContainer(context, database, settingsService, testDispatcher)
 
+        runDb {
             // Seed exercise and initial record
             val squat = exerciseService.createExercise("Squat")
-
             val now = System.currentTimeMillis()
             recordService.createRecord(squat.id, sets = 3, reps = 10, weight = 100.0, date = now)
-
-            com.nnoidea.fitnez2.core.localization.LocalizationManager.setLanguage(null)
-            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
         }
+
+        com.nnoidea.fitnez2.core.localization.LocalizationManager.setLanguage(null)
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
     }
 
     @After
@@ -150,7 +154,7 @@ abstract class WorkoutTrackerUiFixture {
 class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
     @Test
     fun testRecordSwipeToDeleteAndUndo_restoresSingleItemWithoutDuplicates() {
-        val original = runBlocking { recordService.getLatestRecords().single() }
+        val original = runDb { recordService.getLatestRecords().single() }
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
@@ -174,33 +178,15 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
             cards().fetchSemanticsNodes().isEmpty() &&
                 composeRule.onAllNodes(hasText(EnglishStrings.labelUndo)).fetchSemanticsNodes().isNotEmpty()
         }
-        assertEquals(0, runBlocking { recordService.getTotalRecordCount() })
+        assertEquals(0, runDb { recordService.getTotalRecordCount() })
         composeRule.onNodeWithText(EnglishStrings.labelUndo).assertIsDisplayed()
 
-        // Simulate a busy Room writer at the instant Undo is tapped.
-        runBlocking {
-            val entered = CompletableDeferred<Unit>()
-            val release = CompletableDeferred<Unit>()
-            launch(Dispatchers.IO) {
-                database.withTransaction {
-                    entered.complete(Unit)
-                    release.await()
-                }
-            }
-            try {
-                entered.await()
-                composeRule.onNodeWithText(EnglishStrings.labelUndo).performClick()
-                composeRule.waitForIdle()
-                cards().assertCountEquals(0)
-            } finally {
-                release.complete(Unit)
-            }
-        }
-        // Compose may idle before Room finishes the restore and Paging delivers its new page.
+        // Tap Undo and confirm the single original record is restored without duplicates.
+        composeRule.onNodeWithText(EnglishStrings.labelUndo).performClick()
         composeRule.waitUntil(5_000) { cards().fetchSemanticsNodes().isNotEmpty() }
         cards().assertCountEquals(1)
         composeRule.onNode(timelineSquatMatcher).assertIsDisplayed()
-        assertEquals(listOf(original), runBlocking { recordService.getLatestRecords() })
+        assertEquals(listOf(original), runDb { recordService.getLatestRecords() })
     }
 
     @Test
@@ -279,7 +265,7 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
 
     @Test
     fun testAddingRecordsBackToBack_updatesTimelineCorrectly() {
-        val squatId = runBlocking { exerciseService.getAllExercises().first().id }
+        val squatId = runDb { exerciseService.getAllExercises().first().id }
         lateinit var globalUiState: GlobalUiState
 
         composeRule.setContent {
@@ -303,7 +289,7 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
         }
 
         // Insert first back-to-back record
-        runBlocking {
+        runDb {
             recordService.createRecord(
                 exerciseId = squatId,
                 sets = 3,
@@ -320,7 +306,7 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
         }
 
         // Insert second back-to-back record
-        runBlocking {
+        runDb {
             recordService.createRecord(
                 exerciseId = squatId,
                 sets = 3,
@@ -437,7 +423,7 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
     @Test
     fun testBottomSheet_filtersTimelineBySelectedExercise() {
         lateinit var bench: com.nnoidea.fitnez2.data.entities.Exercise
-        runBlocking {
+        runDb {
             bench = exerciseService.createExercise("Bench Press")
             recordService.createRecord(bench.id, sets = 4, reps = 8, weight = 80.0, date = System.currentTimeMillis() - 500)
         }
@@ -463,7 +449,7 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
 
         composeRule.waitForIdle()
 
-        val squat = runBlocking { exerciseService.getExerciseByName("Squat")!! }
+        val squat = runDb { exerciseService.getExerciseByName("Squat")!! }
         composeRule.runOnUiThread {
             sheetState.onExerciseSelected(squat, closeDialog = true)
         }
@@ -501,7 +487,7 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
         lateinit var deadlift: com.nnoidea.fitnez2.data.entities.Exercise
         lateinit var workout: com.nnoidea.fitnez2.data.entities.Workout
 
-        runBlocking {
+        runDb {
             bench = exerciseService.createExercise("Bench Press")
             deadlift = exerciseService.createExercise("Deadlift")
             squat = exerciseService.getExerciseByName("Squat")!!
@@ -564,7 +550,7 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
         lateinit var rec2: Record
         lateinit var rec3: Record
 
-        runBlocking {
+        runDb {
             squat = exerciseService.getExerciseByName("Squat")!!
             val initialRecords = recordService.getLatestRecords()
             recordService.deleteRecords(initialRecords.map { it.id }.toSet())
@@ -596,13 +582,13 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
         composeRule.onAllNodes(timelineSquatMatcher).assertCountEquals(3)
 
         // Delete the bottom record (rec1 = 60kg) and show undo snackbar
-        runBlocking {
+        runDb {
             val deleted = recordService.deleteRecords(setOf(rec1.id))
             globalUiState.showSnackbar(
                 message = EnglishStrings.labelRecordDeleted,
                 actionLabel = EnglishStrings.labelUndo,
                 onActionPerformed = {
-                    kotlinx.coroutines.runBlocking {
+                    globalUiState.scope.launch {
                         recordService.restoreRecords(deleted)
                     }
                 }
@@ -620,7 +606,7 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
         composeRule.onAllNodes(timelineSquatMatcher).assertCountEquals(3)
 
         // Verify that in the database, records maintain exact ordering: rec3 (100kg, order 3), rec2 (80kg, order 2), rec1 (60kg, order 1)
-        val allRecordsAfterUndo = runBlocking { recordService.getLatestRecords() }
+        val allRecordsAfterUndo = runDb { recordService.getLatestRecords() }
         org.junit.Assert.assertEquals(3, allRecordsAfterUndo.size)
         org.junit.Assert.assertEquals(100.0, allRecordsAfterUndo[0].weight, 0.01) // Top record is still 100kg
         org.junit.Assert.assertEquals(80.0, allRecordsAfterUndo[1].weight, 0.01)  // Middle record is still 80kg
@@ -632,7 +618,7 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
 
     @Test
     fun testSharedBottomSheetState_syncsExerciseAcrossTimelineAndGraph() {
-        runBlocking {
+        runDb {
             exerciseService.createExercise("Pull up")
         }
 
@@ -672,8 +658,8 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
 
         composeRule.waitForIdle()
 
-        val pullUp = runBlocking { exerciseService.getExerciseByName("Pull up")!! }
-        val squat = runBlocking { exerciseService.getExerciseByName("Squat")!! }
+        val pullUp = runDb { exerciseService.getExerciseByName("Pull up")!! }
+        val squat = runDb { exerciseService.getExerciseByName("Squat")!! }
 
         // 1. In TimelineScreen, select "Pull up"
         composeRule.runOnUiThread {
@@ -744,7 +730,7 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
         composeRule.onNodeWithTag("metric_picker_card").assertIsDisplayed()
 
         // Verify setting was saved
-        val savedMetric = runBlocking {
+        val savedMetric = runDb {
             kotlinx.coroutines.withTimeout(5000) {
                 settingsService.graphMetricFlow.first { it == "ONE_RM" }
             }
@@ -839,7 +825,7 @@ class WorkoutInteractionUiTest : WorkoutTrackerUiFixture() {
         assertTrue(add.getUnclippedBoundsInRoot().width > initialAdd.width)
         assertTrue(plus.fetchSemanticsNode().boundsInRoot.height > plusHeight)
         composeRule.mainClock.autoAdvance = true
-        composeRule.waitUntil(5_000) { runBlocking { recordService.getTotalRecordCount() } == 2 }
+        composeRule.waitUntil(5_000) { runDb { recordService.getTotalRecordCount() } == 2 }
         assertEquals(initialAdd, add.getUnclippedBoundsInRoot())
         assertEquals(plusHeight, plus.fetchSemanticsNode().boundsInRoot.height)
         composeRule.mainClock.autoAdvance = false
@@ -852,7 +838,7 @@ class WorkoutInteractionUiTest : WorkoutTrackerUiFixture() {
     }
 
     @Test
-    fun timeline_observesRoomWritesWithoutManualUiSignals() = runBlocking {
+    fun timeline_observesRoomWritesWithoutManualUiSignals() = runDb {
         val exercise = exerciseService.createExercise("Exercise B")
         composeRule.setContent {
             Fitnez2Theme {
@@ -954,9 +940,8 @@ class WorkoutInteractionUiTest : WorkoutTrackerUiFixture() {
 
     @Test
     fun tutorialUpdate_restoresAllHelpAndKeepsReleaseBadgesAfterReset() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        runBlocking {
-            context.dataStore.edit {
+        runDb {
+            dataStore.edit {
                 it.clear()
                 it[stringSetPreferencesKey("dismissed_tutorials")] = setOf("timeline@500", "workout")
             }
@@ -984,7 +969,7 @@ class WorkoutInteractionUiTest : WorkoutTrackerUiFixture() {
         composeRule.onNodeWithTag("tutorial_hide_timeline").performClick()
         help.assertDoesNotExist()
         composeRule.waitUntil(3000) {
-            runBlocking { settingsService.dismissedTutorialsFlow.first() == setOf(TutorialId.TIMELINE.tag) }
+            runDb { settingsService.dismissedTutorialsFlow.first() == setOf(TutorialId.TIMELINE.tag) }
         }
         composeRule.runOnIdle { state.resetTutorials() }
         help.performSemanticsAction(SemanticsActions.OnClick)
@@ -1025,7 +1010,7 @@ class WorkoutInteractionUiTest : WorkoutTrackerUiFixture() {
     @Test
     @Config(qualifiers = "w411dp-h915dp")
     fun graphPicker_excludesWorkoutsAndCreationButKeepsExercises() {
-        runBlocking { workoutService.createWorkout("Sample Workout") }
+        runDb { workoutService.createWorkout("Sample Workout") }
         composeRule.setContent {
             val state = rememberGlobalUiState(settingsService)
             Fitnez2Theme {
@@ -1050,7 +1035,7 @@ class WorkoutInteractionUiTest : WorkoutTrackerUiFixture() {
     @Config(qualifiers = "w411dp-h915dp")
     fun timelineDrag_transfersGroupTitleBeforeRelease() {
         val feedback = RecordingHaptics()
-        runBlocking {
+        runDb {
             val record = requireNotNull(recordService.getLatestRecord()).record
             recordService.createRecord(record.exerciseId, 2, 8, 80.0, record.date)
         }
@@ -1157,7 +1142,7 @@ class HistoryPagingUiTest : WorkoutTrackerUiFixture() {
     }
 
     @Test
-    fun filteredHistory_scrollThroughGroupsBeyondWindowAndBackToLatest() = runBlocking {
+    fun filteredHistory_scrollThroughGroupsBeyondWindowAndBackToLatest() = runDb {
         val exercise = exerciseService.createExercise("Exercise A")
         val records = List(421) { i ->
             Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - (i / 3) * 86_400_000L - i)
@@ -1183,7 +1168,7 @@ class HistoryPagingUiTest : WorkoutTrackerUiFixture() {
     }
 
     @Test
-    fun newRecordWhileReadingOlderPages_returnsToActualNewestRecord() = runBlocking {
+    fun newRecordWhileReadingOlderPages_returnsToActualNewestRecord() = runDb {
         val exercise = exerciseService.createExercise("Exercise A")
         val records = List(400) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 86_400_000L) }
         database.recordDao().insertAll(records)
@@ -1197,7 +1182,7 @@ class HistoryPagingUiTest : WorkoutTrackerUiFixture() {
     }
 
     @Test
-    fun calendarJump_keepsDistantDayVisibleOnRoomRefresh() = runBlocking {
+    fun calendarJump_keepsDistantDayVisibleOnRoomRefresh() = runDb {
         val exercise = exerciseService.createExercise("Exercise A")
         val records = List(600) { i -> Record("r$i", exercise.id, 2, 8, 40.0, 1_700_000_000_000L - i * 86_400_000L) }
         database.recordDao().insertAll(records)

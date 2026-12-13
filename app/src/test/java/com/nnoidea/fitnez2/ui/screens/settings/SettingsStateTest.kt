@@ -3,25 +3,24 @@ package com.nnoidea.fitnez2.ui.screens.settings
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
-import androidx.datastore.preferences.core.edit
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.createTestDatabase
+import com.nnoidea.fitnez2.createTestSettingsService
 import com.nnoidea.fitnez2.core.localization.EnglishStrings
 import com.nnoidea.fitnez2.data.AppDatabase
-import com.nnoidea.fitnez2.data.dataStore
 import com.nnoidea.fitnez2.service.AutoBackupService
 import com.nnoidea.fitnez2.service.BackupService
 import com.nnoidea.fitnez2.service.ExerciseService
 import com.nnoidea.fitnez2.service.RecordService
 import com.nnoidea.fitnez2.service.SettingsService
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,29 +34,28 @@ import java.io.File
 import java.time.Instant
 import java.time.ZoneOffset
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SettingsStateTest {
 
+    private lateinit var testDispatcher: TestDispatcher
     private lateinit var context: Context
     private lateinit var database: AppDatabase
     private lateinit var settingsService: SettingsService
     private lateinit var backupService: BackupService
     private lateinit var autoBackupService: AutoBackupService
-    private lateinit var scope: CoroutineScope
     private val shownMessages = mutableListOf<String>()
     private var seededSignals = 0
     private var resetTutorialsCalls = 0
 
     @Before
-    fun setUp() = runBlocking {
+    fun setUp() {
+        testDispatcher = StandardTestDispatcher()
         context = ApplicationProvider.getApplicationContext()
-        context.dataStore.edit { it.clear() }
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        settingsService = SettingsService(context)
-        backupService = BackupService(context, database)
+        database = createTestDatabase(context, testDispatcher)
+        settingsService = createTestSettingsService()
+        backupService = BackupService(context, database, ioDispatcher = testDispatcher)
         autoBackupService = AutoBackupService(
             context = context,
             database = database,
@@ -67,7 +65,6 @@ class SettingsStateTest {
             documentsExporter = { Result.success(Unit) },
             treeExporter = { _, _ -> Result.success(Unit) }
         )
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         shownMessages.clear()
         seededSignals = 0
         resetTutorialsCalls = 0
@@ -75,11 +72,12 @@ class SettingsStateTest {
 
     @After
     fun tearDown() {
-        scope.cancel()
         database.close()
     }
 
-    private fun createState(): SettingsState {
+    private fun TestScope.createState(): SettingsState = createState(backgroundScope)
+
+    private fun createState(scope: CoroutineScope): SettingsState {
         return SettingsState(
             settingsService = settingsService,
             backupService = backupService,
@@ -92,7 +90,7 @@ class SettingsStateTest {
     }
 
     @Test
-    fun generateExportFileName_usesDateVersionManualFormat() {
+    fun generateExportFileName_usesDateVersionManualFormat() = runTest(testDispatcher) {
         val state = createState()
         val fixed = Instant.parse("2026-05-01T14:30:45Z")
         val name = state.generateExportFileName(now = fixed, zoneId = ZoneOffset.UTC, versionName = "0.5.0")
@@ -123,14 +121,12 @@ class SettingsStateTest {
     }
 
     @Test
-    fun saveDefaults_persistsValuesAndClosesDialog() = runBlocking {
+    fun saveDefaults_persistsValuesAndClosesDialog() = runTest(testDispatcher) {
         val state = createState()
         state.showDefaultsDialog = true
         state.saveDefaults(validSets = 4, validReps = 12, validWeight = 55.5)
+        runCurrent()
 
-        withTimeout(3000) {
-            while (state.showDefaultsDialog) delay(10)
-        }
         assertFalse(state.showDefaultsDialog)
         assertEquals("4", settingsService.defaultSetsFlow.first())
         assertEquals("12", settingsService.defaultRepsFlow.first())
@@ -138,7 +134,7 @@ class SettingsStateTest {
     }
 
     @Test
-    fun exportAndImport_emitSnackbarAndDatabaseSeededSignal() = runBlocking {
+    fun exportAndImport_emitSnackbarAndDatabaseSeededSignal() = runTest(testDispatcher) {
         val ex = ExerciseService(database).createExercise("Bench Press")
         RecordService(database).createRecord(ex.id, sets = 3, reps = 8, weight = 80.0, date = 1000L)
 
@@ -148,9 +144,7 @@ class SettingsStateTest {
             val state = createState()
 
             state.exportData(uri)
-            withTimeout(3000) {
-                while (state.isExporting || shownMessages.isEmpty()) delay(10)
-            }
+            runCurrent()
             assertFalse(state.isExporting)
             assertEquals(listOf(EnglishStrings.labelExportSuccess), shownMessages)
 
@@ -162,9 +156,7 @@ class SettingsStateTest {
 
             state.requestImport(uri)
             state.confirmImport()
-            withTimeout(3000) {
-                while (state.isImporting || shownMessages.isEmpty()) delay(10)
-            }
+            runCurrent()
             assertFalse(state.isImporting)
             assertEquals(1, seededSignals)
             assertEquals(listOf(EnglishStrings.labelImportSuccess), shownMessages)
@@ -174,16 +166,14 @@ class SettingsStateTest {
     }
 
     @Test
-    fun autoBackupSummary_andEnableDefaultChangeFolderDisable_updateStateCorrectly() = runBlocking {
+    fun autoBackupSummary_andEnableDefaultChangeFolderDisable_updateStateCorrectly() = runTest(testDispatcher) {
         val state = createState()
         // Enabled by default in Documents/Fitnez2
         assertEquals("Documents/Fitnez2", state.autoBackupSummary())
 
         // Explicitly turn off -> summary shows Off
         state.disableAutoBackup()
-        withTimeout(3000) {
-            while (shownMessages.isEmpty()) delay(10)
-        }
+        runCurrent()
         assertEquals(listOf(EnglishStrings.labelAutoBackupDisabled), shownMessages)
         state.autoBackupUri = settingsService.autoBackupUriFlow.first()
         assertEquals(EnglishStrings.labelAutoBackupOff, state.autoBackupSummary())
@@ -191,9 +181,7 @@ class SettingsStateTest {
         // 1-click default re-enable -> Documents/Fitnez2/
         shownMessages.clear()
         state.enableDefaultAutoBackup()
-        withTimeout(3000) {
-            while (shownMessages.isEmpty()) delay(10)
-        }
+        runCurrent()
         assertEquals(listOf(EnglishStrings.labelAutoBackupEnabled), shownMessages)
         val defaultLocation = settingsService.autoBackupUriFlow.first()
         val defaultTime = settingsService.autoBackupLastTimeFlow.first()
@@ -209,9 +197,7 @@ class SettingsStateTest {
         shownMessages.clear()
         val treeUri = Uri.parse("content://com.android.externalstorage.documents/tree/primary%3ABackups%2FFitnez2")
         state.onAutoBackupFolderSelected(treeUri)
-        withTimeout(3000) {
-            while (shownMessages.isEmpty()) delay(10)
-        }
+        runCurrent()
         assertEquals(listOf(EnglishStrings.labelAutoBackupEnabled), shownMessages)
 
         val persistedUri = settingsService.autoBackupUriFlow.first()
@@ -230,16 +216,14 @@ class SettingsStateTest {
         shownMessages.clear()
         state.showAutoBackupDialog = true
         state.disableAutoBackup()
-        withTimeout(3000) {
-            while (shownMessages.isEmpty()) delay(10)
-        }
+        runCurrent()
         assertFalse(state.showAutoBackupDialog)
         assertEquals(null, settingsService.autoBackupUriFlow.first())
         assertEquals(listOf(EnglishStrings.labelAutoBackupDisabled), shownMessages)
     }
 
     @Test
-    fun resetTutorials_invokesCallbackAndShowsSnackbar() {
+    fun resetTutorials_invokesCallbackAndShowsSnackbar() = runTest(testDispatcher) {
         val state = createState()
         state.resetTutorials()
 

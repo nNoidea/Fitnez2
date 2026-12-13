@@ -2,28 +2,26 @@ package com.nnoidea.fitnez2.ui.screens.timeline
 
 import android.content.Context
 import androidx.compose.ui.focus.FocusManager
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.createTestDatabase
+import com.nnoidea.fitnez2.createTestSettingsService
 import com.nnoidea.fitnez2.data.AppDatabase
+import com.nnoidea.fitnez2.data.models.WorkoutRecordWithExercise
 import com.nnoidea.fitnez2.service.ExerciseService
 import com.nnoidea.fitnez2.service.RecordService
 import com.nnoidea.fitnez2.service.SettingsService
 import com.nnoidea.fitnez2.service.WorkoutService
-import com.nnoidea.fitnez2.data.models.WorkoutRecordWithExercise
 import com.nnoidea.fitnez2.ui.RecordingHaptics
 import com.nnoidea.fitnez2.ui.common.GlobalUiState
 import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 import com.nnoidea.fitnez2.ui.screens.workout.WorkoutBottomSheetState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -35,10 +33,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class HomeBottomSheetStateTest {
 
+    private lateinit var testDispatcher: kotlinx.coroutines.test.TestDispatcher
     private lateinit var context: Context
     private lateinit var database: AppDatabase
     private lateinit var recordService: RecordService
@@ -50,22 +50,24 @@ class HomeBottomSheetStateTest {
 
     @Before
     fun setUp() {
+        testDispatcher = StandardTestDispatcher()
         context = ApplicationProvider.getApplicationContext()
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
+        database = createTestDatabase(context, testDispatcher)
         recordService = RecordService(database)
         exerciseService = ExerciseService(database)
         workoutService = WorkoutService(database)
-        settingsService = SettingsService(context)
-        testScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        globalUiState = GlobalUiState(scope = testScope, settingsService = settingsService)
+        settingsService = createTestSettingsService()
     }
 
     @After
     fun tearDown() {
-        testScope.cancel()
         database.close()
+    }
+
+    private fun runSheetTest(block: suspend TestScope.() -> Unit) = runTest(testDispatcher) {
+        testScope = backgroundScope
+        globalUiState = GlobalUiState(scope = backgroundScope, settingsService = settingsService)
+        block()
     }
 
     private fun dummyFocusManager() = object : FocusManager {
@@ -109,7 +111,7 @@ class HomeBottomSheetStateTest {
     }
 
     @Test
-    fun exerciseSelection_updatesSelectedExerciseAndName() = runBlocking {
+    fun exerciseSelection_updatesSelectedExerciseAndName() = runSheetTest {
         val squat = exerciseService.createExercise("Squat")
         val state = createSheetState()
 
@@ -120,7 +122,7 @@ class HomeBottomSheetStateTest {
     }
 
     @Test
-    fun workoutSelection_updatesSelectedWorkoutAndExerciseName() = runBlocking {
+    fun workoutSelection_updatesSelectedWorkoutAndExerciseName() = runSheetTest {
         val bench = exerciseService.createExercise("Bench Press")
         val workout = workoutService.createWorkout("Chest Day")
         workoutService.addRecordToWorkout(workout.id, bench.id, sets = 3, reps = 10, weight = 80.0)
@@ -134,7 +136,7 @@ class HomeBottomSheetStateTest {
     }
 
     @Test
-    fun collapseAndExpand_updatesOffsetAndIsExpanded() = runBlocking {
+    fun collapseAndExpand_updatesOffsetAndIsExpanded() = runSheetTest {
         val state = createSheetState()
 
         state.offsetY.snapTo(state.minOffset) // expanded position
@@ -145,7 +147,7 @@ class HomeBottomSheetStateTest {
     }
 
     @Test
-    fun formFields_setPendingAndCommittedValues() = runBlocking {
+    fun formFields_setPendingAndCommittedValues() = runSheetTest {
         val state = createSheetState()
 
         state.onCommittedSetsChange("4")
@@ -159,64 +161,39 @@ class HomeBottomSheetStateTest {
     }
 
     @Test
-    fun userExerciseSelection_isNotClobberedByLateInitialSessionLoad() = runBlocking {
+    fun userExerciseSelection_isNotClobberedByLateInitialSessionLoad() = runSheetTest {
         val exerciseA = exerciseService.createExercise("Exercise A")
         val exerciseB = exerciseService.createExercise("Exercise B")
         recordService.createRecord(exerciseA.id, sets = 2, reps = 8, weight = 40.0, date = 1_000L)
         recordService.createRecord(exerciseB.id, sets = 4, reps = 6, weight = 90.0, date = 2_000L)
 
-        val scheduler = TestCoroutineScheduler()
-        val queuedScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(scheduler))
-        try {
-            val workoutSheet = createWorkoutSheetState(scope = queuedScope)
-            // User selects Exercise A while init's initializeLatestSession is still queued.
-            workoutSheet.onExerciseSelected(exerciseA, closeDialog = false)
+        val workoutSheet = createWorkoutSheetState()
+        // User selects Exercise A while init's initializeLatestSession is still queued on testDispatcher.
+        workoutSheet.onExerciseSelected(exerciseA, closeDialog = false)
 
-            withTimeout(3_000) {
-                while (workoutSheet.committedWeight != "40.0") {
-                    scheduler.runCurrent()
-                    delay(10)
-                }
-            }
-            // Drain any remaining init continuations to ensure they don't overwrite selection.
-            repeat(5) {
-                scheduler.runCurrent()
-                delay(10)
-            }
+        // Drain all queued init and selection coroutines deterministically.
+        repeat(10) { runCurrent() }
 
-            assertEquals(exerciseA.id, workoutSheet.selectedExerciseId)
-            assertEquals("Exercise A", workoutSheet.selectedExerciseName)
-            assertEquals("40.0", workoutSheet.committedWeight)
-        } finally {
-            queuedScope.cancel()
-        }
+        assertEquals(exerciseA.id, workoutSheet.selectedExerciseId)
+        assertEquals("Exercise A", workoutSheet.selectedExerciseName)
+        assertEquals("40.0", workoutSheet.committedWeight)
     }
 
     @Test
-    fun workoutBottomSheet_onAddClickBeforeExercisesFlowEmits_resolvesFirstExercise() = runBlocking {
+    fun workoutBottomSheet_onAddClickBeforeExercisesFlowEmits_resolvesFirstExercise() = runSheetTest {
         val dips = exerciseService.createExercise("Dips")
-        val scheduler = TestCoroutineScheduler()
-        val queuedScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(scheduler))
         val created = CompletableDeferred<WorkoutRecordWithExercise>()
-        try {
-            val workoutSheet = createWorkoutSheetState(scope = queuedScope) {
-                created.complete(it)
-            }
-            // Tap Add immediately before getAllExercisesFlow() has delivered Dips.
-            assertNull(workoutSheet.selectedExerciseId)
-            workoutSheet.onAddClick()
-
-            val result = withTimeout(3_000) {
-                while (!created.isCompleted) {
-                    scheduler.runCurrent()
-                    delay(10)
-                }
-                created.await()
-            }
-            assertEquals(dips.id, result.workoutRecord.exerciseId)
-            assertEquals("Dips", result.exerciseName)
-        } finally {
-            queuedScope.cancel()
+        val workoutSheet = createWorkoutSheetState {
+            created.complete(it)
         }
+        // Tap Add immediately before getAllExercisesFlow() has delivered Dips.
+        assertNull(workoutSheet.selectedExerciseId)
+        workoutSheet.onAddClick()
+
+        repeat(10) { runCurrent() }
+        assertTrue("Expected record creation to complete", created.isCompleted)
+        val result = created.await()
+        assertEquals(dips.id, result.workoutRecord.exerciseId)
+        assertEquals("Dips", result.exerciseName)
     }
 }

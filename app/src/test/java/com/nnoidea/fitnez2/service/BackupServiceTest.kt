@@ -11,10 +11,12 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.createTestDatabase
 import com.nnoidea.fitnez2.data.AppDatabase
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -30,6 +32,7 @@ import java.io.File
 @Config(sdk = [34])
 class BackupServiceTest {
 
+    private lateinit var testDispatcher: TestDispatcher
     private lateinit var context: Context
     private lateinit var database: AppDatabase
     private lateinit var backupService: BackupService
@@ -39,11 +42,10 @@ class BackupServiceTest {
 
     @Before
     fun setUp() {
+        testDispatcher = StandardTestDispatcher()
         context = ApplicationProvider.getApplicationContext()
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        backupService = BackupService(context, database)
+        database = createTestDatabase(context, testDispatcher)
+        backupService = BackupService(context, database, ioDispatcher = testDispatcher)
         exerciseService = ExerciseService(database)
         recordService = RecordService(database)
         workoutService = WorkoutService(database)
@@ -56,7 +58,7 @@ class BackupServiceTest {
 
     @Test
     fun exportAndImport_roundTripRestoresAllData() {
-        runBlocking {
+        runTest(testDispatcher) {
             // 1. Seed data
             val squat = exerciseService.createExercise("Squat")
             val bench = exerciseService.createExercise("Bench Press")
@@ -105,7 +107,7 @@ class BackupServiceTest {
 
     @Test
     fun importData_invalidJson_returnsFailure() {
-        runBlocking {
+        runTest(testDispatcher) {
             val corruptedFile = File(context.cacheDir, "corrupted.json")
             corruptedFile.writeText("INVALID NOT JSON DATA")
             val uri = Uri.fromFile(corruptedFile)
@@ -119,7 +121,7 @@ class BackupServiceTest {
 
     @Test
     fun importData_legacyMinifiedFormat_importsSuccessfully() {
-        runBlocking {
+        runTest(testDispatcher) {
             // Legacy JSON format structure: {"a":[{"a":"Deadlift","b":[{"a":3,"b":5,"c":120.0,"d":5000}]}]}
             val legacyJson = """
                 {
@@ -152,7 +154,7 @@ class BackupServiceTest {
 
     @Test
     fun exportData_overwriteWithSmallerDataset_truncatesCleanlyAndImports() {
-        runBlocking {
+        runTest(testDispatcher) {
             val squat = exerciseService.createExercise("Squat")
             val r1 = recordService.createRecord(squat.id, sets = 3, reps = 10, weight = 100.0, date = 1000L)
             val r2 = recordService.createRecord(squat.id, sets = 4, reps = 8, weight = 110.0, date = 2000L)
@@ -185,7 +187,7 @@ class BackupServiceTest {
 
     @Test
     fun exportToDocumentsFolder_createsThenReusesAndroidDeduplicatedEntryInPlace() {
-        runBlocking {
+        runTest(testDispatcher) {
             val providerDir = File(context.cacheDir, "fake_mediastore_${System.nanoTime()}").apply { mkdirs() }
             val fakeProvider = FakeMediaStoreProvider(providerDir).apply {
                 attachInfo(context, ProviderInfo().apply { authority = MediaStore.AUTHORITY })

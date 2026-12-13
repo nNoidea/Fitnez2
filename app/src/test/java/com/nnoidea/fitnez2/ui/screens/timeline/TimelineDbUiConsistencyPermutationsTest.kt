@@ -3,17 +3,17 @@ package com.nnoidea.fitnez2.ui.screens.timeline
 import android.content.Context
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.datastore.preferences.core.edit
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nnoidea.fitnez2.core.TimeUtils
 import com.nnoidea.fitnez2.core.localization.LocalizationManager
+import com.nnoidea.fitnez2.createDeterministicComposeRule
+import com.nnoidea.fitnez2.createTestDatabase
+import com.nnoidea.fitnez2.createTestSettingsService
 import com.nnoidea.fitnez2.data.AppDatabase
-import com.nnoidea.fitnez2.data.dataStore
 import com.nnoidea.fitnez2.data.entities.Exercise
 import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.data.entities.Workout
+import com.nnoidea.fitnez2.runDeterministic
 import com.nnoidea.fitnez2.service.AppContainer
 import com.nnoidea.fitnez2.service.SettingsService
 import com.nnoidea.fitnez2.service.getLatestRecords
@@ -25,7 +25,7 @@ import com.nnoidea.fitnez2.ui.components.recordlist.RecordList
 import com.nnoidea.fitnez2.ui.components.recordlist.TimelineDropResult
 import com.nnoidea.fitnez2.ui.components.recordlist.buildTimelineDragItems
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -50,8 +50,10 @@ import kotlin.random.Random
 @Config(sdk = [34], qualifiers = "w411dp-h915dp")
 class TimelineDbUiConsistencyPermutationsTest {
 
+    private val testDispatcher = StandardTestDispatcher()
+
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createDeterministicComposeRule(testDispatcher)
 
     private lateinit var context: Context
     private lateinit var database: AppDatabase
@@ -64,15 +66,14 @@ class TimelineDbUiConsistencyPermutationsTest {
 
     private val zone: ZoneId = ZoneId.systemDefault()
 
+    private fun <T> runDb(block: suspend () -> T): T = runDeterministic(testDispatcher, block)
+
     @Before
-    fun setUp() = runBlocking {
+    fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        context.dataStore.edit { it.clear() }
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        settingsService = SettingsService(context)
-        container = AppContainer(context, database, settingsService)
+        database = createTestDatabase(context, testDispatcher)
+        settingsService = createTestSettingsService()
+        container = AppContainer(context, database, settingsService, testDispatcher)
         LocalizationManager.setLanguage(null)
     }
 
@@ -124,11 +125,11 @@ class TimelineDbUiConsistencyPermutationsTest {
     }
 
     @Test
-    fun rapidBurstAdds_onTodayAndPastDays_preserveExactInsertionOrderAndDbUiParity() = runBlocking {
-        val squat = container.exerciseService.createExercise("Squat")
-        val bench = container.exerciseService.createExercise("Bench Press")
-        val pullUp = container.exerciseService.createExercise("Pull Up")
-        val deadlift = container.exerciseService.createExercise("Deadlift")
+    fun rapidBurstAdds_onTodayAndPastDays_preserveExactInsertionOrderAndDbUiParity() {
+        val squat = runDb { container.exerciseService.createExercise("Squat") }
+        val bench = runDb { container.exerciseService.createExercise("Bench Press") }
+        val pullUp = runDb { container.exerciseService.createExercise("Pull Up") }
+        val deadlift = runDb { container.exerciseService.createExercise("Deadlift") }
 
         mountTimelineHarness()
 
@@ -161,7 +162,7 @@ class TimelineDbUiConsistencyPermutationsTest {
         }
         assertUiMatchesDatabaseExactly("After varied Today + Yesterday adds")
 
-        val dbAll = container.recordService.getLatestRecords(100)
+        val dbAll = runDb { container.recordService.getLatestRecords(100) }
         val todayRecords = dbAll.filter { TimeUtils.getWorkoutLocalDate(it.date, 0, zone) == LocalDate.now(zone) }
         val expectedToday = List(5) { squat to 75.0 } + todayOrdered
         assertEquals(expectedToday.map { it.first.id }.reversed(), todayRecords.map { it.exerciseId })
@@ -173,16 +174,19 @@ class TimelineDbUiConsistencyPermutationsTest {
     }
 
     @Test
-    fun statefulRandomPermutations_addsDeletesEditsDragsMovesRenames_keepUiAndDbIdentical() = runBlocking {
-        val exercises = mutableListOf(
-            container.exerciseService.createExercise("Exercise A"),
-            container.exerciseService.createExercise("Exercise B"),
-            container.exerciseService.createExercise("Exercise C"),
-            container.exerciseService.createExercise("Exercise D")
-        )
-        val routine = container.workoutService.createWorkout("Sample Routine")
-        container.workoutService.addRecordToWorkout(routine.id, exercises[0].id, 3, 10, 60.0, orderNumber = 0)
-        container.workoutService.addRecordToWorkout(routine.id, exercises[1].id, 3, 8, 50.0, orderNumber = 1)
+    fun statefulRandomPermutations_addsDeletesEditsDragsMovesRenames_keepUiAndDbIdentical() {
+        val (exercises, routine) = runDb {
+            val exList = mutableListOf(
+                container.exerciseService.createExercise("Exercise A"),
+                container.exerciseService.createExercise("Exercise B"),
+                container.exerciseService.createExercise("Exercise C"),
+                container.exerciseService.createExercise("Exercise D")
+            )
+            val w = container.workoutService.createWorkout("Sample Routine")
+            container.workoutService.addRecordToWorkout(w.id, exList[0].id, 3, 10, 60.0, orderNumber = 0)
+            container.workoutService.addRecordToWorkout(w.id, exList[1].id, 3, 8, 50.0, orderNumber = 1)
+            exList to w
+        }
 
         mountTimelineHarness()
 
@@ -204,7 +208,7 @@ class TimelineDbUiConsistencyPermutationsTest {
 
         repeat(60) { step ->
             val candidateDays = currentCandidateDays()
-            val currentDb = container.recordService.getLatestRecords(500)
+            val currentDb = runDb { container.recordService.getLatestRecords(500) }
             val action = rng.nextInt(100)
             when {
                 action < 24 -> {
@@ -228,7 +232,7 @@ class TimelineDbUiConsistencyPermutationsTest {
                 action < 96 -> {
                     renameCounter++
                     val idx = rng.nextInt(exercises.size)
-                    val renamed = container.exerciseService.updateExercise(exercises[idx].id, "Renamed Ex $renameCounter")
+                    val renamed = runDb { container.exerciseService.updateExercise(exercises[idx].id, "Renamed Ex $renameCounter") }
                     exercises[idx] = renamed
                     awaitUiMatchesDb("Step $step rename")
                 }
@@ -246,10 +250,14 @@ class TimelineDbUiConsistencyPermutationsTest {
     }
 
     @Test
-    fun rapidConcurrentDeletesEditsAdds_andExerciseDeletion_neverCorruptsState() = runBlocking {
-        val exA = container.exerciseService.createExercise("Exercise A")
-        val exB = container.exerciseService.createExercise("Exercise B")
-        val exC = container.exerciseService.createExercise("Exercise C")
+    fun rapidConcurrentDeletesEditsAdds_andExerciseDeletion_neverCorruptsState() {
+        val (exA, exB, exC) = runDb {
+            Triple(
+                container.exerciseService.createExercise("Exercise A"),
+                container.exerciseService.createExercise("Exercise B"),
+                container.exerciseService.createExercise("Exercise C")
+            )
+        }
         val today = LocalDate.now(zone)
 
         mountTimelineHarness()
@@ -260,7 +268,7 @@ class TimelineDbUiConsistencyPermutationsTest {
         }
         assertUiMatchesDatabaseExactly("Before concurrent burst")
 
-        val snapshot = container.recordService.getLatestRecords(100)
+        val snapshot = runDb { container.recordService.getLatestRecords(100) }
         val toDelete = snapshot[0]
         val toUpdate = snapshot[2].copy(sets = 5, reps = 5, weight = 99.5)
 
@@ -275,28 +283,28 @@ class TimelineDbUiConsistencyPermutationsTest {
             bottomSheetState.pendingWeight = "77.5"
             bottomSheetState.onAddClick()
         }
-        container.exerciseService.updateExercise(exA.id, "Exercise A Prime")
+        runDb { container.exerciseService.updateExercise(exA.id, "Exercise A Prime") }
         awaitUiMatchesDb("After rapid delete+update+add+rename burst")
         assertUiMatchesDatabaseExactly("After rapid delete+update+add+rename burst")
 
         // Delete exB completely (cascades its records in Room) and confirm UI immediately matches
-        container.exerciseService.deleteExercise(exB.id)
+        runDb { container.exerciseService.deleteExercise(exB.id) }
         awaitUiMatchesDb("After cascading exercise delete")
         assertUiMatchesDatabaseExactly("After cascading exercise delete")
         assertTrue(
             "Deleted exercise records must be absent from DB and UI",
-            container.recordService.getLatestRecords(100).none { it.exerciseId == exB.id }
+            runDb { container.recordService.getLatestRecords(100) }.none { it.exerciseId == exB.id }
         )
     }
 
     @Test
-    fun rapidMoveDayPingPong_andDragReorderChain_preservesExactRelativeOrder() = runBlocking {
-        val exA = container.exerciseService.createExercise("Exercise A")
-        val exB = container.exerciseService.createExercise("Exercise B")
-        val exC = container.exerciseService.createExercise("Exercise C")
-        val exD = container.exerciseService.createExercise("Exercise D")
-        val exE = container.exerciseService.createExercise("Exercise E")
-        val exF = container.exerciseService.createExercise("Exercise F")
+    fun rapidMoveDayPingPong_andDragReorderChain_preservesExactRelativeOrder() {
+        val exA = runDb { container.exerciseService.createExercise("Exercise A") }
+        val exB = runDb { container.exerciseService.createExercise("Exercise B") }
+        val exC = runDb { container.exerciseService.createExercise("Exercise C") }
+        val exD = runDb { container.exerciseService.createExercise("Exercise D") }
+        val exE = runDb { container.exerciseService.createExercise("Exercise E") }
+        val exF = runDb { container.exerciseService.createExercise("Exercise F") }
 
         val today = LocalDate.now(zone)
         val day1 = today
@@ -346,14 +354,14 @@ class TimelineDbUiConsistencyPermutationsTest {
         assertUiMatchesDatabaseExactly("After Day3->Day1 BOTTOM merge")
     }
 
-    private suspend fun addRecordViaBottomSheet(
+    private fun addRecordViaBottomSheet(
         day: LocalDate,
         exercise: Exercise,
         sets: Int,
         reps: Int,
         weight: Double
     ) {
-        val beforeCount = container.recordService.getLatestRecords(500).size
+        val beforeCount = runDb { container.recordService.getLatestRecords(500).size }
         val today = TimeUtils.getWorkoutLocalDate(System.currentTimeMillis(), globalUiState.nightModeHour, zone)
         composeRule.runOnUiThread {
             if (day == today) {
@@ -370,8 +378,8 @@ class TimelineDbUiConsistencyPermutationsTest {
         awaitDbAndUiCount(beforeCount + 1)
     }
 
-    private suspend fun addWorkoutViaBottomSheet(day: LocalDate, workout: Workout, expectedDelta: Int) {
-        val beforeCount = container.recordService.getLatestRecords(500).size
+    private fun addWorkoutViaBottomSheet(day: LocalDate, workout: Workout, expectedDelta: Int) {
+        val beforeCount = runDb { container.recordService.getLatestRecords(500).size }
         val today = TimeUtils.getWorkoutLocalDate(System.currentTimeMillis(), globalUiState.nightModeHour, zone)
         composeRule.runOnUiThread {
             if (day == today) bottomSheetState.exitDayEditMode() else bottomSheetState.enterDayEditMode(day)
@@ -381,7 +389,7 @@ class TimelineDbUiConsistencyPermutationsTest {
         awaitDbAndUiCount(beforeCount + expectedDelta)
     }
 
-    private suspend fun performInlineEditStep(target: Record, rng: Random) {
+    private fun performInlineEditStep(target: Record, rng: Random) {
         val updated = target.copy(
             sets = rng.nextInt(1, 7),
             reps = rng.nextInt(1, 20),
@@ -389,7 +397,7 @@ class TimelineDbUiConsistencyPermutationsTest {
         )
         composeRule.runOnUiThread { recordListState.onUpdateRequest(updated) }
         awaitHistory {
-            runBlocking {
+            runDb {
                 val dbRec = container.recordService.getRecordById(target.id)
                 dbRec == updated && uiRecords().any { it == updated }
             }
@@ -397,24 +405,24 @@ class TimelineDbUiConsistencyPermutationsTest {
         composeRule.waitForIdle()
     }
 
-    private suspend fun performSingleDeleteStep(target: Record) {
-        val beforeCount = container.recordService.getLatestRecords(500).size
+    private fun performSingleDeleteStep(target: Record) {
+        val beforeCount = runDb { container.recordService.getLatestRecords(500).size }
         composeRule.runOnUiThread { recordListState.onDeleteRequest(target) }
         awaitDbAndUiCount(beforeCount - 1)
     }
 
-    private suspend fun performGroupDeleteStep(rng: Random) {
+    private fun performGroupDeleteStep(rng: Random) {
         val groups = recordListState.uiItems.filterIsInstance<RecordDisplayItem.RecordGroup>()
         val multi = groups.filter { it.records.size >= 2 }
         if (multi.isEmpty()) return
         val chosen = multi[rng.nextInt(multi.size)].records.map { it.record }
-        val beforeCount = container.recordService.getLatestRecords(500).size
+        val beforeCount = runDb { container.recordService.getLatestRecords(500).size }
         composeRule.runOnUiThread { recordListState.onDeleteGroupRequest(chosen) }
         awaitDbAndUiCount(beforeCount - chosen.size)
     }
 
-    private suspend fun performDragDropStep(candidateDays: List<LocalDate>, rng: Random) {
-        val db = container.recordService.getLatestRecords(500)
+    private fun performDragDropStep(candidateDays: List<LocalDate>, rng: Random) {
+        val db = runDb { container.recordService.getLatestRecords(500) }
         if (db.isEmpty()) return
         val moved = db[rng.nextInt(db.size)]
         val destDay = candidateDays[rng.nextInt(candidateDays.size)]
@@ -435,16 +443,14 @@ class TimelineDbUiConsistencyPermutationsTest {
             )
         }
         awaitHistory {
-            runBlocking {
-                val persistedOrder = recordsOnDay(destDay).map { it.id }
-                persistedOrder == existingOnDest.map { it.id } &&
-                    uiRecords() == container.recordService.getLatestRecords(500)
-            }
+            val persistedOrder = recordsOnDay(destDay).map { it.id }
+            persistedOrder == existingOnDest.map { it.id } &&
+                uiRecords() == runDb { container.recordService.getLatestRecords(500) }
         }
         composeRule.waitForIdle()
     }
 
-    private suspend fun performTimestampEditStep(currentDb: List<Record>, candidateDays: List<LocalDate>, rng: Random) {
+    private fun performTimestampEditStep(currentDb: List<Record>, candidateDays: List<LocalDate>, rng: Random) {
         val rollover = globalUiState.nightModeHour
         val target = currentDb[rng.nextInt(currentDb.size)]
         val destDay = candidateDays[rng.nextInt(candidateDays.size)]
@@ -459,15 +465,15 @@ class TimelineDbUiConsistencyPermutationsTest {
             recordListState.onEditRecordsTimestamp(listOf(target), chosenMillis)
         }
         awaitHistory {
-            runBlocking {
-                val fresh = container.recordService.getRecordById(target.id) ?: return@runBlocking false
+            runDb {
+                val fresh = container.recordService.getRecordById(target.id) ?: return@runDb false
                 fresh.date != originalDate && uiRecords() == container.recordService.getLatestRecords(500)
             }
         }
         composeRule.waitForIdle()
     }
 
-    private suspend fun performMoveDayStep(candidateDays: List<LocalDate>, rng: Random) {
+    private fun performMoveDayStep(candidateDays: List<LocalDate>, rng: Random) {
         val rollover = globalUiState.nightModeHour
         val populated = candidateDays.filter { recordsOnDay(it).isNotEmpty() }
         if (populated.isEmpty()) return
@@ -481,22 +487,20 @@ class TimelineDbUiConsistencyPermutationsTest {
             recordListState.onMoveDay(src, dest, placement)
         }
         awaitHistory {
-            runBlocking {
-                val srcEmpty = recordsOnDay(src).isEmpty()
-                val synced = uiRecords() == container.recordService.getLatestRecords(500)
-                srcEmpty && synced
-            }
+            val srcEmpty = recordsOnDay(src).isEmpty()
+            val synced = uiRecords() == runDb { container.recordService.getLatestRecords(500) }
+            srcEmpty && synced
         }
         composeRule.waitForIdle()
         // Confirm all moved records are strictly on dest under current rollover
         assertTrue(recordsOnDay(dest).all { TimeUtils.getWorkoutLocalDate(it.date, rollover, zone) == dest })
     }
 
-    private suspend fun recordsOnDay(day: LocalDate): List<Record> {
+    private fun recordsOnDay(day: LocalDate): List<Record> {
         val rollover = globalUiState.nightModeHour
         val start = TimeUtils.getWorkoutDayStartEpochMillis(day, rollover, zone)
         val end = TimeUtils.getWorkoutDayEndEpochMillis(day, rollover, zone)
-        return container.recordService.getRecordsByDateRange(start, end)
+        return runDb { container.recordService.getRecordsByDateRange(start, end) }
             .sortedWith(
                 compareByDescending<Record> { it.date }
                     .thenByDescending { it.orderNumber }
@@ -511,23 +515,21 @@ class TimelineDbUiConsistencyPermutationsTest {
     private fun awaitDbAndUiCount(expectedCount: Int) {
         try {
             awaitHistory {
-                runBlocking {
+                runDb {
                     val db = container.recordService.getLatestRecords(500)
                     db.size == expectedCount && uiRecords() == db
                 }
             }
         } catch (e: Throwable) {
-            runBlocking {
-                val db = container.recordService.getLatestRecords(500)
-                val ui = uiRecords()
-                throw AssertionError(
-                    "awaitDbAndUiCount($expectedCount) timed out: dbSize=${db.size}, uiSize=${ui.size}, " +
-                        "recsMatch=${ui == db}, selectedWorkout=${bottomSheetState.selectedWorkout?.id}, " +
-                        "selectedExercise=${bottomSheetState.selectedExerciseId}, editingDay=${bottomSheetState.editingDay}, " +
-                        "nightMode=${globalUiState.nightModeHour}",
-                    e
-                )
-            }
+            val db = runDb { container.recordService.getLatestRecords(500) }
+            val ui = uiRecords()
+            throw AssertionError(
+                "awaitDbAndUiCount($expectedCount) timed out: dbSize=${db.size}, uiSize=${ui.size}, " +
+                    "recsMatch=${ui == db}, selectedWorkout=${bottomSheetState.selectedWorkout?.id}, " +
+                    "selectedExercise=${bottomSheetState.selectedExerciseId}, editingDay=${bottomSheetState.editingDay}, " +
+                    "nightMode=${globalUiState.nightModeHour}",
+                e
+            )
         }
         composeRule.waitForIdle()
     }
@@ -535,7 +537,7 @@ class TimelineDbUiConsistencyPermutationsTest {
     private fun awaitUiMatchesDb(contextLabel: String) {
         try {
             awaitHistory {
-                runBlocking {
+                runDb {
                     val rollover = globalUiState.nightModeHour
                     val db = container.recordService.getLatestRecords(500)
                     val exMap = container.exerciseService.getAllExercises().associate { it.id to it.name }
@@ -551,21 +553,19 @@ class TimelineDbUiConsistencyPermutationsTest {
                 }
             }
         } catch (e: Throwable) {
-            runBlocking {
-                val rollover = globalUiState.nightModeHour
-                val db = container.recordService.getLatestRecords(500)
-                val uiHeaders = recordListState.uiItems.filterIsInstance<RecordDisplayItem.DateHeader>()
-                val uiRecs = uiRecords()
-                val headerSummary = uiHeaders.map { h ->
-                    val actualDay = TimeUtils.getWorkoutLocalDate(h.date, rollover, zone)
-                    "${h.workoutDate} vs $actualDay (ph=${h.isPlaceholder})"
-                }
-                throw AssertionError(
-                    "$contextLabel timed out (rollover=$rollover, dbSize=${db.size}, " +
-                        "uiSize=${uiRecs.size}, recsMatch=${uiRecs == db}, headers=$headerSummary)",
-                    e
-                )
+            val rollover = globalUiState.nightModeHour
+            val db = runDb { container.recordService.getLatestRecords(500) }
+            val uiHeaders = recordListState.uiItems.filterIsInstance<RecordDisplayItem.DateHeader>()
+            val uiRecs = uiRecords()
+            val headerSummary = uiHeaders.map { h ->
+                val actualDay = TimeUtils.getWorkoutLocalDate(h.date, rollover, zone)
+                "${h.workoutDate} vs $actualDay (ph=${h.isPlaceholder})"
             }
+            throw AssertionError(
+                "$contextLabel timed out (rollover=$rollover, dbSize=${db.size}, " +
+                    "uiSize=${uiRecs.size}, recsMatch=${uiRecs == db}, headers=$headerSummary)",
+                e
+            )
         }
         composeRule.waitForIdle()
         assertNotEquals("", contextLabel)
@@ -573,19 +573,17 @@ class TimelineDbUiConsistencyPermutationsTest {
 
     private fun awaitOrderOnDay(day: LocalDate, expectedExerciseIdsDesc: List<String>) {
         awaitHistory {
-            runBlocking {
-                val onDay = recordsOnDay(day)
-                onDay.map { it.exerciseId } == expectedExerciseIdsDesc &&
-                    uiRecords() == container.recordService.getLatestRecords(500)
-            }
+            val onDay = recordsOnDay(day)
+            onDay.map { it.exerciseId } == expectedExerciseIdsDesc &&
+                uiRecords() == runDb { container.recordService.getLatestRecords(500) }
         }
         composeRule.waitForIdle()
     }
 
-    private suspend fun assertUiMatchesDatabaseExactly(stepLabel: String) {
+    private fun assertUiMatchesDatabaseExactly(stepLabel: String) {
         val rollover = globalUiState.nightModeHour
-        val dbRecords = container.recordService.getLatestRecords(500)
-        val exerciseMap = container.exerciseService.getAllExercises().associate { it.id to it.name }
+        val dbRecords = runDb { container.recordService.getLatestRecords(500) }
+        val exerciseMap = runDb { container.exerciseService.getAllExercises() }.associate { it.id to it.name }
         val uiItems = recordListState.uiItems
         val uiRecordsWithEx = uiItems
             .filterIsInstance<RecordDisplayItem.RecordGroup>()

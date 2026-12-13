@@ -229,6 +229,49 @@ class ArchitectureGuardTest {
     }
 
     @Test
+    fun deterministicTests_forbidRealThreadPoolsAndDiskDataStore() {
+        val violations = mutableListOf<String>()
+        val realRoomSmokeTests = setOf(
+            "DatabaseIntegrationTest.kt",
+            "DatabaseSeederTest.kt",
+            "StressTestManagerTest.kt"
+        )
+        val alwaysForbidden = listOf(
+            "Dispatchers.IO/Default" to Regex("""\bDispatchers\.(IO|Default)\b"""),
+            "delay(...)" to Regex("""\bdelay\s*\("""),
+            "Thread.sleep" to Regex("""\bThread\.sleep\s*\("""),
+            "context.dataStore" to Regex("""\bcontext\.dataStore\b"""),
+            "SettingsService(context)" to Regex("""\bSettingsService\s*\(\s*context\s*\)""")
+        )
+        val rawRoomPattern = Regex("""\binMemoryDatabaseBuilder\b""")
+
+        unitTestSrcDir.walkTopDown()
+            .filter {
+                it.isFile &&
+                    it.extension == "kt" &&
+                    it.name != "ArchitectureGuardTest.kt" &&
+                    it.name != "TestHarness.kt"
+            }
+            .forEach { file ->
+                val code = stripCommentsAndStrings(file.readText())
+                alwaysForbidden.forEach { (label, regex) ->
+                    if (regex.containsMatchIn(code)) {
+                        violations += "${relativePath(file)}: forbidden nondeterministic test primitive '$label' (use TestHarness.kt)"
+                    }
+                }
+                if (file.name !in realRoomSmokeTests && rawRoomPattern.containsMatchIn(code)) {
+                    violations += "${relativePath(file)}: raw inMemoryDatabaseBuilder is forbidden " +
+                        "outside data/ smoke tests (use createTestDatabase)"
+                }
+            }
+
+        assertTrue(
+            "Deterministic test violations found:\n${violations.joinToString("\n")}",
+            violations.isEmpty()
+        )
+    }
+
+    @Test
     fun productionCode_forbidsUnsafePrimitives() {
         val violations = mutableListOf<String>()
         val forbiddenPatterns = listOf(

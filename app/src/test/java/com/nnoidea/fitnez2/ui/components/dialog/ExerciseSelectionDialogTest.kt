@@ -7,7 +7,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -15,8 +14,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.createDeterministicComposeRule
+import com.nnoidea.fitnez2.createTestDatabase
 import com.nnoidea.fitnez2.core.localization.LocalizationManager
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.data.AppDatabase
@@ -24,6 +24,7 @@ import com.nnoidea.fitnez2.data.entities.Exercise
 import com.nnoidea.fitnez2.service.ExerciseService
 import com.nnoidea.fitnez2.ui.RecordingHaptics
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -39,8 +40,10 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ExerciseSelectionDialogTest {
 
+    private val testDispatcher = StandardTestDispatcher()
+
     @get:Rule
-    val composeTestRule = createComposeRule()
+    val composeTestRule = createDeterministicComposeRule(testDispatcher)
 
     private lateinit var database: AppDatabase
     private lateinit var exerciseService: ExerciseService
@@ -48,9 +51,7 @@ class ExerciseSelectionDialogTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
+        database = createTestDatabase(context, testDispatcher)
         exerciseService = ExerciseService(database)
         LocalizationManager.setLanguage(null)
     }

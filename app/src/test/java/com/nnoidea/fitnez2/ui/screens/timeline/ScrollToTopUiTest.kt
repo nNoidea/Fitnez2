@@ -4,14 +4,14 @@ import android.content.Context
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.datastore.preferences.core.edit
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.createDeterministicComposeRule
+import com.nnoidea.fitnez2.createTestDatabase
+import com.nnoidea.fitnez2.createTestSettingsService
+import com.nnoidea.fitnez2.runDeterministic
 import com.nnoidea.fitnez2.data.AppDatabase
-import com.nnoidea.fitnez2.data.dataStore
 import com.nnoidea.fitnez2.service.AppContainer
 import com.nnoidea.fitnez2.service.ExerciseService
 import com.nnoidea.fitnez2.service.SettingsService
@@ -21,7 +21,7 @@ import com.nnoidea.fitnez2.ui.components.recordlist.RecordList
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -38,8 +38,10 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScrollToTopUiTest {
 
+    private val testDispatcher = StandardTestDispatcher()
+
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createDeterministicComposeRule(testDispatcher)
 
     private lateinit var context: Context
     private lateinit var database: AppDatabase
@@ -47,16 +49,15 @@ class ScrollToTopUiTest {
     private lateinit var exerciseService: ExerciseService
     private lateinit var settingsService: SettingsService
 
+    private fun <T> runDb(block: suspend () -> T): T = runDeterministic(testDispatcher, block)
+
     @Before
-    fun setUp() = runBlocking {
+    fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        context.dataStore.edit { it.clear() }
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        container = AppContainer(context, database)
+        database = createTestDatabase(context, testDispatcher)
+        settingsService = createTestSettingsService()
+        container = AppContainer(context, database, settingsService, testDispatcher)
         exerciseService = container.exerciseService
-        settingsService = container.settingsService
     }
 
     @After
@@ -65,44 +66,46 @@ class ScrollToTopUiTest {
     }
 
     @Test
-    fun scrollToTop_withTallExpandedTopGroup_scrollsInSingleSmoothPassWithoutStallBump(): Unit = runBlocking {
-        val squat = exerciseService.createExercise("Squat")
-        val bench = exerciseService.createExercise("Bench Press")
-        val dayMs = 86_400_000L
-        val now = System.currentTimeMillis()
+    fun scrollToTop_withTallExpandedTopGroup_scrollsInSingleSmoothPassWithoutStallBump() {
+        runDb {
+            val squat = exerciseService.createExercise("Squat")
+            val bench = exerciseService.createExercise("Bench Press")
+            val dayMs = 86_400_000L
+            val now = System.currentTimeMillis()
 
-        // Top day (yesterday): 5 sets of Squat -> tall uncollapsed top group (isTopGroup = true)
-        val yesterday = now - dayMs
-        repeat(5) { idx ->
-            container.recordService.createRecord(
-                exerciseId = squat.id,
-                sets = 3,
-                reps = 8,
-                weight = 100.0 + idx,
-                date = yesterday - idx * 60_000L
-            )
-        }
-
-        // Older days: collapsed multi-set groups + alternating exercises
-        for (dayOffset in 2..12) {
-            val dayTime = now - dayOffset * dayMs
-            repeat(3) { idx ->
-                container.recordService.createRecord(
-                    exerciseId = bench.id,
-                    sets = 3,
-                    reps = 10,
-                    weight = 80.0,
-                    date = dayTime - idx * 60_000L
-                )
-            }
-            repeat(3) { idx ->
+            // Top day (yesterday): 5 sets of Squat -> tall uncollapsed top group (isTopGroup = true)
+            val yesterday = now - dayMs
+            repeat(5) { idx ->
                 container.recordService.createRecord(
                     exerciseId = squat.id,
                     sets = 3,
-                    reps = 10,
-                    weight = 90.0,
-                    date = dayTime - (idx + 5) * 60_000L
+                    reps = 8,
+                    weight = 100.0 + idx,
+                    date = yesterday - idx * 60_000L
                 )
+            }
+
+            // Older days: collapsed multi-set groups + alternating exercises
+            for (dayOffset in 2..12) {
+                val dayTime = now - dayOffset * dayMs
+                repeat(3) { idx ->
+                    container.recordService.createRecord(
+                        exerciseId = bench.id,
+                        sets = 3,
+                        reps = 10,
+                        weight = 80.0,
+                        date = dayTime - idx * 60_000L
+                    )
+                }
+                repeat(3) { idx ->
+                    container.recordService.createRecord(
+                        exerciseId = squat.id,
+                        sets = 3,
+                        reps = 10,
+                        weight = 90.0,
+                        date = dayTime - (idx + 5) * 60_000L
+                    )
+                }
             }
         }
 
@@ -215,16 +218,18 @@ class ScrollToTopUiTest {
     }
 
     @Test
-    fun scrollToTop_fromFarDownAndWhenAlreadyAtTop_reachesExactTopCleanly(): Unit = runBlocking {
-        val squat = exerciseService.createExercise("Squat")
-        val bench = exerciseService.createExercise("Bench Press")
-        val dayMs = 86_400_000L
-        val now = System.currentTimeMillis()
+    fun scrollToTop_fromFarDownAndWhenAlreadyAtTop_reachesExactTopCleanly() {
+        runDb {
+            val squat = exerciseService.createExercise("Squat")
+            val bench = exerciseService.createExercise("Bench Press")
+            val dayMs = 86_400_000L
+            val now = System.currentTimeMillis()
 
-        for (dayOffset in 1..20) {
-            val dayTime = now - dayOffset * dayMs
-            container.recordService.createRecord(squat.id, sets = 3, reps = 8, weight = 100.0, date = dayTime)
-            container.recordService.createRecord(bench.id, sets = 3, reps = 10, weight = 80.0, date = dayTime - 60_000L)
+            for (dayOffset in 1..20) {
+                val dayTime = now - dayOffset * dayMs
+                container.recordService.createRecord(squat.id, sets = 3, reps = 8, weight = 100.0, date = dayTime)
+                container.recordService.createRecord(bench.id, sets = 3, reps = 10, weight = 80.0, date = dayTime - 60_000L)
+            }
         }
 
         lateinit var recordListState: RecordListState

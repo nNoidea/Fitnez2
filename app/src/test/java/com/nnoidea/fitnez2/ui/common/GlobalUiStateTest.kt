@@ -1,23 +1,21 @@
 package com.nnoidea.fitnez2.ui.common
 
-import android.content.Context
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.datastore.preferences.core.edit
-import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.InMemoryPreferencesDataStore
+import com.nnoidea.fitnez2.createDeterministicComposeRule
+import com.nnoidea.fitnez2.createTestSettingsService
+import com.nnoidea.fitnez2.runDeterministic
 import com.nnoidea.fitnez2.core.TutorialId
-import com.nnoidea.fitnez2.data.dataStore
 import com.nnoidea.fitnez2.service.SettingsService
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,26 +26,30 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class GlobalUiStateTest {
 
-    @get:Rule
-    val composeRule = createComposeRule()
+    private val testDispatcher = StandardTestDispatcher()
 
-    private lateinit var context: Context
+    @get:Rule
+    val composeRule = createDeterministicComposeRule(testDispatcher)
+
+    private lateinit var dataStore: InMemoryPreferencesDataStore
     private lateinit var settingsService: SettingsService
 
     @Before
-    fun setUp() = runBlocking {
-        context = ApplicationProvider.getApplicationContext()
-        context.dataStore.edit { it.clear() }
-        settingsService = SettingsService(context)
+    fun setUp() {
+        dataStore = InMemoryPreferencesDataStore()
+        settingsService = createTestSettingsService(dataStore)
     }
 
     @Test
-    fun resetTutorials_doesNotRevertToStaleDataStoreEmission() = runBlocking {
-        settingsService.dismissTutorial(TutorialId.EXERCISE_PICKER.tag)
+    fun resetTutorials_doesNotRevertToStaleDataStoreEmission() {
+        runDeterministic(testDispatcher) {
+            settingsService.dismissTutorial(TutorialId.EXERCISE_PICKER.tag)
+        }
         lateinit var globalUiState: GlobalUiState
         val observedAfterReset = mutableListOf<Set<String>>()
         var tracking = false
@@ -67,11 +69,11 @@ class GlobalUiStateTest {
             tracking = true
             globalUiState.resetTutorials()
         }
-        composeRule.waitUntil(3_000) {
-            runBlocking { settingsService.dismissedTutorialsFlow.first().isEmpty() }
-        }
+        composeRule.waitForIdle()
+        testDispatcher.scheduler.runCurrent()
         composeRule.waitForIdle()
 
+        assertEquals(emptySet<String>(), runDeterministic(testDispatcher) { settingsService.dismissedTutorialsFlow.first() })
         assertEquals(emptySet<String>(), globalUiState.dismissedTutorials)
         assertFalse(
             "Stale DataStore emission overwrote resetTutorials(): $observedAfterReset",
@@ -80,8 +82,10 @@ class GlobalUiStateTest {
     }
 
     @Test
-    fun switchNightModeHour_doesNotRevertToStaleDataStoreEmission() = runBlocking {
-        settingsService.setNightModeHour(4)
+    fun switchNightModeHour_doesNotRevertToStaleDataStoreEmission() {
+        runDeterministic(testDispatcher) {
+            settingsService.setNightModeHour(4)
+        }
         lateinit var globalUiState: GlobalUiState
         val observedAfterSwitch = mutableListOf<Int>()
         var tracking = false
@@ -100,11 +104,11 @@ class GlobalUiStateTest {
             tracking = true
             globalUiState.switchNightModeHour(0)
         }
-        composeRule.waitUntil(3_000) {
-            runBlocking { settingsService.nightModeHourFlow.first() == 0 }
-        }
+        composeRule.waitForIdle()
+        testDispatcher.scheduler.runCurrent()
         composeRule.waitForIdle()
 
+        assertEquals(0, runDeterministic(testDispatcher) { settingsService.nightModeHourFlow.first() })
         assertEquals(0, globalUiState.nightModeHour)
         assertFalse(
             "Stale DataStore emission overwrote switchNightModeHour(0): $observedAfterSwitch",
@@ -113,7 +117,7 @@ class GlobalUiStateTest {
     }
 
     @Test
-    fun applyPersisted_ignoresStaleEmissionWhileOptimisticWriteIsInFlight() = runBlocking {
+    fun applyPersisted_ignoresStaleEmissionWhileOptimisticWriteIsInFlight() = runTest {
         val scheduler = TestCoroutineScheduler()
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(scheduler))
         try {
@@ -130,16 +134,11 @@ class GlobalUiStateTest {
             assertFalse(appliedWhilePending)
             assertEquals(emptySet<String>(), state.dismissedTutorials)
 
-            // Drain both queued writes; afterwards external persisted updates apply normally.
+            // Drain both queued writes deterministically; external persisted updates then apply normally.
+            scheduler.runCurrent()
             var appliedAfterSettled = false
-            withTimeout(3_000) {
-                while (!appliedAfterSettled) {
-                    scheduler.runCurrent()
-                    state.applyPersisted(GlobalUiState.KEY_DISMISSED_TUTORIALS) {
-                        appliedAfterSettled = true
-                    }
-                    if (!appliedAfterSettled) delay(10)
-                }
+            state.applyPersisted(GlobalUiState.KEY_DISMISSED_TUTORIALS) {
+                appliedAfterSettled = true
             }
             assertTrue(appliedAfterSettled)
             assertEquals(emptySet<String>(), settingsService.dismissedTutorialsFlow.first())

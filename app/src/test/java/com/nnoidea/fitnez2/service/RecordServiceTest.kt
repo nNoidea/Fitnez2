@@ -2,12 +2,15 @@ package com.nnoidea.fitnez2.service
 
 import android.content.Context
 import androidx.paging.asItemSnapshotListFlow
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nnoidea.fitnez2.createTestDatabase
+import com.nnoidea.fitnez2.runDeterministic
 import com.nnoidea.fitnez2.data.AppDatabase
 import com.nnoidea.fitnez2.data.entities.Record
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -28,6 +31,7 @@ internal suspend fun RecordService.getLatestRecords(limit: Int = 100) =
 @Config(sdk = [34])
 class RecordServiceTest {
 
+    private lateinit var testDispatcher: TestDispatcher
     private lateinit var database: AppDatabase
     private lateinit var exerciseService: ExerciseService
     private lateinit var recordService: RecordService
@@ -35,16 +39,14 @@ class RecordServiceTest {
 
     @Before
     fun setUp() {
+        testDispatcher = StandardTestDispatcher()
         val context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
+        database = createTestDatabase(context, testDispatcher)
         exerciseService = ExerciseService(database)
         recordService = RecordService(database)
 
-        runBlocking {
-            val ex = exerciseService.createExercise("Squat")
-            testExerciseId = ex.id
+        testExerciseId = runDeterministic(testDispatcher) {
+            exerciseService.createExercise("Squat").id
         }
     }
 
@@ -54,7 +56,7 @@ class RecordServiceTest {
     }
 
     @Test
-    fun createRecord_validParams_createsAndIncrementsOrderNumber() = runBlocking {
+    fun createRecord_validParams_createsAndIncrementsOrderNumber() = runTest(testDispatcher) {
         val now = 1000000L
         val r1 = recordService.createRecord(testExerciseId, sets = 3, reps = 10, weight = 100.0, date = now)
         assertEquals(0, r1.orderNumber)
@@ -68,7 +70,7 @@ class RecordServiceTest {
     }
 
     @Test
-    fun createRecord_invalidValues_throwsIllegalArgumentException() = runBlocking {
+    fun createRecord_invalidValues_throwsIllegalArgumentException() = runTest(testDispatcher) {
         try {
             recordService.createRecord(testExerciseId, sets = 0, reps = 10, weight = 50.0, date = System.currentTimeMillis())
             fail("Expected exception for sets = 0")
@@ -85,7 +87,7 @@ class RecordServiceTest {
     }
 
     @Test
-    fun getRecordsByExerciseId_andFlow_returnsFilteredRecords() = runBlocking {
+    fun getRecordsByExerciseId_andFlow_returnsFilteredRecords() = runTest(testDispatcher) {
         val ex2 = exerciseService.createExercise("Bench Press")
         val now = System.currentTimeMillis()
 
@@ -104,7 +106,7 @@ class RecordServiceTest {
     }
 
     @Test
-    fun getLatestRecord_returnsRecordWithExerciseModel() = runBlocking {
+    fun getLatestRecord_returnsRecordWithExerciseModel() = runTest(testDispatcher) {
         val now = System.currentTimeMillis()
         recordService.createRecord(testExerciseId, 3, 10, 100.0, now)
 
@@ -118,7 +120,7 @@ class RecordServiceTest {
     }
 
     @Test
-    fun totalRecordCount_countsAllExercises() = runBlocking {
+    fun totalRecordCount_countsAllExercises() = runTest(testDispatcher) {
         val ex2 = exerciseService.createExercise("Deadlift")
         val now = System.currentTimeMillis()
 
@@ -130,7 +132,7 @@ class RecordServiceTest {
     }
 
     @Test
-    fun dateRangeQueries_getRecordsByDateRangeFlow() = runBlocking {
+    fun dateRangeQueries_getRecordsByDateRangeFlow() = runTest(testDispatcher) {
         val t1 = 10000L
         val t2 = 20000L
         val t3 = 30000L
@@ -144,7 +146,7 @@ class RecordServiceTest {
     }
 
     @Test
-    fun updateRecord_modifiesExistingRecord() = runBlocking {
+    fun updateRecord_modifiesExistingRecord() = runTest(testDispatcher) {
         val rec = recordService.createRecord(testExerciseId, 3, 10, 100.0, System.currentTimeMillis())
         val updated = recordService.updateRecord(rec.id, sets = 4, reps = 12, weight = 105.0)
 
@@ -157,7 +159,7 @@ class RecordServiceTest {
     }
 
     @Test
-    fun updateRecord_nonExistent_throwsException() = runBlocking {
+    fun updateRecord_nonExistent_throwsException() = runTest(testDispatcher) {
         try {
             recordService.updateRecord("missing_id", 3, 10, 50.0)
             fail("Expected exception for updating non-existent record")
@@ -167,7 +169,7 @@ class RecordServiceTest {
     }
 
     @Test
-    fun deleteAndRestoreRecord_restoresExactRecordData() = runBlocking {
+    fun deleteAndRestoreRecord_restoresExactRecordData() = runTest(testDispatcher) {
         val rec = recordService.createRecord(testExerciseId, 3, 10, 100.0, 50000L)
         val snapshot = recordService.getRecordById(rec.id)!!
 
@@ -184,7 +186,7 @@ class RecordServiceTest {
     }
 
     @Test
-    fun deleteRecords_missingId_rollsBackTheWholeGroup() = runBlocking {
+    fun deleteRecords_missingId_rollsBackTheWholeGroup() = runTest(testDispatcher) {
         val existing = recordService.createRecord(testExerciseId, 2, 8, 40.0, 1000L)
         try {
             recordService.deleteRecords(linkedSetOf(existing.id, "invalid_id"))
@@ -196,7 +198,7 @@ class RecordServiceTest {
     }
 
     @Test
-    fun history_ordersTiedDatesByOrderNumberThenId() = runBlocking {
+    fun history_ordersTiedDatesByOrderNumberThenId() = runTest(testDispatcher) {
         val records = List(3) { recordService.createRecord(testExerciseId, 1, 5, 50.0, 1000L) }
         val tied = records.mapIndexed { i, record -> record.copy(orderNumber = i / 2) }
         recordService.updateRecordDates(tied)
@@ -206,7 +208,7 @@ class RecordServiceTest {
     }
 
     @Test
-    fun updateRecordDates_updatesAtomicallyAndPreservesMetrics() = runBlocking {
+    fun updateRecordDates_updatesAtomicallyAndPreservesMetrics() = runTest(testDispatcher) {
         val r1 = recordService.createRecord(testExerciseId, sets = 4, reps = 8, weight = 90.0, date = 10_000L)
         val r2 = recordService.createRecord(testExerciseId, sets = 3, reps = 12, weight = 75.0, date = 20_000L)
 
@@ -229,7 +231,7 @@ class RecordServiceTest {
     }
 
     @Test
-    fun updateRecordDates_missingId_rollsBackTransaction() = runBlocking {
+    fun updateRecordDates_missingId_rollsBackTransaction() = runTest(testDispatcher) {
         val r1 = recordService.createRecord(testExerciseId, sets = 3, reps = 10, weight = 100.0, date = 10_000L)
         try {
             recordService.updateRecordDates(
@@ -246,7 +248,7 @@ class RecordServiceTest {
     }
 
     @Test
-    fun createRecords_insertsBatchAtomicallyAndValidatesBeforeWriting() = runBlocking {
+    fun createRecords_insertsBatchAtomicallyAndValidatesBeforeWriting() = runTest(testDispatcher) {
         assertTrue(recordService.createRecords(emptyList()).isEmpty())
 
         val created = recordService.createRecords(

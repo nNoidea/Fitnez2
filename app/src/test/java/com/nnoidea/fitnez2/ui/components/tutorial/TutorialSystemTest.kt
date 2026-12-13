@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -26,10 +25,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.datastore.preferences.core.edit
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nnoidea.fitnez2.BuildConfig
+import com.nnoidea.fitnez2.createDeterministicComposeRule
+import com.nnoidea.fitnez2.createTestDatabase
+import com.nnoidea.fitnez2.createTestSettingsService
+import com.nnoidea.fitnez2.runDeterministic
 import com.nnoidea.fitnez2.core.TutorialId
 import com.nnoidea.fitnez2.core.TutorialStep
 import com.nnoidea.fitnez2.core.localization.DeStrings
@@ -37,7 +38,6 @@ import com.nnoidea.fitnez2.core.localization.EnglishStrings
 import com.nnoidea.fitnez2.core.localization.FrStrings
 import com.nnoidea.fitnez2.core.localization.LocalizationManager
 import com.nnoidea.fitnez2.data.AppDatabase
-import com.nnoidea.fitnez2.data.dataStore
 import com.nnoidea.fitnez2.data.entities.Exercise
 import com.nnoidea.fitnez2.service.AppContainer
 import com.nnoidea.fitnez2.service.ExerciseService
@@ -49,10 +49,8 @@ import com.nnoidea.fitnez2.ui.components.dialog.ExerciseSelectionDialog
 import com.nnoidea.fitnez2.ui.screens.graph.GraphScreen
 import com.nnoidea.fitnez2.ui.screens.workout.WorkoutScreen
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -69,23 +67,24 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TutorialSystemTest {
 
+    private val testDispatcher = StandardTestDispatcher()
+
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createDeterministicComposeRule(testDispatcher)
 
     private lateinit var context: Context
     private lateinit var database: AppDatabase
     private lateinit var settingsService: SettingsService
     private lateinit var container: AppContainer
 
+    private fun <T> runDb(block: suspend () -> T): T = runDeterministic(testDispatcher, block)
+
     @Before
-    fun setUp() = runBlocking {
+    fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        context.dataStore.edit { it.clear() }
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        settingsService = SettingsService(context)
-        container = AppContainer(context, database, settingsService)
+        database = createTestDatabase(context, testDispatcher)
+        settingsService = createTestSettingsService()
+        container = AppContainer(context, database, settingsService, testDispatcher)
         LocalizationManager.setLanguage(null)
     }
 
@@ -102,7 +101,7 @@ class TutorialSystemTest {
     }
 
     @Test
-    fun timelineTutorial_okKeepsHelpAndHidePersists() = runBlocking {
+    fun timelineTutorial_okKeepsHelpAndHidePersists() {
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
             Fitnez2Theme {
@@ -132,7 +131,7 @@ class TutorialSystemTest {
 
         composeRule.onNodeWithText(EnglishStrings.titleTimelineTutorial).assertDoesNotExist()
         composeRule.onNodeWithTag("tutorial_help_button_timeline").assertIsDisplayed()
-        assertTrue(settingsService.dismissedTutorialsFlow.first().isEmpty())
+        assertTrue(runDb { settingsService.dismissedTutorialsFlow.first().isEmpty() })
 
         // Re-opening and pressing Hide hides the tutorial badge
         composeRule.onNodeWithTag("tutorial_help_button_timeline").performClick()
@@ -143,16 +142,12 @@ class TutorialSystemTest {
         composeRule.onNodeWithTag("tutorial_help_button_timeline").assertDoesNotExist()
         composeRule.onNodeWithText(EnglishStrings.titleTimelineTutorial).assertDoesNotExist()
 
-        withTimeout(3000) {
-            while (!settingsService.dismissedTutorialsFlow.first().contains(TutorialId.TIMELINE.tag)) {
-                delay(10)
-            }
-        }
-        assertTrue(settingsService.dismissedTutorialsFlow.first().contains(TutorialId.TIMELINE.tag))
+        composeRule.waitForIdle()
+        assertTrue(runDb { settingsService.dismissedTutorialsFlow.first().contains(TutorialId.TIMELINE.tag) })
     }
 
     @Test
-    fun exercisePickerTutorial_dismissesIndependently_andResetTutorialsRestoresBoth() = runBlocking {
+    fun exercisePickerTutorial_dismissesIndependently_andResetTutorialsRestoresBoth() {
         lateinit var globalUiState: GlobalUiState
         val exercises = listOf(Exercise(id = "e1", name = "Squat"))
         val exerciseService = ExerciseService(database)
@@ -191,28 +186,25 @@ class TutorialSystemTest {
         composeRule.onNodeWithTag("tutorial_help_button_exercise_picker").assertDoesNotExist()
         composeRule.onNodeWithTag("tutorial_help_button_timeline").assertIsDisplayed()
 
-        withTimeout(3000) {
-            while (!settingsService.dismissedTutorialsFlow.first().contains(TutorialId.EXERCISE_PICKER.tag)) {
-                delay(10)
-            }
-        }
+        composeRule.waitForIdle()
+        assertTrue(runDb { settingsService.dismissedTutorialsFlow.first().contains(TutorialId.EXERCISE_PICKER.tag) })
 
         // Reset tutorials brings everything back and clears DataStore set
         composeRule.runOnUiThread {
             globalUiState.resetTutorials()
         }
         composeRule.waitUntil(5_000) {
-            runBlocking { settingsService.dismissedTutorialsFlow.first().isEmpty() } &&
+            runDb { settingsService.dismissedTutorialsFlow.first().isEmpty() } &&
                 composeRule.onAllNodesWithTag("tutorial_help_button_exercise_picker").fetchSemanticsNodes().isNotEmpty()
         }
 
         composeRule.onNodeWithTag("tutorial_help_button_exercise_picker").assertIsDisplayed()
         composeRule.onNodeWithTag("tutorial_help_button_timeline").assertIsDisplayed()
-        assertEquals(emptySet<String>(), settingsService.dismissedTutorialsFlow.first())
+        assertEquals(emptySet<String>(), runDb { settingsService.dismissedTutorialsFlow.first() })
     }
 
     @Test
-    fun workoutTutorial_opensInWorkoutScreen_dismissesIndependently_andResetRestores(): Unit = runBlocking {
+    fun workoutTutorial_opensInWorkoutScreen_dismissesIndependently_andResetRestores() {
         lateinit var globalUiState: GlobalUiState
         composeRule.setContent {
             globalUiState = rememberGlobalUiState(settingsService)
@@ -241,9 +233,9 @@ class TutorialSystemTest {
         composeRule.onNodeWithText(EnglishStrings.titleWorkoutTutorial).assertDoesNotExist()
 
         composeRule.waitUntil(3_000) {
-            runBlocking { settingsService.dismissedTutorialsFlow.first().contains(TutorialId.WORKOUT.tag) }
+            runDb { settingsService.dismissedTutorialsFlow.first().contains(TutorialId.WORKOUT.tag) }
         }
-        val dismissed = settingsService.dismissedTutorialsFlow.first()
+        val dismissed = runDb { settingsService.dismissedTutorialsFlow.first() }
         assertTrue(dismissed.contains(TutorialId.WORKOUT.tag))
         assertTrue(!dismissed.contains(TutorialId.TIMELINE.tag))
 
@@ -251,14 +243,14 @@ class TutorialSystemTest {
             globalUiState.resetTutorials()
         }
         composeRule.waitUntil(3_000) {
-            runBlocking { settingsService.dismissedTutorialsFlow.first().isEmpty() } &&
+            runDb { settingsService.dismissedTutorialsFlow.first().isEmpty() } &&
                 composeRule.onAllNodesWithTag("tutorial_help_button_workout").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("tutorial_help_button_workout").assertIsDisplayed()
     }
 
     @Test
-    fun graphTutorial_opensInGraphScreen_explainsAllCompareModes_andDismissesIndependently(): Unit = runBlocking {
+    fun graphTutorial_opensInGraphScreen_explainsAllCompareModes_andDismissesIndependently() {
         lateinit var globalUiState: GlobalUiState
         composeRule.setContent {
             globalUiState = rememberGlobalUiState(settingsService)
@@ -297,9 +289,9 @@ class TutorialSystemTest {
 
         composeRule.onNodeWithTag("tutorial_help_button_graph").assertDoesNotExist()
         composeRule.waitUntil(3_000) {
-            runBlocking { settingsService.dismissedTutorialsFlow.first().contains(TutorialId.GRAPH.tag) }
+            runDb { settingsService.dismissedTutorialsFlow.first().contains(TutorialId.GRAPH.tag) }
         }
-        val dismissed = settingsService.dismissedTutorialsFlow.first()
+        val dismissed = runDb { settingsService.dismissedTutorialsFlow.first() }
         assertTrue(dismissed.contains(TutorialId.GRAPH.tag))
         assertTrue(!dismissed.contains(TutorialId.TIMELINE.tag))
 
@@ -307,15 +299,15 @@ class TutorialSystemTest {
             globalUiState.resetTutorials()
         }
         composeRule.waitUntil(3_000) {
-            runBlocking { settingsService.dismissedTutorialsFlow.first().isEmpty() } &&
+            runDb { settingsService.dismissedTutorialsFlow.first().isEmpty() } &&
                 composeRule.onAllNodesWithTag("tutorial_help_button_graph").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("tutorial_help_button_graph").assertIsDisplayed()
     }
 
     @Test
-    fun timelineAndWorkoutTutorials_localizeSampleExerciseNames_whenLanguageChanges(): Unit = runBlocking {
-        settingsService.setLanguageCode(DeStrings.appLocale.language)
+    fun timelineAndWorkoutTutorials_localizeSampleExerciseNames_whenLanguageChanges() {
+        runDb { settingsService.setLanguageCode(DeStrings.appLocale.language) }
         LocalizationManager.setLanguage(DeStrings)
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
