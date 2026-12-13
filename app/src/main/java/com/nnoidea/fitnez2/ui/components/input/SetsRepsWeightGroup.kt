@@ -36,6 +36,8 @@ import com.nnoidea.fitnez2.ui.common.RepsInput
 import com.nnoidea.fitnez2.ui.common.SetsInput
 import com.nnoidea.fitnez2.ui.common.WeightInput
 
+internal val LabeledFieldSpacing = 4.dp
+
 /**
  * Single Source of Truth (SSOT) component for editing Sets, Reps, and Weight.
  *
@@ -56,7 +58,7 @@ fun SetsRepsWeightGroup(
     unfocusedContentColor: Color? = null,
     focusedContainerColor: Color? = null,
     focusedContentColor: Color? = null,
-    spacing: Dp = if (showLabels) 4.dp else 2.dp,
+    spacing: Dp = if (showLabels) LabeledFieldSpacing else 2.dp,
     outerCornerRadius: Dp = 24.dp,
     innerCornerRadius: Dp = 8.dp,
     enabled: Boolean = true,

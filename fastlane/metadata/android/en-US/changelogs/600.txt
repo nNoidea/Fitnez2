@@ -1,7 +1,7 @@
-- Long-press a past date on the calendar to open that day in the timeline, where you can add or edit workouts.
-- Drag and reorder records between days, change timestamps and move entire workout days.
-- Enjoy smoother scrolling and more reliable workout history, even with thousands of records.
-- Improved haptic feedback using Android's native system.
-- New animated tutorials with badges highlighting new tips.
-- Improved graph animations and colors.
-- Bug fixes and stability improvements.
+- Long-press a past date on the calendar to add or edit workouts in the timeline.
+- Reorder records, drag them between days, edit timestamps or move entire workout days.
+- Smoother scrolling and more reliable workout history.
+- The exercise selector and Add button bounce on tap. The arrow is larger and rounder.
+- Badges highlight new tips in animated tutorials.
+- Improved Android haptics, graph animations and colors.
+- Month titles fit on one line. Scrolling back to today no longer stalls.

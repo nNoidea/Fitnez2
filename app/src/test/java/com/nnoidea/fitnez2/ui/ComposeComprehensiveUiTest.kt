@@ -26,6 +26,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -45,6 +46,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.navigation.compose.NavHost
@@ -1176,6 +1178,76 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
 }
 
 class WorkoutInteractionUiTest : WorkoutTrackerUiFixture() {
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun sheetButtons_bounceOnTapAndSpringBackWithoutExtraClicks() {
+        val feedback = RecordingHaptics()
+        composeRule.setContent {
+            Fitnez2Theme {
+                ProvideGlobalUiState(container = container) {
+                    CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                        TimelineScreen(onOpenDrawer = {})
+                    }
+                }
+            }
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(hasTestTag("exercise_selector_button") and hasText("Squat"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        val selector = composeRule.onNodeWithTag("exercise_selector_button")
+        val add = composeRule.onNodeWithTag("add_record_button")
+        val initialSelector = selector.getUnclippedBoundsInRoot()
+        val initialAdd = add.getUnclippedBoundsInRoot()
+        val sets = composeRule.onNode(hasSetTextAction() and hasText(EnglishStrings.labelSets)).getUnclippedBoundsInRoot()
+        val reps = composeRule.onNode(hasSetTextAction() and hasText(EnglishStrings.labelReps)).getUnclippedBoundsInRoot()
+        val fieldGap = reps.left - sets.right
+        assertEquals(4.dp, fieldGap)
+        assertEquals(fieldGap, initialAdd.left - initialSelector.right)
+        composeRule.mainClock.autoAdvance = false
+        for (button in listOf(selector, add)) {
+            val initial = button.getUnclippedBoundsInRoot()
+            button.performTouchInput { down(center) }
+            composeRule.mainClock.advanceTimeBy(350)
+            val growth = button.getUnclippedBoundsInRoot().width - initial.width
+            assertTrue("Expected the 18 dp bounce, got $growth", growth in 17.dp..19.dp)
+            assertEquals(fieldGap, add.getUnclippedBoundsInRoot().left - selector.getUnclippedBoundsInRoot().right)
+            assertEquals(initialSelector.left, selector.getUnclippedBoundsInRoot().left)
+            assertEquals(initialAdd.right, add.getUnclippedBoundsInRoot().right)
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithText(EnglishStrings.labelAdd, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val label = layouts.single()
+            assertTrue("Add must fit while compressed", label.multiParagraph.intrinsics.maxIntrinsicWidth <= label.size.width)
+            button.performTouchInput { cancel() }
+            composeRule.mainClock.advanceTimeBy(600)
+            assertEquals(initialSelector, selector.getUnclippedBoundsInRoot())
+            assertEquals(initialAdd, add.getUnclippedBoundsInRoot())
+        }
+        assertTrue(feedback.events.isEmpty())
+        val plus = composeRule.onNodeWithTag("add_record_icon", useUnmergedTree = true)
+        val arrow = composeRule.onNodeWithTag("exercise_selector_arrow", useUnmergedTree = true)
+        val plusHeight = plus.fetchSemanticsNode().boundsInRoot.height
+        val arrowY = arrow.fetchSemanticsNode().boundsInRoot.center.y
+        assertTrue("Render the arrow at a larger size", arrow.fetchSemanticsNode().size.width > plus.fetchSemanticsNode().size.width)
+        add.performTouchInput { down(center); up() }
+        composeRule.mainClock.advanceTimeBy(80)
+        assertTrue(add.getUnclippedBoundsInRoot().width > initialAdd.width)
+        assertTrue(plus.fetchSemanticsNode().boundsInRoot.height > plusHeight)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitUntil(5_000) { runBlocking { recordService.getTotalRecordCount() } == 2 }
+        assertEquals(initialAdd, add.getUnclippedBoundsInRoot())
+        assertEquals(plusHeight, plus.fetchSemanticsNode().boundsInRoot.height)
+        composeRule.mainClock.autoAdvance = false
+        selector.performTouchInput { down(center); up() }
+        composeRule.mainClock.advanceTimeBy(80)
+        assertTrue(arrow.fetchSemanticsNode().boundsInRoot.center.y > arrowY)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.onNodeWithTag("exercise_option_Squat").assertExists()
+        assertEquals(listOf(HapticFeedbackType.Confirm, HapticFeedbackType.VirtualKey), feedback.events)
+    }
+
     @Test
     fun timeline_observesRoomWritesWithoutManualUiSignals() = runBlocking {
         val exercise = exerciseService.createExercise("Exercise B")
