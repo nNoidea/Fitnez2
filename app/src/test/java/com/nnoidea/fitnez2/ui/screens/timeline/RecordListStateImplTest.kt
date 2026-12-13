@@ -22,7 +22,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -70,9 +73,13 @@ class RecordListStateImplTest {
         database.close()
     }
 
-    private fun createRecordListState(filterExerciseIds: List<String>? = null, targetDate: Long? = null): RecordListStateImpl {
+    private fun createRecordListState(
+        filterExerciseIds: List<String>? = null,
+        targetDate: Long? = null,
+        scope: CoroutineScope = testScope
+    ): RecordListStateImpl {
         return RecordListStateImpl(
-            scope = testScope,
+            scope = scope,
             recordService = recordService,
             globalUiState = globalUiState,
             haptics = HapticEngine(feedback),
@@ -331,6 +338,39 @@ class RecordListStateImplTest {
         val expected = if (undo) emptyList() else listOf(row.id)
         waitForPage { state.visibleIds() == expected }
         assertEquals(expected.size, recordService.getTotalRecordCount())
+    }
+
+    @Test
+    fun undoBeforePagingShowsDeletion_revealsRestoredRecordWithoutTimeout() = runBlocking {
+        val exercise = exerciseService.createExercise("Exercise A")
+        val record = recordService.createRecord(exercise.id, 3, 10, 80.0, 1000L)
+        val clock = TestCoroutineScheduler()
+        val state = createRecordListState(scope = CoroutineScope(testScope.coroutineContext + StandardTestDispatcher(clock)))
+        state.exerciseMap = mapOf(exercise.id to exercise.name)
+        val collector = testScope.launch { state.collectHistory() }
+        waitForPage {
+            clock.runCurrent()
+            state.visibleIds() == listOf(record.id)
+        }
+        // Keep the original page, as when Room combines both invalidations into one refresh.
+        collector.cancel()
+        waitForPage {
+            clock.runCurrent()
+            collector.isCompleted
+        }
+        state.onDeleteRequest(record)
+        waitForPage {
+            clock.runCurrent()
+            globalUiState.snackbarHostState.currentSnackbarData != null
+        }
+        assertTrue(state.visibleIds().isEmpty())
+        assertEquals(0, recordService.getTotalRecordCount())
+        globalUiState.snackbarHostState.currentSnackbarData!!.performAction()
+        waitForPage {
+            clock.runCurrent()
+            state.visibleIds() == listOf(record.id)
+        }
+        assertEquals(listOf(record), recordService.getLatestRecords())
     }
 
     @Test

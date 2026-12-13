@@ -2,6 +2,7 @@ package com.nnoidea.fitnez2.ui
 
 import android.content.Context
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DrawerValue
@@ -14,6 +15,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -53,6 +55,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.nnoidea.fitnez2.BuildConfig
 import com.nnoidea.fitnez2.core.TimeUtils
@@ -72,6 +75,7 @@ import com.nnoidea.fitnez2.ui.common.ProvideGlobalUiState
 import com.nnoidea.fitnez2.ui.common.UiSignal
 import com.nnoidea.fitnez2.ui.common.rememberGlobalUiState
 import com.nnoidea.fitnez2.ui.components.SwipeToDeleteContainer
+import com.nnoidea.fitnez2.ui.components.navigation.DrawerBrandHeader
 import com.nnoidea.fitnez2.ui.components.navigation.PredictiveSidePanel
 import com.nnoidea.fitnez2.ui.components.navigation.rememberPredictiveDrawerState
 import com.nnoidea.fitnez2.ui.components.recordlist.RecordCardCollapsed
@@ -89,6 +93,9 @@ import com.nnoidea.fitnez2.ui.screens.timeline.TimelineScreen
 import com.nnoidea.fitnez2.ui.screens.timeline.rememberRecordListState
 import com.nnoidea.fitnez2.ui.theme.Fitnez2Theme
 import java.time.LocalDate
+import java.time.Month
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -150,7 +157,75 @@ abstract class WorkoutTrackerUiFixture {
 
 class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun seasonalTitle_eachSeasonHasDistinctMotionAndKeepsTheAppName() {
+        val months = listOf(Month.DECEMBER, Month.MARCH, Month.JUNE, Month.SEPTEMBER)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            Fitnez2Theme {
+                Column { months.forEach { DrawerBrandHeader(it) } }
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(128)
+        composeRule.onAllNodes(hasText(EnglishStrings.labelAppName)).assertCountEquals(4)
+        val scenes = composeRule.onAllNodesWithTag("drawer_season").assertCountEquals(4)
+        fun frames() = months.indices.map { index ->
+            val image = scenes[index].captureToImage()
+            IntArray(image.width * image.height).also { image.readPixels(it) }
+        }
+        val initial = frames()
+        java.io.File("/tmp/fitnez-title-3EkiMXQG/four.png").outputStream().use {
+            composeRule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        composeRule.mainClock.advanceTimeBy(800)
+        val later = frames()
+        months.indices.forEach { index ->
+            assertTrue("Static title in ${months[index]}", !initial[index].contentEquals(later[index]))
+            assertTrue((0 until index).none { initial[it].contentEquals(initial[index]) })
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun seasonalTitle_animatesOnlyInTheVisibleDrawer() {
+        lateinit var drawer: com.nnoidea.fitnez2.ui.components.navigation.PredictiveDrawerState
+        lateinit var scope: kotlinx.coroutines.CoroutineScope
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            Fitnez2Theme {
+                drawer = rememberPredictiveDrawerState(initialValue = DrawerValue.Closed)
+                scope = rememberCoroutineScope()
+                com.nnoidea.fitnez2.ui.components.navigation.PredictiveNavigationDrawer(
+                    drawerState = drawer,
+                    drawerContent = { PredictiveSidePanel(AppPage.Timeline.route, onItemClick = {}) }
+                ) {}
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(64)
+        val art = composeRule.onNodeWithTag("drawer_season")
+        art.assertDoesNotExist()
+        composeRule.runOnIdle { scope.launch { drawer.open() } }
+        composeRule.mainClock.advanceTimeBy(800)
+        art.assertIsDisplayed()
+        val title = composeRule.onNodeWithText(EnglishStrings.labelAppName).assertIsDisplayed()
+        val bounds = title.getUnclippedBoundsInRoot()
+        val before = art.captureToImage().toPixelMap()
+        composeRule.mainClock.advanceTimeBy(600)
+        val after = art.captureToImage().toPixelMap()
+        assertTrue((0 until before.height).any { y ->
+            (0 until before.width).any { x -> before[x, y] != after[x, y] }
+        })
+        assertEquals(bounds, title.getUnclippedBoundsInRoot())
+        composeRule.mainClock.autoAdvance = true
+        composeRule.onNodeWithText(EnglishStrings.labelMonthly).assertIsDisplayed()
+        composeRule.runOnIdle { scope.launch { drawer.close() } }
+        composeRule.waitForIdle()
+        art.assertDoesNotExist()
+    }
+
+    @Test
     fun testRecordSwipeToDeleteAndUndo_restoresSingleItemWithoutDuplicates() {
+        val original = runBlocking { recordService.getLatestRecords().single() }
         composeRule.setContent {
             val globalUiState = rememberGlobalUiState(settingsService)
             Fitnez2Theme(fontMode = globalUiState.fontMode) {
@@ -163,32 +238,44 @@ class ComposeComprehensiveUiTest : WorkoutTrackerUiFixture() {
             }
         }
 
-        composeRule.waitForIdle()
-
-        // Verify initial state: exactly 1 Squat record in the timeline list
         val timelineSquatMatcher = hasTestTag("record_card_Squat") and hasAnyAncestor(hasTestTag("main_timeline_record_list"))
 
-        composeRule.onAllNodes(timelineSquatMatcher).assertCountEquals(1)
-
-        // Swipe left on the Squat record card to delete
+        fun cards() = composeRule.onAllNodes(timelineSquatMatcher)
+        composeRule.waitUntil(5_000) { cards().fetchSemanticsNodes().size == 1 }
         composeRule.onNode(timelineSquatMatcher).performTouchInput {
             swipeLeft()
         }
-        composeRule.waitForIdle()
-
-        // Verify Squat record is deleted from the timeline
-        composeRule.onAllNodes(timelineSquatMatcher).assertCountEquals(0)
-
-        // Verify Undo snackbar is visible
+        composeRule.waitUntil(5_000) {
+            cards().fetchSemanticsNodes().isEmpty() &&
+                composeRule.onAllNodes(hasText(EnglishStrings.labelUndo)).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(0, runBlocking { recordService.getTotalRecordCount() })
         composeRule.onNodeWithText(EnglishStrings.labelUndo).assertIsDisplayed()
 
-        // Tap Undo
-        composeRule.onNodeWithText(EnglishStrings.labelUndo).performClick()
-        composeRule.waitForIdle()
-
-        // Verify Squat is restored and there is EXACTLY 1 instance (no duplicates!)
-        composeRule.onAllNodes(timelineSquatMatcher).assertCountEquals(1)
+        // Simulate a busy Room writer at the instant Undo is tapped.
+        runBlocking {
+            val entered = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            launch(Dispatchers.IO) {
+                database.withTransaction {
+                    entered.complete(Unit)
+                    release.await()
+                }
+            }
+            try {
+                entered.await()
+                composeRule.onNodeWithText(EnglishStrings.labelUndo).performClick()
+                composeRule.waitForIdle()
+                cards().assertCountEquals(0)
+            } finally {
+                release.complete(Unit)
+            }
+        }
+        // Compose may idle before Room finishes the restore and Paging delivers its new page.
+        composeRule.waitUntil(5_000) { cards().fetchSemanticsNodes().isNotEmpty() }
+        cards().assertCountEquals(1)
         composeRule.onNode(timelineSquatMatcher).assertIsDisplayed()
+        assertEquals(listOf(original), runBlocking { recordService.getLatestRecords() })
     }
 
     @Test

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -23,11 +24,18 @@ import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -38,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.ui.navigation.AppPage
+import java.time.LocalDate
+import java.time.Month
 
 @Composable
 fun PredictiveSidePanel(
@@ -67,10 +77,12 @@ fun PredictiveSidePanel(
                     .padding(horizontal = 12.dp)
                     .verticalScroll(rememberScrollState())
         ) {
-            // Header Section
+            // The closed drawer stays composed. Only run the animation while its header is visible.
+            var titleVisible by remember { mutableStateOf(false) }
             Spacer(modifier = Modifier.height(32.dp))
             DrawerBrandHeader(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)
+                month = if (titleVisible) LocalDate.now().month else null,
+                modifier = Modifier.onVisibilityChanged(minFractionVisible = 0f) { titleVisible = it }
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -125,7 +137,20 @@ fun PredictiveSidePanel(
 }
 
 @Composable
-private fun DrawerBrandHeader(modifier: Modifier = Modifier) {
+internal fun DrawerBrandHeader(month: Month?, modifier: Modifier = Modifier) {
+    var titleWidth by remember { mutableIntStateOf(0) }
+    Box(modifier.fillMaxWidth()) {
+        if (month != null) {
+            SeasonalTitleArt(month, titleWidth, Modifier.matchParentSize())
+        }
+        DrawerWordmark(
+            modifier = Modifier.onSizeChanged { titleWidth = it.width }.padding(16.dp)
+        )
+    }
+}
+
+@Composable
+private fun DrawerWordmark(modifier: Modifier = Modifier) {
     val appName = globalLocalization.labelAppName
     val baseName = appName.dropLastWhile { it.isDigit() }
     val versionDigits = appName.takeLastWhile { it.isDigit() }

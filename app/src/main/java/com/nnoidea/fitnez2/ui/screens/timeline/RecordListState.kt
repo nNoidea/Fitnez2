@@ -121,7 +121,7 @@ class RecordListStateImpl(
         if (index in 0 until presenter.size) presenter[index]
     }
 
-    private val pendingDeletes = mutableStateMapOf<String, Unit>()
+    private val pendingDeletes = mutableStateMapOf<String, Any>()
     override val initialLoadDone: Boolean
         get() = exerciseMap != null && loads?.refresh is LoadState.NotLoading
     override val hasNewer: Boolean
@@ -311,7 +311,10 @@ class RecordListStateImpl(
     private fun delete(records: List<Record>, message: String) {
         if (records.isEmpty()) return
         val ids = records.map { it.id }.toSet()
-        ids.forEach { pendingDeletes[it] = Unit }
+        val deletion = Any()
+        ids.forEach { pendingDeletes[it] = deletion }
+        // A late refresh from this swipe must not clear a newer swipe of the same record.
+        fun clearPending() = ids.forEach { pendingDeletes.remove(it, deletion) }
         launchRecordChange {
             try {
                 val deleted = recordService.deleteRecords(ids)
@@ -320,7 +323,11 @@ class RecordListStateImpl(
                     actionLabel = globalLocalization.labelUndo,
                     onActionPerformed = {
                         haptics.confirm()
-                        launchRecordChange { recordService.restoreRecords(deleted) }
+                        launchRecordChange {
+                            recordService.restoreRecords(deleted)
+                            // A quick Undo can reach Room before Paging ever sees the missing row.
+                            clearPending()
+                        }
                     }
                 )
                 // Keep the swipe optimistic until Room publishes the deletion.
@@ -328,7 +335,7 @@ class RecordListStateImpl(
                     snapshotFlow { pages.items }.first { rows -> rows.none { it.id in ids } }
                 }
             } finally {
-                ids.forEach { pendingDeletes.remove(it) }
+                clearPending()
             }
         }
     }
