@@ -128,6 +128,32 @@ class RecordListStateImplTest {
     fun failedRoomPage_offersRetryAndRecovers() = checkHistoryRetry(null)
 
     @Test
+    fun failedRoomPage_delayedInvalidationDoesNotCancelRetry() = runBlocking {
+        val exercise = exerciseService.createExercise("Exercise A")
+        val row = recordService.createRecord(exercise.id, 2, 8, 40.0, 1_700_000_000_000L)
+        val state = createRecordListState(targetDate = null)
+        state.exerciseMap = mapOf(exercise.id to exercise.name)
+        val db = database.openHelper.writableDatabase
+        db.execSQL("ALTER TABLE record RENAME COLUMN date TO unavailable")
+        composeRule.setContent { LaunchedEffect(state) { state.collectHistory() } }
+        waitForPage { globalUiState.snackbarHostState.currentSnackbarData != null }
+        val snackbar = requireNotNull(globalUiState.snackbarHostState.currentSnackbarData)
+        // Trigger a Room invalidation on "record" while initial load is in LoadState.Error
+        // (simulating a delayed refreshAsync() from a prior write arriving on a contended runner).
+        db.execSQL("UPDATE record SET sets = sets")
+        database.invalidationTracker.refreshAsync()
+        delay(100)
+        composeRule.waitForIdle()
+        assertTrue(
+            "Retry snackbar must not be cancelled by a table invalidation during initial LoadState.Error",
+            globalUiState.snackbarHostState.currentSnackbarData === snackbar
+        )
+        db.execSQL("ALTER TABLE record RENAME COLUMN unavailable TO date")
+        snackbar.performAction()
+        waitForPage { state.visibleIds() == listOf(row.id) }
+    }
+
+    @Test
     fun failedCalendarLookup_offersRetryAndRecovers() = checkHistoryRetry(1_700_000_000_000L)
 
     private fun checkHistoryRetry(targetDate: Long?) = runBlocking {

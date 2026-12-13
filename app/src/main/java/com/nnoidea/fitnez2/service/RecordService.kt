@@ -11,6 +11,7 @@ import com.nnoidea.fitnez2.data.entities.Record
 import com.nnoidea.fitnez2.data.models.RecordWithExercise
 import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.verification.RecordVerifier
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.Flow
@@ -25,11 +26,11 @@ class RecordService(private val database: AppDatabase) {
 
     fun history(exerciseIds: List<String>? = null, dayEnd: Long? = null): Flow<PagingData<Record>> = channelFlow {
         val tableVersion = AtomicLong(0L)
-        val activeSource = AtomicReference<PagingSource<Int, Record>?>(null)
+        val activeSource = AtomicReference<VersionCheckedPagingSource?>(null)
         launch {
             database.invalidationTracker.createFlow("record", emitInitialState = false).collect {
                 tableVersion.incrementAndGet()
-                activeSource.get()?.invalidate()
+                activeSource.get()?.invalidateIfLoaded()
             }
         }
         val config = PagingConfig(pageSize = 50, initialLoadSize = 100, prefetchDistance = 10, maxSize = 300)
@@ -151,6 +152,8 @@ private class VersionCheckedPagingSource(
     private val tableVersion: AtomicLong
 ) : PagingSource<Int, Record>() {
 
+    private val hasLoadedPage = AtomicBoolean(false)
+
     init {
         delegate.registerInvalidatedCallback { invalidate() }
         registerInvalidatedCallback { delegate.invalidate() }
@@ -161,12 +164,24 @@ private class VersionCheckedPagingSource(
 
     override fun getRefreshKey(state: PagingState<Int, Record>): Int? = delegate.getRefreshKey(state)
 
+    /**
+     * Only invalidate once at least one page has loaded; invalidations during initialLoad() are
+     * caught via [tableVersion] below, and invalidations while in initial LoadState.Error must
+     * not churn the failed source and cancel the user's Retry snackbar.
+     */
+    fun invalidateIfLoaded() {
+        if (hasLoadedPage.get()) invalidate()
+    }
+
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, Record> {
         val versionBefore = tableVersion.get()
         val result = delegate.load(params)
-        if (result is LoadResult.Page && (invalid || tableVersion.get() != versionBefore)) {
-            invalidate()
-            return LoadResult.Invalid()
+        if (result is LoadResult.Page) {
+            hasLoadedPage.set(true)
+            if (invalid || tableVersion.get() != versionBefore) {
+                invalidate()
+                return LoadResult.Invalid()
+            }
         }
         return result
     }
