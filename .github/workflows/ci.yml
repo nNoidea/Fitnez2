@@ -42,6 +42,8 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write
+    outputs:
+      released: ${{ steps.tag_check.outputs.release }}
 
     steps:
       - name: Checkout repository
@@ -58,13 +60,16 @@ jobs:
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
       - name: Skip if tag already exists
+        id: tag_check
         run: |
           if git rev-parse "refs/tags/${{ steps.ver.outputs.version }}" >/dev/null 2>&1; then
             echo "Tag ${{ steps.ver.outputs.version }} already exists, nothing to release."
             echo "release=false" >> "$GITHUB_ENV"
+            echo "release=false" >> "$GITHUB_OUTPUT"
           else
             echo "No tag for ${{ steps.ver.outputs.version }} yet — starting release."
             echo "release=true" >> "$GITHUB_ENV"
+            echo "release=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Set up JDK 21
@@ -142,3 +147,12 @@ jobs:
       - name: Clean up keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
+
+  # Refresh the F-Droid status badges immediately after an automated release
+  # (GitHub suppresses `release: [published]` triggers for GITHUB_TOKEN events).
+  fdroid-status:
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/fdroid-status.yml
