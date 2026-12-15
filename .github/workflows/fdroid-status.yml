@@ -42,7 +42,7 @@ jobs:
           git checkout -q --orphan fdroid-status
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add badge.svg phase-yaml.svg phase-build.svg phase-live.svg progress.svg STATUS.md status.json
+          git add badge.svg phase-yaml.svg phase-build.svg phase-live.svg STATUS.md status.json
           git commit -q -m "chore: update F-Droid release status"
           git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/fdroid-status
 

@@ -12,6 +12,7 @@ import argparse
 import datetime as dt
 import html
 import json
+import math
 import os
 import re
 import sys
@@ -239,35 +240,48 @@ def monitor_log_url(version_code: int) -> str:
     return f"https://monitor.f-droid.org/builds/log/{PACKAGE_ID}/{version_code}"
 
 
-# Beer CSS (MIT License) Material 3 Expressive wavy progress ribbon path.
-# Native coordinates: height=75 (y=1101..1176), exact horizontal wavelength=312.5.
-BEERCSS_WAVY_PATH = (
-    "M1870.425 1173.746c-29.448 0-58.665-7.477-84.493-21.622l-.09-.049"
-    "c-43.555-23.82-95.546-23.809-139.091.039l-.113.062"
-    "c-25.803 14.109-54.984 21.567-84.394 21.568-29.449 0-58.667-7.478-84.495-21.623"
-    "-43.554-23.852-95.539-23.865-139.089-.052l-.092.051"
-    "c-25.83 14.146-55.048 21.623-84.497 21.623-29.423 0-58.613-7.463-84.425-21.584l-.077-.042"
-    "c-43.572-23.863-95.596-23.862-139.164-.001l-.085.046"
-    "c-25.809 14.117-55.001 21.581-84.418 21.581h-.001"
-    "c-29.45-.001-58.669-7.479-84.498-21.625-43.534-23.845-95.513-23.863-139.063-.058l-.108.06"
-    "c-25.829 14.146-55.047 21.623-84.496 21.623-29.398 0-58.566-7.451-84.362-21.551l-.142-.075"
-    "c-43.568-23.863-95.593-23.863-139.163 0l-.081.043"
-    "c-25.811 14.12-55.001 21.583-84.421 21.583-29.45 0-58.668-7.478-84.497-21.624"
-    "-7.521-4.118-10.278-13.554-6.159-21.074s13.554-10.277 21.074-6.158"
-    "c43.57 23.862 95.593 23.864 139.163 0l.098-.053"
-    "c25.807-14.114 54.991-21.573 84.406-21.573 29.398 0 58.567 7.451 84.364 21.55l.14.076"
-    "c43.534 23.843 95.508 23.864 139.056.059l.113-.063"
-    "c25.828-14.145 55.049-21.622 84.496-21.622h.002"
-    "c29.449 0 58.668 7.478 84.497 21.625 43.57 23.863 95.595 23.862 139.165.001"
-    "q.032-.019.065-.036c25.813-14.124 55.011-21.591 84.438-21.591"
-    " 29.42 0 58.61 7.463 84.421 21.582l.082.045"
-    "c43.539 23.847 95.521 23.862 139.074.049l.096-.053"
-    "c25.829-14.146 55.047-21.623 84.496-21.623s58.667 7.477 84.496 21.623"
-    "c43.58 23.867 95.604 23.866 139.172.005l.118-.064"
-    "c25.803-14.108 54.98-21.564 84.389-21.564 29.448-.001 58.666 7.476 84.494 21.62l.114.063"
-    "c43.549 23.807 95.528 23.791 139.063-.051 7.52-4.121 16.955-1.361 21.073 6.159"
-    " 4.119 7.521 1.361 16.955-6.159 21.073-25.828 14.146-55.045 21.622-84.492 21.622"
-)
+def _wavy_circle_path(
+    radius: float = 9.5,
+    amplitude: float = 0.72,
+    lobes: int = 8,
+    segments: int = 32,
+) -> str:
+    """Return a smooth closed SVG cubic-Bézier path for a Beer CSS wavy circular progress ring.
+
+    Centered at (0, 0), starting at 12 o'clock and sweeping clockwise so
+    `pathLength="100"` + `stroke-dasharray="30 70"` matches `<progress class="circle wavy" value="30" max="100">`.
+    """
+    step = 2.0 * math.pi / segments
+
+    def pt_and_deriv(theta: float) -> tuple[float, float, float, float]:
+        r = radius + amplitude * math.cos(lobes * theta)
+        dr = -lobes * amplitude * math.sin(lobes * theta)
+        cos_t = math.cos(theta)
+        sin_t = math.sin(theta)
+        x = r * cos_t
+        y = r * sin_t
+        dx = dr * cos_t - r * sin_t
+        dy = dr * sin_t + r * cos_t
+        return x, y, dx, dy
+
+    start_theta = -math.pi / 2.0
+    x0, y0, dx0, dy0 = pt_and_deriv(start_theta)
+    parts = [f"M{x0:.2f} {y0:.2f}"]
+    px, py, pdx, pdy = x0, y0, dx0, dy0
+    for i in range(1, segments + 1):
+        theta = start_theta + i * step
+        nx, ny, ndx, ndy = pt_and_deriv(theta)
+        c1x = px + (step / 3.0) * pdx
+        c1y = py + (step / 3.0) * pdy
+        c2x = nx - (step / 3.0) * ndx
+        c2y = ny - (step / 3.0) * ndy
+        parts.append(f"C{c1x:.2f} {c1y:.2f} {c2x:.2f} {c2y:.2f} {nx:.2f} {ny:.2f}")
+        px, py, pdx, pdy = nx, ny, ndx, ndy
+    parts.append("Z")
+    return "".join(parts)
+
+
+WAVY_CIRCLE_PATH = _wavy_circle_path()
 
 
 PHASE_PALETTE = {
@@ -326,8 +340,12 @@ def _phase_pill_inner(ph: dict[str, Any], idx: int, px: float, py: float, pill_w
         )
     elif st_key == "active":
         icon_markup = (
-            f'<circle class="pulse-ring" cx="{dot_cx:.1f}" cy="{dot_cy:.1f}" r="11" fill="{col["badge_bg"]}" fill-opacity="0.24"/>'
-            f'<circle cx="{dot_cx:.1f}" cy="{dot_cy:.1f}" r="5.5" fill="{col["badge_bg"]}"/>'
+            f'<g transform="translate({dot_cx:.1f}, {dot_cy:.1f})">'
+            f'<g class="wavy-spin">'
+            f'<path d="{WAVY_CIRCLE_PATH}" fill="none" stroke="{col["badge_bg"]}" stroke-opacity="0.22" stroke-width="2.2" stroke-linejoin="round"/>'
+            f'<path d="{WAVY_CIRCLE_PATH}" pathLength="100" fill="none" stroke="{col["badge_bg"]}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="30 70"/>'
+            f"</g>"
+            f"</g>"
         )
     else:
         icon_markup = (
@@ -343,77 +361,6 @@ def _phase_pill_inner(ph: dict[str, Any], idx: int, px: float, py: float, pill_w
   </g>"""
 
 
-def _progress_params(state: str) -> tuple[float, str, bool]:
-    """Return (progress_fraction, bar_color, is_wavy) for the M3 Expressive progress bar."""
-    if state == "live":
-        return 1.0, "#81c784", False  # flat green
-    if state == "build_failed":
-        return 0.56, "#ffb4ab", False  # flat error red (halted, no squiggle)
-    if state == "built_waiting_publish":
-        return 0.84, "#ffb74d", True
-    if state == "building":
-        return 0.56, "#ffb74d", True
-    if state == "waiting_for_bot":
-        return 0.24, "#ffb74d", True
-    return 0.0, "#948f99", False
-
-
-def _progress_bar_markup(
-    state: str,
-    track_x0: float,
-    track_x1: float,
-    track_y: float,
-) -> tuple[str, str]:
-    """Return (defs_markup, bar_markup) for Beer CSS M3 Expressive progress bar."""
-    progress, bar_color, is_wavy = _progress_params(state)
-    track_len = track_x1 - track_x0
-    active_end = track_x0 + track_len * progress
-
-    if progress <= 0.0:
-        bar = (
-            f'  <line x1="{track_x0:.1f}" y1="{track_y:.1f}" x2="{track_x1:.1f}" y2="{track_y:.1f}" '
-            f'stroke="#363438" stroke-width="2" stroke-linecap="round"/>'
-        )
-        return "", bar
-
-    if not is_wavy:
-        # Terminal state (100% live green OR halted failed red): clean flat bar like Beer CSS linear progress
-        parts: list[str] = []
-        if progress < 1.0:
-            parts.append(
-                f'  <line x1="{active_end + 3:.1f}" y1="{track_y:.1f}" x2="{track_x1:.1f}" y2="{track_y:.1f}" '
-                f'stroke="#363438" stroke-width="2" stroke-linecap="round"/>'
-            )
-        parts.append(
-            f'  <line x1="{track_x0:.1f}" y1="{track_y:.1f}" x2="{active_end:.1f}" y2="{track_y:.1f}" '
-            f'stroke="{bar_color}" stroke-width="3.8" stroke-linecap="round"/>'
-        )
-        return "", "\n".join(parts)
-
-    # Active in-progress state: exact Beer CSS wavy.svg ribbon (wavelength = 308.17, 5x = 1540.85)
-    wave_height = 10.0
-    wave_scale = wave_height / 75.0
-    wave_top_y = track_y - wave_height / 2.0
-    defs = f"""    <path id="beer-wave" d="{BEERCSS_WAVY_PATH}"/>
-    <clipPath id="wave-clip">
-      <rect x="{track_x0:.1f}" y="{track_y - 8:.1f}" width="{max(0.0, active_end - track_x0):.1f}" height="16"/>
-    </clipPath>"""
-    bar = f"""  <line x1="{active_end + 3:.1f}" y1="{track_y:.1f}" x2="{track_x1:.1f}" y2="{track_y:.1f}" stroke="#363438" stroke-width="2" stroke-linecap="round"/>
-  <g clip-path="url(#wave-clip)">
-    <g transform="translate({track_x0:.2f}, {wave_top_y:.2f}) scale({wave_scale:.6f})">
-      <g>
-        <animateTransform attributeName="transform" type="translate" from="0 0" to="308.17 0" dur="1.15s" calcMode="linear" repeatCount="indefinite"/>
-        <g transform="translate(-637.74, -1101)" fill="{bar_color}">
-          <use href="#beer-wave" x="0"/>
-          <use href="#beer-wave" x="1540.85"/>
-          <use href="#beer-wave" x="3081.70"/>
-        </g>
-      </g>
-    </g>
-  </g>"""
-    return defs, bar
-
-
 def render_phase_pill_svg(ph: dict[str, Any], idx: int) -> str:
     """Render a standalone clickable M3 Expressive phase pill SVG."""
     w = 160.0
@@ -424,30 +371,11 @@ def render_phase_pill_svg(ph: dict[str, Any], idx: int) -> str:
   <title>{aria}</title>
   <style>
     text {{ font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }}
-    .pulse-ring {{ animation: pulseRing 1.9s ease-in-out infinite; }}
-    @keyframes pulseRing {{ 0%, 100% {{ opacity: 0.18; }} 50% {{ opacity: 0.55; }} }}
-    @media (prefers-reduced-motion: reduce) {{ .pulse-ring {{ animation: none; }} }}
+    .wavy-spin {{ transform-origin: 0 0; animation: wavySpin 2.4s linear infinite; }}
+    @keyframes wavySpin {{ from {{ transform: rotate(0deg); }} to {{ transform: rotate(360deg); }} }}
+    @media (prefers-reduced-motion: reduce) {{ .wavy-spin {{ animation: none; }} }}
   </style>
 {inner}
-</svg>
-"""
-
-
-def render_progress_bar_svg(report: dict[str, Any]) -> str:
-    """Render a standalone M3 Expressive Beer CSS wavy/flat progress bar SVG aligned under the 3 pills."""
-    w = 492
-    h = 18
-    defs, bar = _progress_bar_markup(report["state"], 2.0, float(w - 2), h / 2.0)
-    target_ver = report["github"]["versionName"]
-    aria = html.escape(
-        f"F-Droid release progress (target v{target_ver}): {report['badge']['message']}"
-        if target_ver
-        else f"F-Droid release progress: {report['badge']['message']}"
-    )
-    defs_block = f"  <defs>\n{defs}\n  </defs>\n" if defs else ""
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-label="{aria}">
-  <title>{aria}</title>
-{defs_block}{bar}
 </svg>
 """
 
@@ -455,12 +383,11 @@ def render_progress_bar_svg(report: dict[str, Any]) -> str:
 def render_badge_svg(report: dict[str, Any]) -> str:
     """Render the combined Material 3 Expressive 3-phase card SVG (used in STATUS.md)."""
     w = 520
-    h = 128
+    h = 102
     pad_x = 22
     track_x0 = float(pad_x)
     track_x1 = float(w - pad_x)
     track_len = track_x1 - track_x0
-    track_y = 104.0
 
     phases = report["phases"]
     target_ver = report["github"]["versionName"]
@@ -475,9 +402,6 @@ def render_badge_svg(report: dict[str, Any]) -> str:
         for idx, ph in enumerate(phases)
     ]
 
-    defs, bar_markup = _progress_bar_markup(report["state"], track_x0, track_x1, track_y)
-    defs_block = f"  <defs>\n{defs}\n  </defs>\n" if defs else ""
-
     aria = html.escape(
         f"F-Droid release pipeline ({target_text}): "
         + ", ".join(f"{p['label']} {p['display']} ({p['status']})" for p in phases)
@@ -489,18 +413,19 @@ def render_badge_svg(report: dict[str, Any]) -> str:
     text {{
       font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
     }}
-    .pulse-ring {{
-      animation: pulseRing 1.9s ease-in-out infinite;
+    .wavy-spin {{
+      transform-origin: 0 0;
+      animation: wavySpin 2.4s linear infinite;
     }}
-    @keyframes pulseRing {{
-      0%, 100% {{ opacity: 0.18; }}
-      50%      {{ opacity: 0.55; }}
+    @keyframes wavySpin {{
+      from {{ transform: rotate(0deg); }}
+      to   {{ transform: rotate(360deg); }}
     }}
     @media (prefers-reduced-motion: reduce) {{
-      .pulse-ring {{ animation: none; }}
+      .wavy-spin {{ animation: none; }}
     }}
   </style>
-{defs_block}
+
   <!-- Material 3 Dark Surface Container (#201f22) -->
   <rect x="0" y="0" width="{w}" height="{h}" rx="24" fill="#201f22"/>
 
@@ -509,8 +434,6 @@ def render_badge_svg(report: dict[str, Any]) -> str:
   <text x="{w - pad_x - 43}" y="22.5" text-anchor="middle" fill="#cac4cf" font-size="10.5" font-weight="500">{html.escape(target_text)}</text>
 
 {chr(10).join(pill_svgs)}
-
-{bar_markup}
 </svg>
 """
 
@@ -1000,9 +923,6 @@ def main() -> int:
     )
     (args.out_dir / "phase-live.svg").write_text(
         render_phase_pill_svg(report["phases"][2], 2), encoding="utf-8"
-    )
-    (args.out_dir / "progress.svg").write_text(
-        render_progress_bar_svg(report), encoding="utf-8"
     )
     (args.out_dir / "STATUS.md").write_text(status_md, encoding="utf-8")
     (args.out_dir / "status.json").write_text(

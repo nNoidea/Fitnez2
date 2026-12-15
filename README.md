@@ -45,10 +45,6 @@ Use F-Droid to easily update the app on your phone!
   <a href="https://f-droid.org/en/packages/com.nnoidea.fitnez2/">
     <img src="https://raw.githubusercontent.com/nNoidea/Fitnez2/fdroid-status/phase-live.svg" alt="F-Droid Store status" height="46">
   </a>
-  <br>
-  <a href="https://github.com/nNoidea/Fitnez2/blob/fdroid-status/STATUS.md">
-    <img src="https://raw.githubusercontent.com/nNoidea/Fitnez2/fdroid-status/progress.svg" alt="F-Droid Release Pipeline Progress" width="492">
-  </a>
 </p>
 
 ### GitHub
