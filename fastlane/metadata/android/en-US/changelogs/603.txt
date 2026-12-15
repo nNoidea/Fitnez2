@@ -1,0 +1,1 @@
+- Fix untranslated sets and reps labels in the graph session tooltip.
