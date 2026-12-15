@@ -657,26 +657,26 @@ def collect_status() -> dict[str, Any]:
         worst_code = max(active_failed_codes)
         worst_ver = versions_by_code.get(worst_code, {}).get("versionName", str(worst_code))
         phase_build = {
-            "label": "Build",
-            "display": f"v{worst_ver} failed",
+            "label": "Build failed",
+            "display": f"v{worst_ver}",
             "status": "failed",
         }
     elif gh_built:
         phase_build = {
-            "label": "Build",
+            "label": "Built",
             "display": f"v{gh_ver}",
             "status": "done",
         }
     elif yaml_done:
         phase_build = {
-            "label": "Build",
-            "display": "Building…" if running_build_now else "Queued",
+            "label": "Building" if running_build_now else "Queued",
+            "display": f"v{gh_ver}",
             "status": "active",
         }
     else:
         phase_build = {
-            "label": "Build",
-            "display": f"v{latest_built_ver}" if latest_built_ver else "Waiting",
+            "label": "Last built",
+            "display": f"v{latest_built_ver}" if latest_built_ver else "—",
             "status": "pending",
         }
 
@@ -688,8 +688,8 @@ def collect_status() -> dict[str, Any]:
         }
     elif gh_built:
         phase_live = {
-            "label": "Live",
-            "display": f"v{live_ver}" if live_ver else "Publishing…",
+            "label": "Publishing",
+            "display": f"v{gh_ver}",
             "status": "active",
         }
     else:
