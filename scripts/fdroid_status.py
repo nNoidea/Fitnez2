@@ -241,8 +241,8 @@ def monitor_log_url(version_code: int) -> str:
 
 
 def _wavy_circle_path(
-    radius: float = 9.5,
-    amplitude: float = 0.72,
+    radius: float = 9.4,
+    amplitude: float = 1.0,
     lobes: int = 8,
     segments: int = 32,
 ) -> str:
@@ -341,9 +341,9 @@ def _phase_pill_inner(ph: dict[str, Any], idx: int, px: float, py: float, pill_w
     elif st_key == "active":
         icon_markup = (
             f'<g transform="translate({dot_cx:.1f}, {dot_cy:.1f})">'
-            f'<g class="wavy-spin">'
+            f'<g class="wavy-wave">'
             f'<path d="{WAVY_CIRCLE_PATH}" fill="none" stroke="{col["badge_bg"]}" stroke-opacity="0.22" stroke-width="2.2" stroke-linejoin="round"/>'
-            f'<path d="{WAVY_CIRCLE_PATH}" pathLength="100" fill="none" stroke="{col["badge_bg"]}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="30 70"/>'
+            f'<path class="wavy-arc" d="{WAVY_CIRCLE_PATH}" pathLength="100" fill="none" stroke="{col["badge_bg"]}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="30 70"/>'
             f"</g>"
             f"</g>"
         )
@@ -371,9 +371,11 @@ def render_phase_pill_svg(ph: dict[str, Any], idx: int) -> str:
   <title>{aria}</title>
   <style>
     text {{ font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }}
-    .wavy-spin {{ transform-origin: 0 0; animation: wavySpin 2.4s linear infinite; }}
-    @keyframes wavySpin {{ from {{ transform: rotate(0deg); }} to {{ transform: rotate(360deg); }} }}
-    @media (prefers-reduced-motion: reduce) {{ .wavy-spin {{ animation: none; }} }}
+    .wavy-wave {{ transform-origin: 0 0; animation: wavyWave 1.8s linear infinite; }}
+    .wavy-arc {{ animation: wavyArc 1.8s linear infinite; }}
+    @keyframes wavyWave {{ from {{ transform: rotate(0deg); }} to {{ transform: rotate(360deg); }} }}
+    @keyframes wavyArc {{ from {{ stroke-dashoffset: 0; }} to {{ stroke-dashoffset: 100; }} }}
+    @media (prefers-reduced-motion: reduce) {{ .wavy-wave, .wavy-arc {{ animation: none; }} }}
   </style>
 {inner}
 </svg>
@@ -413,16 +415,23 @@ def render_badge_svg(report: dict[str, Any]) -> str:
     text {{
       font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
     }}
-    .wavy-spin {{
+    .wavy-wave {{
       transform-origin: 0 0;
-      animation: wavySpin 2.4s linear infinite;
+      animation: wavyWave 1.8s linear infinite;
     }}
-    @keyframes wavySpin {{
+    .wavy-arc {{
+      animation: wavyArc 1.8s linear infinite;
+    }}
+    @keyframes wavyWave {{
       from {{ transform: rotate(0deg); }}
       to   {{ transform: rotate(360deg); }}
     }}
+    @keyframes wavyArc {{
+      from {{ stroke-dashoffset: 0; }}
+      to   {{ stroke-dashoffset: 100; }}
+    }}
     @media (prefers-reduced-motion: reduce) {{
-      .wavy-spin {{ animation: none; }}
+      .wavy-wave, .wavy-arc {{ animation: none; }}
     }}
   </style>
 
