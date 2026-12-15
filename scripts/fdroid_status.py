@@ -240,16 +240,16 @@ def monitor_log_url(version_code: int) -> str:
     return f"https://monitor.f-droid.org/builds/log/{PACKAGE_ID}/{version_code}"
 
 
-def _wavy_circle_path(
-    radius: float = 9.4,
-    amplitude: float = 1.0,
-    lobes: int = 8,
-    segments: int = 32,
+def _polar_shape_path(
+    radius: float,
+    amplitude: float,
+    lobes: int,
+    segments: int = 48,
 ) -> str:
-    """Return a smooth closed SVG cubic-Bézier path for a Beer CSS wavy circular progress ring.
+    """Return a smooth closed SVG cubic-Bézier path for r(θ) = radius + amplitude * cos(lobes * θ).
 
-    Centered at (0, 0), starting at 12 o'clock and sweeping clockwise so
-    `pathLength="100"` + `stroke-dasharray="30 70"` matches `<progress class="circle wavy" value="30" max="100">`.
+    Every shape uses the same `segments` count so SVG SMIL `<animate attributeName="d">`
+    morphs smoothly between Material 3 Expressive LoadingIndicator shapes.
     """
     step = 2.0 * math.pi / segments
 
@@ -281,7 +281,23 @@ def _wavy_circle_path(
     return "".join(parts)
 
 
-WAVY_CIRCLE_PATH = _wavy_circle_path()
+# Material 3 Expressive LoadingIndicator morph sequence:
+# 12-lobe soft cookie -> rounded pentagon -> oval -> 8-point star -> 4-lobe quatrefoil -> 12-point starburst
+_M3_MORPH_SHAPES = [
+    _polar_shape_path(9.4, 0.55, 12),
+    _polar_shape_path(8.9, 1.15, 5),
+    _polar_shape_path(8.9, 1.85, 2),
+    _polar_shape_path(9.1, 1.25, 8),
+    _polar_shape_path(8.6, 1.85, 4),
+    _polar_shape_path(8.7, 1.65, 12),
+]
+M3_LOADING_INITIAL_PATH = _M3_MORPH_SHAPES[0]
+M3_LOADING_MORPH_VALUES = ";".join(_M3_MORPH_SHAPES + [_M3_MORPH_SHAPES[0]])
+M3_LOADING_KEY_TIMES = ";".join(
+    f"{i / len(_M3_MORPH_SHAPES):.4f}".rstrip("0").rstrip(".") or "0"
+    for i in range(len(_M3_MORPH_SHAPES) + 1)
+)
+M3_LOADING_KEY_SPLINES = ";".join(["0.4 0 0.2 1"] * len(_M3_MORPH_SHAPES))
 
 
 PHASE_PALETTE = {
@@ -341,9 +357,12 @@ def _phase_pill_inner(ph: dict[str, Any], idx: int, px: float, py: float, pill_w
     elif st_key == "active":
         icon_markup = (
             f'<g transform="translate({dot_cx:.1f}, {dot_cy:.1f})">'
-            f'<g class="wavy-wave">'
-            f'<path d="{WAVY_CIRCLE_PATH}" fill="none" stroke="{col["badge_bg"]}" stroke-opacity="0.22" stroke-width="2.2" stroke-linejoin="round"/>'
-            f'<path class="wavy-arc" d="{WAVY_CIRCLE_PATH}" pathLength="100" fill="none" stroke="{col["badge_bg"]}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="30 70"/>'
+            f"<g>"
+            f'<animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="4.3s" repeatCount="indefinite"/>'
+            f'<path d="{M3_LOADING_INITIAL_PATH}" fill="{col["badge_bg"]}">'
+            f'<animate attributeName="d" values="{M3_LOADING_MORPH_VALUES}" keyTimes="{M3_LOADING_KEY_TIMES}" '
+            f'calcMode="spline" keySplines="{M3_LOADING_KEY_SPLINES}" dur="4.3s" repeatCount="indefinite"/>'
+            f"</path>"
             f"</g>"
             f"</g>"
         )
@@ -371,11 +390,6 @@ def render_phase_pill_svg(ph: dict[str, Any], idx: int) -> str:
   <title>{aria}</title>
   <style>
     text {{ font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }}
-    .wavy-wave {{ transform-origin: 0 0; animation: wavyWave 1.8s linear infinite; }}
-    .wavy-arc {{ animation: wavyArc 1.8s linear infinite; }}
-    @keyframes wavyWave {{ from {{ transform: rotate(0deg); }} to {{ transform: rotate(360deg); }} }}
-    @keyframes wavyArc {{ from {{ stroke-dashoffset: 0; }} to {{ stroke-dashoffset: 100; }} }}
-    @media (prefers-reduced-motion: reduce) {{ .wavy-wave, .wavy-arc {{ animation: none; }} }}
   </style>
 {inner}
 </svg>
@@ -414,24 +428,6 @@ def render_badge_svg(report: dict[str, Any]) -> str:
   <style>
     text {{
       font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
-    }}
-    .wavy-wave {{
-      transform-origin: 0 0;
-      animation: wavyWave 1.8s linear infinite;
-    }}
-    .wavy-arc {{
-      animation: wavyArc 1.8s linear infinite;
-    }}
-    @keyframes wavyWave {{
-      from {{ transform: rotate(0deg); }}
-      to   {{ transform: rotate(360deg); }}
-    }}
-    @keyframes wavyArc {{
-      from {{ stroke-dashoffset: 0; }}
-      to   {{ stroke-dashoffset: 100; }}
-    }}
-    @media (prefers-reduced-motion: reduce) {{
-      .wavy-wave, .wavy-arc {{ animation: none; }}
     }}
   </style>
 
