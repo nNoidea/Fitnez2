@@ -496,8 +496,15 @@ def collect_status() -> dict[str, Any]:
         | extract_pair_codes(status_feeds["build"].get("failedBuilds"), PACKAGE_ID)
         | extract_pair_codes(status_feeds["update"].get("failedBuilds"), PACKAGE_ID)
     )
-    # A later success supersedes an older failure for the same versionCode
-    active_failed_codes = failed_codes - succeeded_codes - set(live_packages.keys())
+    # Only treat a build failure as active if it affects the latest GitHub release
+    # (older intermediate versions between live and latest are skipped by F-Droid).
+    gh_code = latest_gh.version_code if latest_gh else None
+    gh_ver = latest_gh.version_name if latest_gh else None
+    active_failed_codes = {
+        c
+        for c in (failed_codes - succeeded_codes - set(live_packages.keys()))
+        if gh_code is None or c >= gh_code
+    }
 
     needs_update = PACKAGE_ID in (status_feeds["update"].get("needsUpdate") or [])
     signed_in_publish = PACKAGE_ID in (status_feeds["publish"].get("signedApks") or {})
@@ -564,8 +571,6 @@ def collect_status() -> dict[str, Any]:
         version_rows.append(row)
 
     # Compute headline stance
-    gh_code = latest_gh.version_code if latest_gh else None
-    gh_ver = latest_gh.version_name if latest_gh else None
     yaml_code = meta.current_version_code
     yaml_ver = meta.current_version
 
@@ -617,17 +622,9 @@ def collect_status() -> dict[str, Any]:
         state = "waiting_for_bot"
         badge_message = f"v{gh_ver} waiting for bot"
         badge_color = "#d97706"
-        built_pending = [
-            r["versionName"]
-            for r in version_rows
-            if r["buildStatus"] == "built" and not r["live"]
-        ]
-        extra = ""
-        if built_pending:
-            extra = f" Meanwhile, **v{built_pending[0]}** is built and waiting to publish."
         summary_line = (
             f"GitHub released **v{gh_ver}**, while `fdroiddata` is at **v{yaml_ver or 'none'}** "
-            f"and F-Droid store is at **v{live_ver or 'none'}**. Waiting for F-Droid's `checkupdates` bot.{extra}"
+            f"and F-Droid store is at **v{live_ver or 'none'}**. Waiting for F-Droid's `checkupdates` bot."
         )
 
     # Build the 3-phase pipeline summary: Phase 1 (YAML) -> Phase 2 (Build) -> Phase 3 (Live)
@@ -796,34 +793,44 @@ def render_status_markdown(report: dict[str, Any]) -> str:
             parts.append(f"[{label}]({monitor_log_url(c)})")
         return ", ".join(parts)
 
+    gh_code = gh["versionCode"]
+    gh_ver = gh["versionName"]
+    gh_row = next((r for r in report["versions"] if r["versionCode"] == gh_code), None)
+    gh_built = gh_row is not None and (gh_row["buildStatus"] == "built" or gh_row["live"])
+
     if bs["failedCodes"]:
         build_ver_cell = fmt_code_list(bs["failedCodes"])
         build_status = "❌ Build failed (see log)"
-    elif bs["succeededCodes"]:
-        build_ver_cell = fmt_code_list(bs["succeededCodes"])
-        build_status = "✅ Built in latest cycle"
+    elif gh_code is not None and gh_built:
+        build_ver_cell = fmt_code_list([gh_code])
+        build_status = f"✅ Built v{gh_ver}"
+    elif gh_code is not None and yd["versionCode"] and yd["versionCode"] >= gh_code:
+        build_ver_cell = f"v{gh_ver} (`{gh_code}`)"
+        build_status = "⏳ Queued for F-Droid buildserver"
     else:
         build_ver_cell = "—"
-        build_status = "ℹ️ No Fitnez2 build in latest cycle"
+        build_status = f"⏳ Waiting for v{gh_ver} in YAML" if gh_ver else "—"
 
     if st["error"]:
         store_status = f"⚠️ Fetch error: `{st['error']}`"
-    elif gh["versionCode"] and st["versionCode"] and st["versionCode"] >= gh["versionCode"]:
+    elif gh_code and st["versionCode"] and st["versionCode"] >= gh_code:
         store_status = "✅ Up to date"
     else:
-        store_status = f"⏳ Behind latest release (v{gh['versionName']})"
+        store_status = f"⏳ Behind latest release (v{gh_ver})"
 
-    yaml_latest_code = yd["versionCode"]
-    # Per-version breakdown rows
+    # Per-version breakdown rows: only the latest release can be in progress (⏳);
+    # older unshipped versions between live and latest are skipped/superseded by F-Droid.
     version_lines: list[str] = []
     for row in report["versions"]:
         code = row["versionCode"]
         ver = row["versionName"]
+        superseded = gh_code is not None and code < gh_code and not row["live"]
+
         gh_cell = f"[✅]({row['githubUrl']})" if row["github"] else "—"
         if row["inYaml"]:
             yaml_cell = "✅"
-        elif yaml_latest_code is not None and code < yaml_latest_code:
-            yaml_cell = "⏭️ Superseded"
+        elif superseded:
+            yaml_cell = "⏭️ Skipped"
         else:
             yaml_cell = "⏳ Waiting for bot"
 
@@ -834,12 +841,14 @@ def render_status_markdown(report: dict[str, Any]) -> str:
             log_part = f" ([log]({monitor_log_url(code)}))" if row["logExists"] else ""
             build_cell = f"✅ Built{log_part}"
         elif b_state == "queued":
-            build_cell = "⏳ Queued"
+            build_cell = "⏭️ Skipped" if superseded else "⏳ Queued"
         else:
             build_cell = "—"
 
         if row["live"]:
             live_cell = "✅ Live"
+        elif superseded:
+            live_cell = "⏭️ Superseded"
         elif b_state == "built":
             live_cell = "⏳ Waiting for publish"
         else:
