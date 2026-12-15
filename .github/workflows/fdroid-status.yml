@@ -2,8 +2,8 @@ name: F-Droid Status
 
 on:
   schedule:
-    # Check every 6 hours
-    - cron: '0 */6 * * *'
+    # Check every hour (off-peak minute to avoid GitHub Actions top-of-the-hour drops)
+    - cron: '23 * * * *'
   release:
     types: [published]
   workflow_call:
