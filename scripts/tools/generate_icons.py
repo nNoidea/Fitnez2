@@ -142,5 +142,5 @@ def generate_all_icons(root_dir: Path) -> None:
 
 
 if __name__ == "__main__":
-    project_root = Path(__file__).resolve().parent.parent
+    project_root = Path(__file__).resolve().parent.parent.parent
     generate_all_icons(project_root)

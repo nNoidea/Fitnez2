@@ -29,7 +29,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           OUT_DIR="$RUNNER_TEMP/fdroid-status"
-          python3 scripts/fdroid_status.py --out-dir "$OUT_DIR"
+          python3 scripts/pipeline/fdroid_status.py --out-dir "$OUT_DIR"
           cat "$OUT_DIR/STATUS.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish to orphan fdroid-status branch

@@ -15,7 +15,7 @@
 # A temporary emulator user keeps existing app data untouched.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PKG="com.nnoidea.fitnez2.dev"
 ACTIVITY="$PKG/com.nnoidea.fitnez2.MainActivity"
 OUT_REL="fastlane/metadata/android/en-US/images/phoneScreenshots"

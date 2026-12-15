@@ -67,7 +67,7 @@ class ReleaseInfo:
 
 
 def compute_version_code(version_name: str) -> int | None:
-    """Compute Fitnez2's semver versionCode (matches scripts/sync_version.py)."""
+    """Compute Fitnez2's semver versionCode (matches scripts/pipeline/sync_version.py)."""
     cleaned = version_name.strip().lstrip("v")
     parts = cleaned.split(".")
     if len(parts) != 3 or not all(p.isdigit() for p in parts):

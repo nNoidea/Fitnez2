@@ -1,2 +1,4 @@
 #!/usr/bin/env bash
-exec ./scripts/sync_version.py --hook
+set -euo pipefail
+./scripts/pipeline/sync_version.py --hook
+exec make test

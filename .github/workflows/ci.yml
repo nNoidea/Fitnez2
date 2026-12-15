@@ -30,6 +30,9 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-robolectric-
 
+      - name: Run repository checks
+        run: python3 -B ./scripts/checks/run.py
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
@@ -63,7 +66,7 @@ jobs:
         id: ver
         run: |
           VERSION="$(tr -d '[:space:]' < VERSION)"
-          VERSION_CODE="$(python3 scripts/sync_version.py --print-code)"
+          VERSION_CODE="$(python3 scripts/pipeline/sync_version.py --print-code)"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
@@ -91,7 +94,7 @@ jobs:
       - name: Ensure app/build.gradle.kts is in sync with VERSION
         if: env.release == 'true'
         run: |
-          python3 scripts/sync_version.py
+          python3 scripts/pipeline/sync_version.py
           if ! git diff --quiet app/build.gradle.kts; then
             git config user.name  "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

@@ -1,2 +1,6 @@
 #!/usr/bin/env bash
-exec python3 -B ./scripts/check_release_changelog.py "$@"
+set -euo pipefail
+PUSH_REFS="$(cat)"
+make test
+printf '%s\n' "$PUSH_REFS" | python3 -B ./scripts/pipeline/check_version_bump.py "$@"
+printf '%s\n' "$PUSH_REFS" | python3 -B ./scripts/pipeline/check_release_changelog.py "$@"

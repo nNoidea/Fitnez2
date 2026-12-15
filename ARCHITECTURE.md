@@ -1,10 +1,11 @@
 # Fitnez2 Architecture
 
 > **Living Contract:** This document defines the single canonical architecture for Fitnez2.
-> Every rule here is mechanically enforced by [ArchitectureGuardTest.kt](app/src/test/java/com/nnoidea/fitnez2/ArchitectureGuardTest.kt),
+> Every rule here is mechanically enforced by [scripts/checks/](scripts/checks/),
+> [ArchitectureGuardTest.kt](app/src/test/java/com/nnoidea/fitnez2/ArchitectureGuardTest.kt),
 > [detekt](config/detekt.yml) (zero baseline), Android Lint, and Kover (`minBound = 80%`).
 > If an architectural boundary or convention intentionally changes, update **both** this file and
-> `ArchitectureGuardTest.kt` in the same commit.
+> the corresponding guard (`ArchitectureGuardTest.kt` / `scripts/checks/`) in the same commit.
 
 ---
 
@@ -85,6 +86,7 @@ Every screen follows the same structure:
    - Timeline and filtered history share the Paging 3 configuration in `RecordService.history`. Room provides ordered `PagingSource` queries and invalidates them on writes. `UiSignal` carries scroll and reset requests only.
    - `RecordListStateImpl` uses `PagingDataPresenter` to group the loaded records into workout days. Match visible card keys to record positions before reporting access to Paging, since headers and collapsed groups change list indices.
 8. **Quality Gates (`make test`)**:
+   - `python3 -B ./scripts/checks/run.py` (`make guard`): auto-discovers all `scripts/checks/check_*.py` modules and `test_*.py` self-tests (privacy/external-path/secret scan, localization parity & hardcoded UI strings, canonical screen/state/logic structure, Room schema & migration completeness, and doc link sanity).
    - Kotlin compiler **`-Werror`** (`allWarningsAsErrors = true` across all Kotlin compile tasks — debug, release, and unit tests).
    - `./gradlew detekt` with **zero baseline** (no `app/detekt-baseline.xml`), including `coroutines`, `potential-bugs`, and **`io.nlopez.compose.rules:detekt`** Compose correctness/performance checks.
    - `./gradlew lintDebug` with **`warningsAsErrors = true`** and `abortOnError = true` (version-update notices disabled so only real code/manifest issues gate the build).

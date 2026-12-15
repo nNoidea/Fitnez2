@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import com.nnoidea.fitnez2.core.localization.globalLocalization
 import com.nnoidea.fitnez2.ui.components.haptics.HapticEngine
 import java.time.Instant
 import java.time.ZoneId
@@ -789,7 +790,8 @@ private fun ChartScrubTooltip(
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Text(
-                text = "${session.totalSets} sets • ${session.totalReps} reps",
+                text = "${session.totalSets} ${globalLocalization.labelSets} • " +
+                    "${session.totalReps} ${globalLocalization.labelReps}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
             )
