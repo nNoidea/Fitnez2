@@ -20,15 +20,15 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 REPO = "nNoidea/Fitnez2"
 PACKAGE_ID = "com.nnoidea.fitnez2"
 USER_AGENT = "Fitnez2-fdroid-status-checker"
 
 GITHUB_RELEASES_URL = f"https://api.github.com/repos/{REPO}/releases?per_page=10"
-FDROIDDATA_RAW_URL = (
-    f"https://gitlab.com/fdroid/fdroiddata/-/raw/master/metadata/{PACKAGE_ID}.yml"
+FDROIDDATA_RAW_URL_TEMPLATE = (
+    "https://gitlab.com/fdroid/fdroiddata/-/raw/{ref}/metadata/" + PACKAGE_ID + ".yml"
 )
 FDROIDDATA_WEB_URL = (
     f"https://gitlab.com/fdroid/fdroiddata/-/blob/master/metadata/{PACKAGE_ID}.yml"
@@ -40,6 +40,14 @@ FDROID_BUILD_URL = "https://f-droid.org/repo/status/build.json"
 FDROID_UPDATE_URL = "https://f-droid.org/repo/status/update.json"
 FDROID_PUBLISH_URL = "https://f-droid.org/repo/status/publish.json"
 FDROID_MONITOR_URL = "https://monitor.f-droid.org/"
+FDROID_MONITOR_RUNNING_URL = "https://monitor.f-droid.org/builds/running"
+
+# Whether the target version is part of the in-progress `fdroid build --all` cycle.
+# A cycle builds every not-yet-built entry of the fdroiddata snapshot it checked out
+# (running.json -> fdroiddata.commitId); anything merged after that commit waits for the next cycle.
+RUN_IN_CURRENT = "in_current_run"
+RUN_NEXT = "next_run"
+RUN_UNKNOWN = "unknown"
 
 
 @dataclass
@@ -187,11 +195,57 @@ def parse_fdroid_yaml(yaml_text: str) -> MetadataInfo:
     return info
 
 
-def fetch_fdroid_metadata() -> MetadataInfo:
+def fdroiddata_raw_url(ref: str = "master") -> str:
+    return FDROIDDATA_RAW_URL_TEMPLATE.format(ref=ref)
+
+
+def fetch_fdroid_metadata(ref: str = "master") -> MetadataInfo:
     try:
-        return parse_fdroid_yaml(fetch_text(FDROIDDATA_RAW_URL))
+        return parse_fdroid_yaml(fetch_text(fdroiddata_raw_url(ref)))
     except Exception as exc:  # noqa: BLE001
         return MetadataInfo(error=str(exc))
+
+
+def is_build_cycle_running(running_feed: dict[str, Any]) -> bool:
+    return bool(
+        running_feed.get("startTimestamp")
+        and not running_feed.get("endTimestamp")
+        and running_feed.get("subcommand") == "build"
+    )
+
+
+def running_cycle_commit(running_feed: dict[str, Any]) -> str | None:
+    """Return the fdroiddata commit the in-progress build cycle checked out, if any."""
+    if not is_build_cycle_running(running_feed):
+        return None
+    fdroiddata = running_feed.get("fdroiddata")
+    commit = fdroiddata.get("commitId") if isinstance(fdroiddata, dict) else None
+    if isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{7,40}", commit):
+        return commit
+    return None
+
+
+def classify_run_inclusion(
+    running_feed: dict[str, Any],
+    version_code: int,
+    fetch_metadata: Callable[[str], MetadataInfo] = fetch_fdroid_metadata,
+) -> str:
+    """Decide whether `version_code` is part of the in-progress F-Droid build cycle.
+
+    A running cycle alone is NOT proof: the version must be present in the fdroiddata
+    snapshot the cycle checked out. Otherwise it is queued for the next cycle.
+    """
+    if not is_build_cycle_running(running_feed):
+        return RUN_NEXT
+    commit = running_cycle_commit(running_feed)
+    if commit is None:
+        return RUN_UNKNOWN
+    snapshot = fetch_metadata(commit)
+    if snapshot.error:
+        return RUN_UNKNOWN
+    if any(b.version_code == version_code for b in snapshot.builds):
+        return RUN_IN_CURRENT
+    return RUN_NEXT
 
 
 def extract_pair_codes(entries: Any, package_id: str) -> set[int]:
@@ -574,6 +628,23 @@ def collect_status() -> dict[str, Any]:
     yaml_code = meta.current_version_code
     yaml_ver = meta.current_version
 
+    yaml_done = gh_code is not None and yaml_code is not None and yaml_code >= gh_code
+    live_done = gh_code is not None and live_code is not None and live_code >= gh_code
+    gh_built = gh_code is not None and (
+        live_done
+        or gh_code in succeeded_codes
+        or versions_by_code.get(gh_code, {}).get("buildStatus") == "built"
+    )
+
+    # Only an fdroiddata snapshot check proves the target is in the running cycle;
+    # "a build cycle is running" plus "master YAML has it" is not enough.
+    running_feed = status_feeds["running"]
+    run_commit = running_cycle_commit(running_feed)
+    run_inclusion: str | None = None
+    if gh_code is not None and yaml_done and not gh_built and not active_failed_codes:
+        run_inclusion = classify_run_inclusion(running_feed, gh_code)
+    in_current_run = run_inclusion == RUN_IN_CURRENT
+
     state = "unknown"
     badge_message = "status unavailable"
     badge_color = "#6c757d"
@@ -610,12 +681,31 @@ def collect_status() -> dict[str, Any]:
             f"**v{gh_ver}** built successfully on F-Droid and is waiting for the next publish cycle "
             f"(store currently shows **v{live_ver or 'none'}**)."
         )
-    elif gh_code is not None and yaml_code is not None and yaml_code >= gh_code:
+    elif yaml_done and in_current_run:
         state = "building"
-        badge_message = f"v{gh_ver} queued/building"
+        badge_message = f"v{gh_ver} in current build run"
         badge_color = "#1a73e8"
         summary_line = (
-            f"`fdroiddata` has **v{gh_ver}** (`{gh_code}`); waiting for F-Droid buildserver "
+            f"**v{gh_ver}** (`{gh_code}`) is part of the [running F-Droid build cycle]"
+            f"({FDROID_MONITOR_RUNNING_URL}) (fdroiddata `{(run_commit or '')[:12]}`) "
+            f"and will be built when the cycle reaches it "
+            f"(store currently shows **v{live_ver or 'none'}**)."
+        )
+    elif yaml_done:
+        state = "queued"
+        badge_message = f"v{gh_ver} queued"
+        badge_color = "#1a73e8"
+        if run_inclusion == RUN_UNKNOWN:
+            reason = "could not verify whether the running build cycle includes it"
+        elif run_commit:
+            reason = (
+                f"the running build cycle uses an older fdroiddata snapshot "
+                f"(`{run_commit[:12]}`), so it waits for the next cycle"
+            )
+        else:
+            reason = "no build cycle is running; it will be picked up by the next one"
+        summary_line = (
+            f"`fdroiddata` has **v{gh_ver}** (`{gh_code}`), but {reason} "
             f"(store currently shows **v{live_ver or 'none'}**)."
         )
     elif gh_code is not None and (yaml_code is None or gh_code > yaml_code):
@@ -633,19 +723,6 @@ def collect_status() -> dict[str, Any]:
         None,
     )
     latest_built_ver = latest_built_row["versionName"] if latest_built_row else None
-
-    yaml_done = gh_code is not None and yaml_code is not None and yaml_code >= gh_code
-    live_done = gh_code is not None and live_code is not None and live_code >= gh_code
-    gh_built = gh_code is not None and (
-        live_done
-        or gh_code in succeeded_codes
-        or versions_by_code.get(gh_code, {}).get("buildStatus") == "built"
-    )
-    running_build_now = bool(
-        status_feeds["running"].get("startTimestamp")
-        and not status_feeds["running"].get("endTimestamp")
-        and status_feeds["running"].get("subcommand") == "build"
-    )
 
     phase_yaml = {
         "label": "YAML",
@@ -669,7 +746,7 @@ def collect_status() -> dict[str, Any]:
         }
     elif yaml_done:
         phase_build = {
-            "label": "Building" if running_build_now else "Queued",
+            "label": "In current run" if in_current_run else "Queued",
             "display": f"v{gh_ver}",
             "status": "active",
         }
@@ -737,6 +814,8 @@ def collect_status() -> dict[str, Any]:
                 status_feeds["running"].get("startTimestamp")
                 and not status_feeds["running"].get("endTimestamp")
             ),
+            "runningFdroiddataCommit": run_commit,
+            "targetRunInclusion": run_inclusion,
             "lastBuildEnd": format_ms_timestamp(status_feeds["build"].get("endTimestamp")),
             "lastUpdateEnd": format_ms_timestamp(status_feeds["update"].get("endTimestamp")),
             "lastPublishEnd": format_ms_timestamp(status_feeds["publish"].get("endTimestamp")),
@@ -806,7 +885,10 @@ def render_status_markdown(report: dict[str, Any]) -> str:
         build_status = f"✅ Built v{gh_ver}"
     elif gh_code is not None and yd["versionCode"] and yd["versionCode"] >= gh_code:
         build_ver_cell = f"v{gh_ver} (`{gh_code}`)"
-        build_status = "⏳ Queued for F-Droid buildserver"
+        if bs["targetRunInclusion"] == RUN_IN_CURRENT:
+            build_status = f"🔨 In [current build cycle]({FDROID_MONITOR_RUNNING_URL})"
+        else:
+            build_status = "⏳ Queued for next F-Droid build cycle"
     else:
         build_ver_cell = "—"
         build_status = f"⏳ Waiting for v{gh_ver} in YAML" if gh_ver else "—"
@@ -841,7 +923,12 @@ def render_status_markdown(report: dict[str, Any]) -> str:
             log_part = f" ([log]({monitor_log_url(code)}))" if row["logExists"] else ""
             build_cell = f"✅ Built{log_part}"
         elif b_state == "queued":
-            build_cell = "⏭️ Skipped" if superseded else "⏳ Queued"
+            if superseded:
+                build_cell = "⏭️ Skipped"
+            elif code == gh_code and bs["targetRunInclusion"] == RUN_IN_CURRENT:
+                build_cell = "🔨 In current run"
+            else:
+                build_cell = "⏳ Queued"
         else:
             build_cell = "—"
 
@@ -865,6 +952,8 @@ def render_status_markdown(report: dict[str, Any]) -> str:
         if bs["runningActive"]
         else f"Idle (last: `{bs['runningSubcommand'] or 'unknown'}`)"
     )
+    if bs["runningFdroiddataCommit"]:
+        running_state += f" on fdroiddata `{bs['runningFdroiddataCommit'][:12]}`"
 
     return f"""# F-Droid Release Status — Fitnez2
 
@@ -903,6 +992,7 @@ _Last checked: **{report['checkedAt']}**_
 - [F-Droid Store Page]({FDROID_STORE_URL})
 - [`fdroiddata` Metadata YAML]({FDROIDDATA_WEB_URL})
 - [F-Droid Monitor]({FDROID_MONITOR_URL})
+- [Running build cycle]({FDROID_MONITOR_RUNNING_URL})
 - [GitHub Releases](https://github.com/{REPO}/releases)
 """
 

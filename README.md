@@ -39,7 +39,7 @@ Use F-Droid to easily update the app on your phone!
   <a href="https://gitlab.com/fdroid/fdroiddata/-/blob/master/metadata/com.nnoidea.fitnez2.yml">
     <img src="https://raw.githubusercontent.com/nNoidea/Fitnez2/fdroid-status/phase-yaml.svg" alt="F-Droid YAML status" height="46">
   </a>
-  <a href="https://monitor.f-droid.org/builds/build">
+  <a href="https://monitor.f-droid.org/builds/running">
     <img src="https://raw.githubusercontent.com/nNoidea/Fitnez2/fdroid-status/phase-build.svg" alt="F-Droid Build status" height="46">
   </a>
   <a href="https://f-droid.org/en/packages/com.nnoidea.fitnez2/">
