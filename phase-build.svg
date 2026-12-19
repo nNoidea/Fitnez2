@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="46" viewBox="0 0 160 46" role="img" aria-label="F-Droid Built: v0.6.3 (done)">
+  <title>F-Droid Built: v0.6.3 (done)</title>
+  <style>
+    text { font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+  </style>
+  <g>
+    <rect x="0.0" y="0.0" width="160.0" height="46.0" rx="23.0" fill="#183b22"/>
+    <circle cx="22.0" cy="23.0" r="11" fill="#81c784"/><path d="M 17.6 23.3 l 2.9 3.0 l 5.8 -6.2" fill="none" stroke="#08210f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="41.0" y="18.0" fill="#a5d6a7" font-size="10.5" font-weight="600" letter-spacing="0.4">Built</text>
+    <text x="41.0" y="35.0" fill="#e8f5e9" font-size="14" font-weight="600">v0.6.3</text>
+  </g>
+</svg>
