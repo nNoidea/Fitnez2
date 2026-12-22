@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import html
+import http.client
 import json
 import math
 import os
@@ -97,12 +98,12 @@ def fetch_json(url: str, headers: dict[str, str] | None = None, timeout: int = 2
     return json.loads(fetch_text(url, headers=headers, timeout=timeout))
 
 
-def url_exists(url: str, timeout: int = 10) -> bool:
+def url_exists(url: str, timeout: int = 60) -> bool:
     req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return 200 <= resp.status < 400
-    except urllib.error.URLError:
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
         return False
 
 

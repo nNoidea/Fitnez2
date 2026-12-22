@@ -7,8 +7,10 @@ being built just because *some* cycle is running.
 
 from __future__ import annotations
 
+import http.client
 import sys
 import unittest
+import urllib.error
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -156,6 +158,28 @@ class CollectStatusBuildPhaseTest(unittest.TestCase):
         report = self.collect((500, 600, 603), feed)
         self.assertEqual("built_waiting_publish", report["state"])
         self.assertEqual("Built", report["phases"][1]["label"])
+
+
+class UrlExistsTest(unittest.TestCase):
+    def test_default_timeout_is_60_seconds(self) -> None:
+        resp = mock.MagicMock()
+        resp.status = 200
+        resp.__enter__.return_value = resp
+        with mock.patch("urllib.request.urlopen", return_value=resp) as urlopen:
+            self.assertTrue(fs.url_exists("https://f-droid.org/repo/example.log.gz"))
+        self.assertEqual(60, urlopen.call_args.kwargs["timeout"])
+
+    def test_transient_network_errors_return_false(self) -> None:
+        errors = [
+            TimeoutError("The read operation timed out"),
+            urllib.error.URLError("temporary failure in name resolution"),
+            http.client.RemoteDisconnected("Remote end closed connection without response"),
+            OSError("connection reset by peer"),
+        ]
+        for exc in errors:
+            with self.subTest(exc=type(exc).__name__):
+                with mock.patch("urllib.request.urlopen", side_effect=exc):
+                    self.assertFalse(fs.url_exists("https://f-droid.org/repo/example.log.gz"))
 
 
 class ReadmeBuildLinkTest(unittest.TestCase):
