@@ -1,0 +1,140 @@
+{
+  "checkedAt": "2026-12-26 14:58 UTC",
+  "packageId": "com.nnoidea.fitnez2",
+  "repo": "nNoidea/Fitnez2",
+  "state": "live",
+  "phases": [
+    {
+      "label": "YAML",
+      "display": "v0.6.3",
+      "status": "done"
+    },
+    {
+      "label": "Built",
+      "display": "v0.6.3",
+      "status": "done"
+    },
+    {
+      "label": "Live",
+      "display": "v0.6.3",
+      "status": "done"
+    }
+  ],
+  "badge": {
+    "label": "F-Droid",
+    "message": "v0.6.3 live",
+    "color": "#2e7d32"
+  },
+  "summary": "Latest GitHub release **v0.6.3** is built and **live on F-Droid**.",
+  "github": {
+    "versionName": "0.6.3",
+    "versionCode": 603,
+    "url": "https://github.com/nNoidea/Fitnez2/releases/tag/0.6.3",
+    "publishedAt": "2026-12-15T16:24:01Z",
+    "error": null
+  },
+  "fdroiddata": {
+    "versionName": "0.6.3",
+    "versionCode": 603,
+    "categories": [
+      "Sports & Health",
+      "Workout"
+    ],
+    "url": "https://gitlab.com/fdroid/fdroiddata/-/blob/master/metadata/com.nnoidea.fitnez2.yml",
+    "error": null
+  },
+  "buildserver": {
+    "succeededCodes": [],
+    "failedCodes": [],
+    "needsUpdate": false,
+    "signedInLastPublish": false,
+    "runningSubcommand": "build",
+    "runningActive": false,
+    "runningFdroiddataCommit": null,
+    "targetRunInclusion": null,
+    "lastBuildEnd": "2026-12-26 00:11 UTC",
+    "lastUpdateEnd": "2026-12-23 17:59 UTC",
+    "lastPublishEnd": "2026-12-23 14:19 UTC",
+    "errors": {}
+  },
+  "store": {
+    "versionName": "0.6.3",
+    "versionCode": 603,
+    "url": "https://f-droid.org/en/packages/com.nnoidea.fitnez2/",
+    "error": null
+  },
+  "versions": [
+    {
+      "versionCode": 603,
+      "versionName": "0.6.3",
+      "github": true,
+      "githubUrl": "https://github.com/nNoidea/Fitnez2/releases/tag/0.6.3",
+      "publishedAt": "2026-12-15T16:24:01Z",
+      "inYaml": true,
+      "commit": "f596a3da8d83dff78b70e8884b8a67f585d0c73d",
+      "buildStatus": "built",
+      "logExists": true,
+      "live": true
+    },
+    {
+      "versionCode": 602,
+      "versionName": "0.6.2",
+      "github": true,
+      "githubUrl": "https://github.com/nNoidea/Fitnez2/releases/tag/0.6.2",
+      "publishedAt": "2026-12-13T16:52:03Z",
+      "inYaml": false,
+      "commit": "",
+      "buildStatus": "not_in_yaml",
+      "logExists": false,
+      "live": false
+    },
+    {
+      "versionCode": 601,
+      "versionName": "0.6.1",
+      "github": true,
+      "githubUrl": "https://github.com/nNoidea/Fitnez2/releases/tag/0.6.1",
+      "publishedAt": "2026-12-13T12:13:24Z",
+      "inYaml": false,
+      "commit": "",
+      "buildStatus": "not_in_yaml",
+      "logExists": false,
+      "live": false
+    },
+    {
+      "versionCode": 600,
+      "versionName": "0.6.0",
+      "github": true,
+      "githubUrl": "https://github.com/nNoidea/Fitnez2/releases/tag/0.6.0",
+      "publishedAt": "2026-12-13T00:38:07Z",
+      "inYaml": true,
+      "commit": "8263d76c319641cd810eb1026085a97fee493019",
+      "buildStatus": "built",
+      "logExists": true,
+      "live": true
+    },
+    {
+      "versionCode": 500,
+      "versionName": "0.5.0",
+      "github": true,
+      "githubUrl": "https://github.com/nNoidea/Fitnez2/releases/tag/0.5.0",
+      "publishedAt": "2026-12-07T20:18:15Z",
+      "inYaml": true,
+      "commit": "db4bd26b1bf3d02a8333eef867f349b264b6160e",
+      "buildStatus": "built",
+      "logExists": true,
+      "live": true
+    },
+    {
+      "versionCode": 408,
+      "versionName": "0.4.8",
+      "github": true,
+      "githubUrl": "https://github.com/nNoidea/Fitnez2/releases/tag/0.4.8",
+      "publishedAt": "2026-11-10T21:55:35Z",
+      "inYaml": true,
+      "commit": "34e73ea87eb3cd8d3f0a75ec246f3578486e523e",
+      "buildStatus": "built",
+      "logExists": true,
+      "live": false
+    }
+  ]
+}

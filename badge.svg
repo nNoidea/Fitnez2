@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="102" viewBox="0 0 520 102" role="img" aria-label="F-Droid release pipeline (Target v0.6.3): YAML v0.6.3 (done), Built v0.6.3 (done), Live v0.6.3 (done)">
+  <title>F-Droid release pipeline (Target v0.6.3): YAML v0.6.3 (done), Built v0.6.3 (done), Live v0.6.3 (done)</title>
+  <style>
+    text {
+      font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    }
+  </style>
+
+  <!-- Material 3 Dark Surface Container (#201f22) -->
+  <rect x="0" y="0" width="520" height="102" rx="24" fill="#201f22"/>
+
+  <text x="22" y="24" fill="#e6e1e6" font-size="13" font-weight="500">F-Droid release</text>
+  <rect x="412" y="9" width="86" height="20" rx="10" fill="#2b292d"/>
+  <text x="455" y="22.5" text-anchor="middle" fill="#cac4cf" font-size="10.5" font-weight="500">Target v0.6.3</text>
+
+  <g>
+    <rect x="22.0" y="38.0" width="152.0" height="46.0" rx="23.0" fill="#183b22"/>
+    <circle cx="44.0" cy="61.0" r="11" fill="#81c784"/><path d="M 39.6 61.3 l 2.9 3.0 l 5.8 -6.2" fill="none" stroke="#08210f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="63.0" y="56.0" fill="#a5d6a7" font-size="10.5" font-weight="600" letter-spacing="0.4">YAML</text>
+    <text x="63.0" y="73.0" fill="#e8f5e9" font-size="14" font-weight="600">v0.6.3</text>
+  </g>
+  <g>
+    <rect x="184.0" y="38.0" width="152.0" height="46.0" rx="23.0" fill="#183b22"/>
+    <circle cx="206.0" cy="61.0" r="11" fill="#81c784"/><path d="M 201.6 61.3 l 2.9 3.0 l 5.8 -6.2" fill="none" stroke="#08210f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="225.0" y="56.0" fill="#a5d6a7" font-size="10.5" font-weight="600" letter-spacing="0.4">Built</text>
+    <text x="225.0" y="73.0" fill="#e8f5e9" font-size="14" font-weight="600">v0.6.3</text>
+  </g>
+  <g>
+    <rect x="346.0" y="38.0" width="152.0" height="46.0" rx="23.0" fill="#183b22"/>
+    <circle cx="368.0" cy="61.0" r="11" fill="#81c784"/><path d="M 363.6 61.3 l 2.9 3.0 l 5.8 -6.2" fill="none" stroke="#08210f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="387.0" y="56.0" fill="#a5d6a7" font-size="10.5" font-weight="600" letter-spacing="0.4">Live</text>
+    <text x="387.0" y="73.0" fill="#e8f5e9" font-size="14" font-weight="600">v0.6.3</text>
+  </g>
+</svg>
